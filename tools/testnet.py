@@ -19,6 +19,7 @@ from stellar_sdk import (
 from stellar_sdk.exceptions import AccountNotFoundException
 from stellar_sdk.soroban_rpc import GetTransactionStatus
 
+from gateway.main import require_testnet
 from gateway.settings import ENV_FILE, ROOT, Settings, load_settings, read_env_file
 
 RECEIVER_FILE = ROOT / "data" / "receiver.json"
@@ -27,6 +28,10 @@ CUSTOMER_FUNDS = "5"
 
 
 def main() -> None:
+    settings = load_settings()
+    server = SorobanServer(settings.rpc_url)
+    require_testnet(settings, server)
+
     receiver = load_or_create_key(RECEIVER_FILE)
     customer = load_or_create_key(CUSTOMER_FILE)
     fill_env_file(
@@ -39,7 +44,6 @@ def main() -> None:
     settings = load_settings()
     if settings.receiver_address != receiver.public_key:
         raise SystemExit("RECEIVER_ADDRESS in .env does not match data/receiver.json.")
-    server = SorobanServer(settings.rpc_url)
     gateway = Keypair.from_secret(settings.gateway_secret)
     issuer = Keypair.from_secret(settings.demo_issuer_secret)
 

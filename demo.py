@@ -59,7 +59,7 @@ def main() -> None:
         shutil.copy(ROOT / ".env.example", ROOT / ".env")
     print("Checking testnet accounts")
     if run("-m", "tools.testnet") != 0:
-        sys.exit("Could not set up the testnet accounts. Check your connection and try again.")
+        sys.exit("Could not set up the testnet accounts. The reason is above.")
     serve(show_demo=not options.serve, keep_grant=options.keep_grant)
 
 
