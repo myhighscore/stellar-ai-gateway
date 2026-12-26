@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AI gateway, paid from your Stellar wallet</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header>
+      <h1>AI gateway</h1>
+      <p>Several AI models at one address. Each answer is paid from your own Stellar wallet, after it arrives.</p>
+      <p class="tag">Stellar testnet only. Nothing here has real value.</p>
+    </header>
+
+    <main>
+      <p id="notice" class="notice" role="status" hidden></p>
+
+      <section id="connect" hidden>
+        <h2>Sign in with your wallet</h2>
+        <p>You sign one message. There is no password, and your key never leaves your wallet.</p>
+        <div class="buttons">
+          <button id="connect-varial">Connect Varial</button>
+          <button id="connect-throwaway" class="secondary" hidden>Use a throwaway test wallet</button>
+        </div>
+      </section>
+
+      <div id="signed-in" hidden>
+        <section class="account">
+          <dl>
+            <div>
+              <dt>Wallet balance</dt>
+              <dd><output id="balance">…</output> <span class="asset"></span></dd>
+            </div>
+            <div>
+              <dt>Cap remaining</dt>
+              <dd><output id="cap">…</output> <span class="asset"></span></dd>
+            </div>
+          </dl>
+          <p class="wallet-line">
+            <code id="address"></code>
+            <button id="get-funds" class="link" hidden>Get 5 test dollars</button>
+            <button id="sign-out" class="link">Sign out</button>
+          </p>
+        </section>
+
+        <section>
+          <h2>Permission</h2>
+          <p>The most the gateway may take in total. Stellar enforces it, and you can cancel at any time.</p>
+          <form id="grant">
+            <label>Amount <input id="grant-amount" inputmode="decimal" value="0.10" required /></label>
+            <label>Days <input id="grant-days" type="number" min="1" max="30" value="7" required /></label>
+            <button>Allow</button>
+            <button id="cancel" type="button" class="secondary">Cancel permission</button>
+          </form>
+        </section>
+
+        <section>
+          <h2>Ask</h2>
+          <form id="ask">
+            <label>Model <select id="model"></select></label>
+            <label class="wide">Question <textarea id="question" rows="3" required>What can I pay for with this?</textarea></label>
+            <button>Send</button>
+          </form>
+          <p id="answer" class="answer" hidden></p>
+        </section>
+
+        <section>
+          <h2>Use it from your code</h2>
+          <p>Any OpenAI library works. Change the address and the key.</p>
+          <pre><code id="snippet"></code></pre>
+          <button id="copy-token" class="secondary">Copy gateway token</button>
+        </section>
+
+        <section>
+          <h2>Usage</h2>
+          <div class="table">
+            <table>
+              <thead>
+                <tr>
+                  <th>Time</th><th>Model</th><th>Tokens in / out</th><th>AI cost</th>
+                  <th>Network fee</th><th>Total</th><th>Payment</th>
+                </tr>
+              </thead>
+              <tbody id="records"></tbody>
+            </table>
+          </div>
+          <p id="no-records">No answers yet.</p>
+        </section>
+      </div>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

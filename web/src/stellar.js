@@ -1,0 +1,97 @@
+// The few Stellar steps the page needs. All of them go straight from the browser to Stellar.
+import {
+  Address, Asset, BASE_FEE, Contract, Operation, TransactionBuilder, nativeToScVal, rpc,
+} from '@stellar/stellar-sdk';
+
+const UNITS_PER_DOLLAR = 10_000_000n;
+const TIMEOUT_SECONDS = 60;
+
+/** Turn "0.10" into 1000000n without using floating point. */
+export function parseUnits(text) {
+  const match = /^(\d{1,9})(?:\.(\d{1,7}))?$/.exec(text.trim());
+  if (!match) throw new Error('Enter an amount such as 0.10, with at most 7 decimals.');
+  return BigInt(match[1]) * UNITS_PER_DOLLAR + BigInt((match[2] ?? '').padEnd(7, '0'));
+}
+
+export class Stellar {
+  constructor(config) {
+    this.config = config;
+    this.server = new rpc.Server(config.rpc_url);
+    const { code, issuer, contract } = config.assets[0];
+    this.asset = new Asset(code, issuer);
+    this.contract = new Contract(contract);
+  }
+
+  /** Does this wallet have a testnet account at all? */
+  async accountExists(address) {
+    return this.#holds(address, Asset.native());
+  }
+
+  /** Stellar accounts must opt in (add a "trustline") before they can hold an asset. */
+  async canHoldAsset(address) {
+    return this.#holds(address, this.asset);
+  }
+
+  async #holds(address, asset) {
+    try {
+      await this.server.getAssetBalance(address, asset, this.config.network_passphrase);
+      return true;
+    } catch (error) {
+      if (/not found/i.test(error.message)) return false;
+      throw new Error('Stellar testnet cannot be reached. Try again in a minute.');
+    }
+  }
+
+  /** Say what is missing before the wallet is asked to sign something that cannot work. */
+  async requireReady(address) {
+    if (!(await this.accountExists(address))) {
+      throw new Error('This wallet has no testnet account yet. It needs some test XLM first.');
+    }
+    if (!(await this.canHoldAsset(address))) {
+      throw new Error(
+        `This wallet cannot hold ${this.asset.code} yet. Add a trustline for it in your wallet, then add some funds.`,
+      );
+    }
+  }
+
+  async addTrustline(wallet) {
+    await this.send(wallet, Operation.changeTrust({ asset: this.asset }), { isContractCall: false });
+  }
+
+  /** approve(from, spender, amount, live_until_ledger) on the token contract. */
+  async approve(wallet, units, liveUntilLedger) {
+    const call = this.contract.call(
+      'approve',
+      Address.fromString(wallet.address).toScVal(),
+      Address.fromString(this.config.gateway_address).toScVal(),
+      nativeToScVal(units, { type: 'i128' }),
+      nativeToScVal(liveUntilLedger, { type: 'u32' }),
+    );
+    return this.send(wallet, call, { isContractCall: true });
+  }
+
+  async latestLedger() {
+    return (await this.server.getLatestLedger()).sequence;
+  }
+
+  async send(wallet, operation, { isContractCall }) {
+    const networkPassphrase = this.config.network_passphrase;
+    const account = await this.server.getAccount(wallet.address);
+    let transaction = new TransactionBuilder(account, { fee: String(10 * BASE_FEE), networkPassphrase })
+      .addOperation(operation)
+      .setTimeout(TIMEOUT_SECONDS)
+      .build();
+    // Contract calls are simulated first, which works out their fee.
+    if (isContractCall) transaction = await this.server.prepareTransaction(transaction);
+    const signedXdr = await wallet.signTransaction(transaction.toXDR(), networkPassphrase);
+    const sent = await this.server.sendTransaction(
+      TransactionBuilder.fromXDR(signedXdr, networkPassphrase),
+    );
+    if (sent.status === 'ERROR') throw new Error('Stellar did not accept the transaction.');
+    const result = await this.server.pollTransaction(sent.hash, { attempts: TIMEOUT_SECONDS });
+    if (result.status !== 'SUCCESS') {
+      throw new Error(`The transaction did not succeed: ${sent.hash}`);
+    }
+    return sent.hash;
+  }
+}
