@@ -85,6 +85,15 @@ On 27 December, from our own computer, with a new DUSD contract [`CAGVNMTTQ4H3OA
 | Claude Haiku 5.5: payment for one answer, 0.0001243 | [9e04f32f…](https://stellar.expert/explorer/testnet/tx/9e04f32f12b0d0ce3d220677bf03bf3bb2d5b84c4a0ebc50ea93eb19dd755887) |
 | Claude Haiku 5.5: cancel | [5b3a5331…](https://stellar.expert/explorer/testnet/tx/5b3a53310afbf4fc7f14308c16e727264e60369de5fa961a5f353e32c8705826) |
 
+From the fresh clone on the same day, with DUSD contract [`CB6KOE2MPWHARRQEYGWFOREQRXT57JUSVAVU6WQAKLZQJTYQXLGYPDBX`](https://stellar.expert/explorer/testnet/contract/CB6KOE2MPWHARRQEYGWFOREQRXT57JUSVAVU6WQAKLZQJTYQXLGYPDBX):
+
+| What | Transaction |
+|---|---|
+| Fresh clone: allow 0.10 | [56059853…](https://stellar.expert/explorer/testnet/tx/560598538b2ae16ee93c9b8fdb2b12af4eac233c568ad91e7bda9061f9691715) |
+| Fresh clone: first payment, 0.0002011 | [286929ac…](https://stellar.expert/explorer/testnet/tx/286929acc19ae321178bdb3abad414214cddf77cb89f428a2d45a73f2a3b5a1a) |
+| Fresh clone: second payment, 0.0001327 | [0b555138…](https://stellar.expert/explorer/testnet/tx/0b555138acacf1d3f860936555ed53aac3ed22365ed7dbd8be37170666d54ad6) |
+| Fresh clone: cancel | [5f71502b…](https://stellar.expert/explorer/testnet/tx/5f71502b58851b44f25585571c73f9336fb2d8a8e91dfe62827788b3bcb138e3) |
+
 **Measured fee.** Every pull so far cost 9,333 or 9,334 stroops, about 0.0009 XLM or $0.0001. The gateway estimates 15,129 and credits the difference to the next charge. This answers open item 2 in DEV section 14.
 
 ## Blocked
@@ -99,5 +108,4 @@ Nothing failed three times, so there is no `BLOCKERS.md`.
 
 1. If we get an OpenAI key, add it to `.env`, run `python3 demo.py --serve`, and ask `gpt-6-luna` one short question (FR-2c, FR-5b).
 2. Test Varial with Circle's testnet USDC (FR-4d), and keep the links for the README.
-3. Run a fresh clone on a second computer, and open every link above.
-4. Then start Layer 2: add `gateway/payments/smart_account.py` with its linking endpoints, one line in `build_payment` in `gateway/main.py`, and `web/src/permission/smartAccount.js`.
+3. Then start Layer 2: add `gateway/payments/smart_account.py` with its linking endpoints, one line in `build_payment` in `gateway/main.py`, and `web/src/permission/smartAccount.js`.

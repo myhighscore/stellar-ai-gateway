@@ -4,21 +4,21 @@ Run on 27 December 2026 (Amman time) on the founders' own Windows 11 computer: P
 
 | Step | Result |
 |---|---|
-| 1. Fresh-clone run | **Not done yet.** A trial from an unpacked copy completed. See below |
+| 1. Fresh-clone run | **Pass.** 178 seconds |
 | 2. Real models | **Claude: pass, paid in DUSD.** **OpenAI: blocked,** because we have no OpenAI key |
 | 3. Circle's test USDC | **Blocked.** The faucet needs a browser |
 | 4. On-chain evidence | **Pass** for everything recorded so far |
 | 5. README | **Pass** |
 | 6. Manual wallet test | **Written, not run.** See [WALLET_TEST.md](WALLET_TEST.md) |
-| 7. Publish | **Not done yet** |
+| 7. Publish | **Pass.** <https://github.com/yazanmuhsen/stellar-ai-gateway> |
 
 ## 1. Fresh-clone run
 
-The project was unpacked from its zip file, not cloned, so this is a trial and not the fresh-clone check.
+**Pass.** Cloned the local repository into a new temporary folder and ran `py demo.py`, the Windows command from the README. It took 178 seconds from start to finish and every step completed: packages installed, page built, accounts created, signed in, allowed 0.10, two paid answers, cancelled, and the next question refused. Nothing was edited. The package managers' download caches were not cleared, so a computer that has never held the project may take longer.
 
-- `py demo.py --test`: 94 passed in 7.12 seconds. With installing the packages it took 1 minute 54 seconds.
-- `py demo.py`: every step completed in about 2 minutes, with the Python packages already installed. It built the page, created the accounts, and the simulated customer signed in, allowed 0.10, got two paid answers, cancelled and was refused.
-- `py demo.py --prove-cancelled`, run before the customer had granted anything: Stellar refused the payment with contract error 9. This does not show a refusal after a cancel.
+- `py demo.py --prove-cancelled`, run in the clone after its cancel: Stellar refused an ordinary payment with contract error 9.
+- `py demo.py --test`, run in the original folder and not the clone: 94 passed in 7.12 seconds.
+- The README did not say to clone the repository first. That was added before this run.
 
 On this computer `python3` is only a shortcut to the Microsoft Store. The README already says to use `py demo.py` on Windows.
 
@@ -74,7 +74,7 @@ From `STATUS.md`, all on DUSD contract `CA2YQVGO…MWEXF`:
 
 The four accounts in `STATUS.md` exist. The explorer lists the contract as the token contract of DUSD, created by the DUSD issuer. The failed transaction alone shows that the payment failed. The size of the cap at that moment was not checked again.
 
-From the trial run on this computer, on DUSD contract `CAGVNMTTQ4H3OARGXRPSW45Y2FOREFEKRRD2BXTROCACEN4H3KMU6PF7`:
+From an earlier trial run on this computer, on DUSD contract `CAGVNMTTQ4H3OARGXRPSW45Y2FOREFEKRRD2BXTROCACEN4H3KMU6PF7`:
 
 | Transaction | Observed |
 |---|---|
@@ -83,7 +83,16 @@ From the trial run on this computer, on DUSD contract `CAGVNMTTQ4H3OARGXRPSW45Y2
 | [586227fe…](https://stellar.expert/explorer/testnet/tx/586227feb53d6ce1bfeac7f11f5c50d79b1ea875c5790d26bd8cebdf875896d5) | 0.0001327 DUSD, customer to receiving account |
 | [aefec581…](https://stellar.expert/explorer/testnet/tx/aefec581118527c37dc9f94c78a022db1fbcbdea239fb385d9fdab9110ea9f13) | `approve` 0, customer to gateway |
 
-From the Claude check in step 2, on the same contract:
+From the fresh clone in step 1, on DUSD contract `CB6KOE2MPWHARRQEYGWFOREQRXT57JUSVAVU6WQAKLZQJTYQXLGYPDBX`:
+
+| Transaction | Observed |
+|---|---|
+| [56059853…](https://stellar.expert/explorer/testnet/tx/560598538b2ae16ee93c9b8fdb2b12af4eac233c568ad91e7bda9061f9691715) | `approve` 0.10, customer to gateway |
+| [286929ac…](https://stellar.expert/explorer/testnet/tx/286929acc19ae321178bdb3abad414214cddf77cb89f428a2d45a73f2a3b5a1a) | 0.0002011 DUSD, customer to receiving account |
+| [0b555138…](https://stellar.expert/explorer/testnet/tx/0b555138acacf1d3f860936555ed53aac3ed22365ed7dbd8be37170666d54ad6) | 0.0001327 DUSD, customer to receiving account |
+| [5f71502b…](https://stellar.expert/explorer/testnet/tx/5f71502b58851b44f25585571c73f9336fb2d8a8e91dfe62827788b3bcb138e3) | `approve` 0, customer to gateway |
+
+From the Claude check in step 2, on contract `CAGVNMTT…U6PF7`:
 
 | Transaction | Observed |
 |---|---|
@@ -97,4 +106,14 @@ Demo mode is still the default. Added the `git clone` step, which was missing, a
 
 ## 7. Publish
 
-`.env` and `data/` are listed in `.gitignore`. The commit history has not been searched yet, and nothing has been pushed.
+`.env` and `data/` are listed in `.gitignore`, and neither is in any commit.
+
+Before the push, every object in the full commit history was searched for API keys, GitHub, AWS and Google tokens, private key blocks, gateway tokens, Stellar secret keys, runs of 12 seed-phrase words, and the exact secrets in this computer's `.env`. Nothing was found.
+
+OpenAI was left untested, and the founders agreed to publish with that stated.
+
+## What still needs the founders
+
+1. Send test USDC from Circle's faucet to the address in step 3, so the USDC flow can run.
+2. Try the Varial wallet with [WALLET_TEST.md](WALLET_TEST.md).
+3. Decide whether to get an OpenAI key. Without one, `gpt-6-luna` stays untested.
