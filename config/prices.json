@@ -1,0 +1,18 @@
+{
+  "version": "2026-12-26",
+  "xlm_usd_fixed": "0.118",
+  "models": {
+    "gpt-6-luna": {
+      "provider": "openai", "input": "0.10", "cached_input": "0.01", "output": "0.50",
+      "source": "https://developers.openai.com/api/docs/pricing.md", "checked": "2026-12-26"
+    },
+    "claude-haiku-5-5": {
+      "provider": "anthropic", "input": "0.10", "cached_input": "0.01", "output": "0.50",
+      "source": "https://platform.claude.com/docs/en/about-claude/pricing", "checked": "2026-12-26"
+    },
+    "demo-model": {
+      "provider": "demo", "input": "0.10", "cached_input": "0.01", "output": "0.50",
+      "source": "invented for the demo", "checked": "2026-12-26"
+    }
+  }
+}

@@ -1,0 +1,123 @@
+# Exact versions, including indirect packages. Direct dependencies: fastapi, uvicorn,
+# stellar-sdk, openai, anthropic, pytest. Regenerate with:
+#   uv pip compile --universal --python-version 3.11 <file listing those six>
+annotated-doc==0.0.7
+    # via fastapi
+annotated-types==0.8.0
+    # via pydantic
+anthropic==2.25.0
+    # via -r /tmp/req.in
+anyio==4.16.0
+    # via
+    #   anthropic
+    #   fastapi
+    #   httpx2
+    #   openai
+    #   starlette
+certifi==2026.11.20
+    # via requests
+cffi==2.1.1 ; platform_python_implementation != 'PyPy'
+    # via pynacl
+charset-normalizer==3.5.3
+    # via requests
+click==8.5.1
+    # via uvicorn
+colorama==0.4.6 ; sys_platform == 'win32'
+    # via pytest
+docstring-parser==0.18.0
+    # via anthropic
+fastapi==0.168.5
+    # via -r /tmp/req.in
+h11==0.16.0
+    # via
+    #   httpcore2
+    #   uvicorn
+httpcore2==2.18.2 ; sys_platform != 'emscripten'
+    # via httpx2
+httpx2==2.18.2
+    # via
+    #   anthropic
+    #   openai
+httpx2-jsfetch==1.0 ; python_full_version >= '3.12' and sys_platform == 'emscripten'
+    # via httpx2
+idna==3.22
+    # via
+    #   anyio
+    #   httpx2
+    #   requests
+iniconfig==2.3.1
+    # via pytest
+jiter==0.21.0
+    # via
+    #   anthropic
+    #   openai
+mnemonic==0.21
+    # via stellar-sdk
+openai==3.76.1
+    # via -r /tmp/req.in
+opentelemetry-api==1.46.2
+    # via
+    #   anthropic
+    #   fastapi
+packaging==26.4
+    # via pytest
+pluggy==1.7.0
+    # via pytest
+pycparser==3.12 ; implementation_name != 'PyPy' and platform_python_implementation != 'PyPy'
+    # via cffi
+pydantic==2.14.4
+    # via
+    #   anthropic
+    #   fastapi
+    #   openai
+    #   stellar-sdk
+pydantic-core==2.50.5
+    # via pydantic
+pygments==2.21.1
+    # via pytest
+pynacl==1.6.2
+    # via stellar-sdk
+pytest==9.2.0
+    # via -r /tmp/req.in
+requests==2.34.2
+    # via
+    #   requests-sse
+    #   stellar-sdk
+requests-sse==0.5.3
+    # via stellar-sdk
+sniffio==1.3.1
+    # via
+    #   anthropic
+    #   openai
+starlette==1.11.2
+    # via fastapi
+stellar-sdk==17.1.0
+    # via -r /tmp/req.in
+truststore==0.10.5 ; sys_platform != 'emscripten'
+    # via
+    #   anthropic
+    #   httpcore2
+    #   httpx2
+typing-extensions==4.16.0
+    # via
+    #   anthropic
+    #   anyio
+    #   fastapi
+    #   httpx2
+    #   openai
+    #   opentelemetry-api
+    #   pydantic
+    #   pydantic-core
+    #   starlette
+    #   stellar-sdk
+    #   typing-inspection
+typing-inspection==0.4.5
+    # via
+    #   fastapi
+    #   pydantic
+urllib3==2.8.1
+    # via requests
+uvicorn==0.58.0
+    # via -r /tmp/req.in
+xdrlib3==0.1.1
+    # via stellar-sdk
