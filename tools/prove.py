@@ -12,7 +12,7 @@ import json
 
 from stellar_sdk import Keypair, SorobanServer, scval, xdr
 from stellar_sdk.exceptions import PrepareTransactionException
-from stellar_sdk.soroban_rpc import GetTransactionStatus
+from stellar_sdk.soroban_rpc import GetTransactionResponse, GetTransactionStatus
 
 from gateway.main import payment_asset
 from gateway.settings import load_settings
@@ -72,22 +72,36 @@ class Prover:
 
         print(f"The cap is {cap} units. Sent a payment of {cap + 1} units.")
         print(EXPLORER + sent.hash)
-        if result.status != GetTransactionStatus.FAILED:
-            raise SystemExit(f"PROBLEM: expected the network to refuse it, got {result.status}.")
+        if result.status != GetTransactionStatus.FAILED or not refused_by_contract(result):
+            raise SystemExit("PROBLEM: the token contract did not refuse this payment.")
         cap_after = self.read("allowance", self.customer, self.gateway.public_key)
         balance_after = self.read("balance", self.customer)
         if (cap_after, balance_after) != (cap, balance):
             raise SystemExit("PROBLEM: the cap or the balance changed.")
-        print("Stellar refused it. The cap and the balance did not change.")
+        print("The token contract refused it. The cap and the balance did not change.")
+        print(f"Reason: {self.refusal_reason(cap + 1)} (9 means: not enough allowance)")
 
     def prove_cancelled(self) -> None:
+        reason = self.refusal_reason(ORDINARY_CHARGE_UNITS)
+        if reason is None:
+            raise SystemExit("PROBLEM: this payment would succeed, so access is not cancelled.")
+        print(f"Stellar refuses an ordinary payment of {ORDINARY_CHARGE_UNITS} units.")
+        print(f"Reason: {reason} (9 means: not enough allowance)")
+
+    def refusal_reason(self, units: int) -> str | None:
+        """Simulate a payment. Returns Stellar's reason for refusing it, or None."""
         try:
-            self.server.prepare_transaction(self.pull(ORDINARY_CHARGE_UNITS))
+            self.server.prepare_transaction(self.pull(units))
         except PrepareTransactionException as error:
-            reason = error.simulate_transaction_response.error.splitlines()[0]
-            print(f"Stellar refuses an ordinary payment of {ORDINARY_CHARGE_UNITS} units: {reason}")
-            return
-        raise SystemExit("PROBLEM: this payment would succeed, so access is not cancelled.")
+            return error.simulate_transaction_response.error.splitlines()[0]
+        return None
+
+
+def refused_by_contract(result: GetTransactionResponse) -> bool:
+    """True when the contract itself said no, not when the payment ran out of resources."""
+    outcome = xdr.TransactionResult.from_xdr(result.result_xdr).result.results[0]
+    code = outcome.tr.invoke_host_function_result.code
+    return code == xdr.InvokeHostFunctionResultCode.INVOKE_HOST_FUNCTION_TRAPPED
 
 
 def main() -> None:

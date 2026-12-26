@@ -13,6 +13,17 @@ export function parseUnits(text) {
   return BigInt(match[1]) * UNITS_PER_DOLLAR + BigInt((match[2] ?? '').padEnd(7, '0'));
 }
 
+/** Turn "it is not on the ledger" into false, but do not mistake a network problem for it. */
+async function found(lookup) {
+  try {
+    await lookup;
+    return true;
+  } catch (error) {
+    if (/not found/i.test(error.message)) return false;
+    throw new Error('Stellar testnet cannot be reached. Try again in a minute.');
+  }
+}
+
 export class Stellar {
   constructor(config) {
     this.config = config;
@@ -22,24 +33,14 @@ export class Stellar {
     this.contract = new Contract(contract);
   }
 
-  /** Does this wallet have a testnet account at all? */
   async accountExists(address) {
-    return this.#holds(address, Asset.native());
+    return found(this.server.getAccountEntry(address));
   }
 
   /** Stellar accounts must opt in (add a "trustline") before they can hold an asset. */
   async canHoldAsset(address) {
-    return this.#holds(address, this.asset);
-  }
-
-  async #holds(address, asset) {
-    try {
-      await this.server.getAssetBalance(address, asset, this.config.network_passphrase);
-      return true;
-    } catch (error) {
-      if (/not found/i.test(error.message)) return false;
-      throw new Error('Stellar testnet cannot be reached. Try again in a minute.');
-    }
+    const passphrase = this.config.network_passphrase;
+    return found(this.server.getAssetBalance(address, this.asset, passphrase));
   }
 
   /** Say what is missing before the wallet is asked to sign something that cannot work. */
