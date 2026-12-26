@@ -102,8 +102,8 @@ The network fee is estimated before the payment, because the amount has to be fi
 
 - **The demo model is fake.** It returns fixed text, calls no AI and has an invented price. It is labelled as simulated in the model list, in its answers and on the page. The payments for it are real testnet transactions.
 - **DUSD is our own test dollar**, issued by `demo.py`. It is not Circle's USDC.
-- **The OpenAI model has never been run.** Its adapter is tested only against sample replies written from OpenAI's documented format. Claude Haiku 5.5 has answered one real question, and the charge was checked against Anthropic's own token counts.
-- **Not yet tried by hand:** the Varial wallet extension, and paying in Circle's testnet USDC.
+- **The OpenAI model has never been run.** Its adapter is tested only against sample replies written from OpenAI's documented format. Claude Haiku 5.5 has answered three real questions, and each charge was checked against Anthropic's own token counts.
+- **Not yet tried:** the Varial wallet extension. Paying in Circle's testnet USDC has been checked with a test script and Claude Haiku 5.5, not through the page.
 - **Fixed prices.** Model prices are copied by hand, with the date. The XLM price used to convert the network fee is a fixed number in the same file.
 - **A leaked gateway key could take what each user has left under their cap** and send it anywhere, because a plain allowance limits the amount but not the destination. Payments normally go to a separate receiving account whose key the gateway does not have.
 - **You trust the gateway for token counts.** Stellar cannot check them.

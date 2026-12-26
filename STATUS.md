@@ -2,7 +2,7 @@
 
 Written 26 December 2026, 22:00 UTC. Everything below was run in one cloud Linux session (Python 3.13, Node 22.24), not on the founders' computers.
 
-**Layer 1 works end to end with the demo model and DUSD, and with Claude Haiku 5.5 and DUSD. It has not been run with the OpenAI model, the Varial extension or Circle's USDC.** Checks from 27 December, on the founders' own computer, are in [VERIFICATION.md](VERIFICATION.md).
+**Layer 1 works end to end with the demo model and DUSD, and with Claude Haiku 5.5 paid in Circle's testnet USDC. It has not been run with the OpenAI model or the Varial extension.** Checks from 27 December, on the founders' own computer, are in [VERIFICATION.md](VERIFICATION.md).
 
 ## What works, and how it was checked
 
@@ -94,13 +94,22 @@ From the fresh clone on the same day, with DUSD contract [`CB6KOE2MPWHARRQEYGWFO
 | Fresh clone: second payment, 0.0001327 | [0b555138…](https://stellar.expert/explorer/testnet/tx/0b555138acacf1d3f860936555ed53aac3ed22365ed7dbd8be37170666d54ad6) |
 | Fresh clone: cancel | [5f71502b…](https://stellar.expert/explorer/testnet/tx/5f71502b58851b44f25585571c73f9336fb2d8a8e91dfe62827788b3bcb138e3) |
 
+With Claude Haiku 5.5 and Circle's testnet USDC on the same day, on Circle's token contract [`CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA`](https://stellar.expert/explorer/testnet/contract/CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA):
+
+| What | Transaction |
+|---|---|
+| USDC: 20 from Circle's faucet | [1b8fe770…](https://stellar.expert/explorer/testnet/tx/1b8fe77095dfa62511a2b29fa5c905aa9c55b6e40e41b9c2f731923a2c986f50) |
+| USDC: allow 0.10 | [13b82751…](https://stellar.expert/explorer/testnet/tx/13b827516028f8f3a2ce5f88edb8fde78b158ff862f3960476eb2b610c7efe07) |
+| USDC: first payment, 0.0001991 | [28a44452…](https://stellar.expert/explorer/testnet/tx/28a44452d363795729e19c545cfa635f11452eb3f9fe5018fe1b4e7778ace62a) |
+| USDC: second payment, 0.0001318 | [d9450081…](https://stellar.expert/explorer/testnet/tx/d945008169966a7b662b2299f5435e6998684eea7f7241106503def8a99771aa) |
+| USDC: cancel | [9126d361…](https://stellar.expert/explorer/testnet/tx/9126d3616da228ab5aaaf933949ed5be8317f6f01c7bda961ed0e15d6aa7d01d) |
+
 **Measured fee.** Every pull so far cost 9,333 or 9,334 stroops, about 0.0009 XLM or $0.0001. The gateway estimates 15,129 and credits the difference to the next charge. This answers open item 2 in DEV section 14.
 
 ## Blocked
 
 - **The OpenAI model.** We have no OpenAI key. The adapter passes tests against sample replies we wrote. Whether `gpt-6-luna` accepts the answer limit with reasoning off is still unconfirmed.
 - **Varial.** There was no wallet extension to test with. The code follows the types in `@stellar/varial-sdk` 7.0.0. The same sign-in format works with the throwaway wallet.
-- **Circle's USDC.** Its faucet is a website that needs a person. With `DEMO_MODE=false` the gateway starts, uses the right contract, and removes `/demo/fund`. No USDC payment was made.
 
 Nothing failed three times, so there is no `BLOCKERS.md`.
 

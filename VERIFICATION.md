@@ -5,8 +5,8 @@ Run on 27 December 2026 (Amman time) on the founders' own Windows 11 computer: P
 | Step | Result |
 |---|---|
 | 1. Fresh-clone run | **Pass.** 178 seconds |
-| 2. Real models | **Claude: pass, paid in DUSD.** **OpenAI: blocked,** because we have no OpenAI key |
-| 3. Circle's test USDC | **Blocked.** The faucet needs a browser |
+| 2. Real models | **Claude: pass.** **OpenAI: blocked,** because we have no OpenAI key |
+| 3. Circle's test USDC | **Pass.** A founder used the faucet by hand |
 | 4. On-chain evidence | **Pass** for everything recorded so far |
 | 5. README | **Pass** |
 | 6. Manual wallet test | **Written, not run.** See [WALLET_TEST.md](WALLET_TEST.md) |
@@ -24,7 +24,7 @@ On this computer `python3` is only a shortcut to the Microsoft Store. The README
 
 ## 2. Real models
 
-**Claude Haiku 5.5: pass.** One paid call, with an answer limit of 40 tokens. Anthropic's API accepts the model name.
+**Claude Haiku 5.5: pass.** One paid call here and two in step 3, each with an answer limit of 40 tokens. Anthropic's API accepts the model name. The figures below are for the first call.
 
 | | Input tokens | Output tokens |
 |---|---|---|
@@ -35,7 +35,7 @@ On this computer `python3` is only a shortcut to the Microsoft Store. The README
 - With the network fee of 0.0001103, the total was 0.0001243. Stellar shows a transfer of exactly 0.0001243 DUSD from the customer to the receiving account.
 - After the cancel, the next question was refused with `insufficient_permission`. The gateway checks permission before it calls the model, so this was not a paid call.
 
-This ran with `DEMO_MODE=true`, so the model was real but the payment was in DUSD, our own test token. The request was to run it outside demo mode. That needs Circle's USDC, which had not arrived (step 3).
+This ran with `DEMO_MODE=true`, so the model was real but the payment was in DUSD, our own test token. The request was to run it outside demo mode. That needed Circle's USDC, which arrived later. The two calls in step 3 ran with `DEMO_MODE=false`.
 
 **OpenAI: blocked.** `gpt-6-luna` has never been called. Whether it accepts our request is unknown.
 
@@ -50,9 +50,19 @@ Sources: [Claude Haiku 5.5](https://platform.claude.com/docs/en/models/haiku-5-5
 
 ## 3. Circle's test USDC
 
-[Circle's faucet](https://faucet.circle.com) offers USDC on Stellar Testnet, but it is a web page protected by reCAPTCHA. This step stops here until someone uses it by hand.
+**Pass.** [Circle's faucet](https://faucet.circle.com) is a web page protected by reCAPTCHA, so a founder sent the 20 USDC by hand. Everything else ran from a script outside this repository, with `DEMO_MODE=false`, against the unmodified gateway. It used a fresh test account, `GDM2RTHTHKOGY3KC4HZ2EPVDHA67Q4E7ZKYFQIHNGR6OB2W5C4Z2IPZM`, with a trustline for USDC from Circle's issuer.
 
-A fresh test account with a USDC trustline is ready: `GDM2RTHTHKOGY3KC4HZ2EPVDHA67Q4E7ZKYFQIHNGR6OB2W5C4Z2IPZM`. To fund it, open the faucet, choose USDC and Stellar Testnet, paste that address and send.
+1. Allowed the gateway to take up to 0.10 USDC.
+2. Asked Claude Haiku 5.5 two questions. Both were answered and paid:
+
+| | Tokens in / out, from Anthropic and in our record | AI cost by hand and in our record | Network fee | Total | Moved on Stellar |
+|---|---|---|---|---|---|
+| First | 20 / 37 | 0.0000205 | 0.0001786 | 0.0001991 | 0.0001991 USDC |
+| Second | 20 / 39 | 0.0000215 | 0.0001103 | 0.0001318 | 0.0001318 USDC |
+
+3. Cancelled, then asked again. The request was refused with `insufficient_permission`.
+
+The account ended with 19.9996691 USDC, which is 20 minus the two totals. The transactions are in step 4. `DEMO_MODE` was then set back to `true`.
 
 ## 4. On-chain evidence
 
@@ -100,6 +110,16 @@ From the Claude check in step 2, on contract `CAGVNMTT…U6PF7`:
 | [9e04f32f…](https://stellar.expert/explorer/testnet/tx/9e04f32f12b0d0ce3d220677bf03bf3bb2d5b84c4a0ebc50ea93eb19dd755887) | 0.0001243 DUSD, customer to receiving account |
 | [5b3a5331…](https://stellar.expert/explorer/testnet/tx/5b3a53310afbf4fc7f14308c16e727264e60369de5fa961a5f353e32c8705826) | `approve` 0, customer to gateway |
 
+From the USDC flow in step 3. The approvals and the two payments are calls to Circle's token contract `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA`, and the asset's issuer is Circle's, `GBBD47IF…LFLA5`:
+
+| Transaction | Observed |
+|---|---|
+| [1b8fe770…](https://stellar.expert/explorer/testnet/tx/1b8fe77095dfa62511a2b29fa5c905aa9c55b6e40e41b9c2f731923a2c986f50) | 20 USDC, from the faucet account `GAYF33NN…` to the test account |
+| [13b82751…](https://stellar.expert/explorer/testnet/tx/13b827516028f8f3a2ce5f88edb8fde78b158ff862f3960476eb2b610c7efe07) | `approve` 0.10, test account to gateway |
+| [28a44452…](https://stellar.expert/explorer/testnet/tx/28a44452d363795729e19c545cfa635f11452eb3f9fe5018fe1b4e7778ace62a) | 0.0001991 USDC, test account to receiving account |
+| [d9450081…](https://stellar.expert/explorer/testnet/tx/d945008169966a7b662b2299f5435e6998684eea7f7241106503def8a99771aa) | 0.0001318 USDC, test account to receiving account |
+| [9126d361…](https://stellar.expert/explorer/testnet/tx/9126d3616da228ab5aaaf933949ed5be8317f6f01c7bda961ed0e15d6aa7d01d) | `approve` 0, test account to gateway |
+
 ## 5. README
 
 Demo mode is still the default. Added the `git clone` step, which was missing, a section that says what demo mode simulates and how to switch to real models and Circle's USDC, a Windows form of the example command, and a link to this file.
@@ -114,6 +134,5 @@ OpenAI was left untested, and the founders agreed to publish with that stated.
 
 ## What still needs the founders
 
-1. Send test USDC from Circle's faucet to the address in step 3, so the USDC flow can run.
-2. Try the Varial wallet with [WALLET_TEST.md](WALLET_TEST.md).
-3. Decide whether to get an OpenAI key. Without one, `gpt-6-luna` stays untested.
+1. Try the Varial wallet with [WALLET_TEST.md](WALLET_TEST.md).
+2. Decide whether to get an OpenAI key. Without one, `gpt-6-luna` stays untested.
