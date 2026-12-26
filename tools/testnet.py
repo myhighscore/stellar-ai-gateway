@@ -1,0 +1,146 @@
+"""Set up our own testnet accounts. Safe to run again: it skips what is already done.
+
+Creates the gateway account, the DUSD issuer, the receiving account and the simulated
+customer, and deploys Stellar's built-in token contract for DUSD.
+"""
+
+import json
+from pathlib import Path
+
+import requests
+from stellar_sdk import (
+    Asset,
+    Keypair,
+    SorobanServer,
+    TransactionBuilder,
+    TransactionEnvelope,
+    xdr,
+)
+from stellar_sdk.exceptions import AccountNotFoundException
+from stellar_sdk.soroban_rpc import GetTransactionStatus
+
+from gateway.settings import ENV_FILE, ROOT, Settings, load_settings, read_env_file
+
+RECEIVER_FILE = ROOT / "data" / "receiver.json"
+CUSTOMER_FILE = ROOT / "data" / "demo_customer.json"
+CUSTOMER_FUNDS = "5"
+
+
+def main() -> None:
+    receiver = load_or_create_key(RECEIVER_FILE)
+    customer = load_or_create_key(CUSTOMER_FILE)
+    fill_env_file(
+        {
+            "GATEWAY_SECRET": Keypair.random().secret,
+            "DEMO_ISSUER_SECRET": Keypair.random().secret,
+            "RECEIVER_ADDRESS": receiver.public_key,
+        }
+    )
+    settings = load_settings()
+    if settings.receiver_address != receiver.public_key:
+        raise SystemExit("RECEIVER_ADDRESS in .env does not match data/receiver.json.")
+    server = SorobanServer(settings.rpc_url)
+    gateway = Keypair.from_secret(settings.gateway_secret)
+    issuer = Keypair.from_secret(settings.demo_issuer_secret)
+
+    fund_with_xlm(server, settings, gateway.public_key, "gateway account")
+    fund_with_xlm(server, settings, receiver.public_key, "receiving account")
+    if not settings.demo_mode:
+        add_trustline(server, settings, receiver, Asset("USDC", settings.usdc_issuer))
+        return
+
+    dusd = Asset("DUSD", issuer.public_key)
+    fund_with_xlm(server, settings, issuer.public_key, "DUSD issuer")
+    fund_with_xlm(server, settings, customer.public_key, "simulated customer")
+    add_trustline(server, settings, receiver, dusd)
+    if add_trustline(server, settings, customer, dusd):
+        payment = new_transaction(server, settings, issuer).append_payment_op(
+            customer.public_key, dusd, CUSTOMER_FUNDS
+        )
+        submit(server, payment.build(), issuer)
+        print(f"  Gave the simulated customer {CUSTOMER_FUNDS} DUSD")
+    deploy_token_contract(server, settings, issuer, dusd)
+
+
+def load_or_create_key(path: Path) -> Keypair:
+    if not path.exists():
+        path.parent.mkdir(exist_ok=True)
+        key = Keypair.random()
+        path.write_text(json.dumps({"address": key.public_key, "secret": key.secret}, indent=2))
+        path.chmod(0o600)
+    return Keypair.from_secret(json.loads(path.read_text())["secret"])
+
+
+def fill_env_file(values: dict[str, str]) -> None:
+    """Write each value to .env, unless .env already has one for that name."""
+    current = read_env_file()
+    lines = ENV_FILE.read_text(encoding="utf-8").splitlines()
+    for name, value in values.items():
+        if current.get(name):
+            continue
+        lines = [line for line in lines if line.partition("=")[0].strip() != name]
+        lines.append(f"{name}={value}")
+    ENV_FILE.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    ENV_FILE.chmod(0o600)
+
+
+def fund_with_xlm(server: SorobanServer, settings: Settings, address: str, label: str) -> None:
+    try:
+        server.load_account(address)
+    except AccountNotFoundException:
+        reply = requests.get(settings.friendbot_url, params={"addr": address}, timeout=60)
+        reply.raise_for_status()
+        print(f"  Created the {label} {address}")
+
+
+def add_trustline(server: SorobanServer, settings: Settings, holder: Keypair, asset: Asset) -> bool:
+    """Let an account hold an asset. Returns False if it already could."""
+    trustline = xdr.LedgerKey(
+        xdr.LedgerEntryType.TRUSTLINE,
+        trust_line=xdr.LedgerKeyTrustLine(
+            holder.xdr_account_id(), asset.to_trust_line_asset_xdr_object()
+        ),
+    )
+    if server.get_ledger_entries([trustline]).entries:
+        return False
+    change = new_transaction(server, settings, holder).append_change_trust_op(asset)
+    submit(server, change.build(), holder)
+    print(f"  {holder.public_key[:6]}... can now hold {asset.code}")
+    return True
+
+
+def deploy_token_contract(
+    server: SorobanServer, settings: Settings, payer: Keypair, asset: Asset
+) -> None:
+    """Every Stellar asset has one built-in token contract. It only has to be switched on."""
+    contract = asset.contract_id(settings.network_passphrase)
+    instance = xdr.SCVal(xdr.SCValType.SCV_LEDGER_KEY_CONTRACT_INSTANCE)
+    if server.get_contract_data(contract, instance) is not None:
+        return
+    deploy = new_transaction(
+        server, settings, payer
+    ).append_create_stellar_asset_contract_from_asset_op(asset)
+    submit(server, server.prepare_transaction(deploy.build()), payer)
+    print(f"  Deployed the {asset.code} token contract {contract}")
+
+
+def new_transaction(
+    server: SorobanServer, settings: Settings, source: Keypair
+) -> TransactionBuilder:
+    account = server.load_account(source.public_key)
+    return TransactionBuilder(
+        account, settings.network_passphrase, base_fee=1000
+    ).set_timeout(60)
+
+
+def submit(server: SorobanServer, transaction: TransactionEnvelope, signer: Keypair) -> str:
+    """Sign, send and wait. Returns the transaction hash, or stops with a clear message."""
+    transaction.sign(signer)
+    sent = server.send_transaction(transaction)
+    if server.poll_transaction(sent.hash, 60).status != GetTransactionStatus.SUCCESS:
+        raise SystemExit(f"This testnet transaction did not succeed: {sent.hash}")
+    return sent.hash
+
+
+if __name__ == "__main__":
+    main()

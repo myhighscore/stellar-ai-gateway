@@ -1,0 +1,148 @@
+"""The simulated customer: a program with its own wallet that uses the gateway like anyone else.
+
+It talks to the gateway only through its public API, and to Stellar directly. The gateway
+never imports this file and never sees this wallet's key.
+"""
+
+import argparse
+import base64
+import json
+import time
+
+import openai
+import requests
+from stellar_sdk import Keypair, SorobanServer, scval
+from stellar_sdk.contract import ContractClient
+
+from gateway.settings import ROOT, load_settings
+
+KEY_FILE = ROOT / "data" / "demo_customer.json"
+SAVED_CONFIG = ROOT / "data" / "demo_config.json"
+EXPLORER = "https://stellar.expert/explorer/testnet/tx/"
+GRANT_UNITS = 1_000_000  # 0.10
+SEVEN_DAYS_IN_LEDGERS = 120_960  # one ledger takes about five seconds
+QUESTIONS = ["What is a Stellar allowance?", "Who can cancel it?"]
+
+
+class Customer:
+    def __init__(self, config: dict):
+        self.key = Keypair.from_secret(json.loads(KEY_FILE.read_text())["secret"])
+        self._config = config
+        self._server = SorobanServer(config["rpc_url"])
+        self._token_contract = ContractClient(
+            config["assets"][0]["contract"], config["rpc_url"], config["network_passphrase"]
+        )
+
+    def approve(self, units: int, lifetime_ledgers: int) -> str:
+        """Set how much the gateway may take, and until which ledger. 0 cancels."""
+        live_until = self._server.get_latest_ledger().sequence + lifetime_ledgers
+        call = self._token_contract.invoke(
+            "approve",
+            [
+                scval.to_address(self.key.public_key),
+                scval.to_address(self._config["gateway_address"]),
+                scval.to_int128(units),
+                scval.to_uint32(live_until),
+            ],
+            source=self.key.public_key,
+            signer=self.key,
+        )
+        call.sign_and_submit()
+        return EXPLORER + call.send_transaction_response.hash
+
+    def cancel(self) -> str:
+        return self.approve(0, 0)
+
+
+def sign_in(gateway: str, key: Keypair) -> str:
+    challenge = _post(f"{gateway}/auth/challenge", {"address": key.public_key})
+    signature = base64.b64encode(key.sign_message(challenge["message"])).decode()
+    answer = {"challenge_id": challenge["challenge_id"], "signature": signature}
+    return _post(f"{gateway}/auth/token", answer)["token"]
+
+
+def _post(url: str, body: dict) -> dict:
+    reply = requests.post(url, json=body, timeout=60)
+    reply.raise_for_status()
+    return reply.json()
+
+
+def wait_until_paid(gateway: str, token: str, request_id: str) -> dict:
+    for _ in range(60):
+        usage = requests.get(
+            f"{gateway}/v1/usage", headers={"Authorization": f"Bearer {token}"}, timeout=60
+        ).json()
+        for record in usage.get("records", []):
+            if record["id"] == request_id and record["state"] == "paid":
+                return record
+        time.sleep(1)
+    raise SystemExit(f"The payment for {request_id} did not finish within a minute.")
+
+
+def run_demo(gateway: str, keep_grant: bool) -> None:
+    config = requests.get(f"{gateway}/config", timeout=60).json()
+    # Kept so that --cancel works while the gateway is switched off.
+    SAVED_CONFIG.write_text(json.dumps(config, indent=2))
+    customer = Customer(config)
+    asset = config["assets"][0]["code"]
+    print(f"\nSimulated customer {customer.key.public_key}")
+
+    token = sign_in(gateway, customer.key)
+    print("1. Signed in with the wallet and received a gateway token")
+
+    print(f"2. Allowed the gateway to take up to 0.10 {asset} for seven days")
+    print(f"   {customer.approve(GRANT_UNITS, SEVEN_DAYS_IN_LEDGERS)}")
+
+    # Retries are off so that a refusal is shown as the gateway first gave it.
+    client = openai.OpenAI(base_url=f"{gateway}/v1", api_key=token, max_retries=0)
+    for number, question in enumerate(QUESTIONS, start=3):
+        reply = ask(client, question)
+        print(f"{number}. Asked: {question}")
+        print(f"   {reply.choices[0].message.content[:60]}...")
+        record = wait_until_paid(gateway, token, reply.id)
+        print(
+            f"   AI cost {record['ai_cost']} + network fee {record['network_fee']} "
+            f"= {record['total']} {asset}"
+        )
+        print(f"   {record['explorer_url']}")
+
+    if keep_grant:
+        print("5. Kept the permission open, as asked. The customer's gateway token is:")
+        print(f"   {token}")
+        return
+
+    print("5. Cancelled the permission directly on Stellar")
+    print(f"   {customer.cancel()}")
+    try:
+        ask(client, "One more?")
+    except openai.APIStatusError as error:
+        if error.code != "insufficient_permission":
+            raise
+        print(f"6. Asked again and was refused: {error.body['message']}")
+    else:
+        raise SystemExit("The gateway answered after the permission was cancelled.")
+
+
+def ask(client: openai.OpenAI, question: str):
+    return client.chat.completions.create(
+        model="demo-model", messages=[{"role": "user", "content": question}]
+    )
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--cancel", action="store_true")
+    parser.add_argument("--keep-grant", action="store_true")
+    options = parser.parse_args()
+
+    if options.cancel:
+        if not SAVED_CONFIG.exists():
+            raise SystemExit("There is nothing to cancel yet. Run python3 demo.py first.")
+        link = Customer(json.loads(SAVED_CONFIG.read_text())).cancel()
+        print(f"Cancelled directly on Stellar, without the gateway:\n{link}")
+    else:
+        run_demo(f"http://localhost:{load_settings().port}", options.keep_grant)
+
+
+if __name__ == "__main__":
+    main()
