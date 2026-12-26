@@ -32,6 +32,8 @@ flowchart LR
 **You need** Python 3.11 or later, Node.js 22.12 or later, Git and an internet connection. You do not need a wallet, an AI key or an account.
 
 ```
+git clone https://github.com/yazanmuhsen/stellar-ai-gateway.git
+cd stellar-ai-gateway
 python3 demo.py
 ```
 
@@ -62,6 +64,13 @@ On the page, choose **Use a throwaway test wallet** to try it without a wallet e
 
 `.env` also holds the gateway's own testnet key. It is never committed.
 
+### Switch to real models and Circle's USDC
+
+By default, `DEMO_MODE=true` and no AI key is set. In that state the answers come from a **simulated model** that calls no AI, and payments use **DUSD, our own test token**. The two switches are independent. After changing `.env`, stop the gateway with Ctrl+C and start it again.
+
+- **Real models:** put your own key after `OPENAI_API_KEY=` or `ANTHROPIC_API_KEY=` in `.env`. One is enough. Each key adds that company's model to the list, and the company bills you for its use. The demo model stays in the list, labelled as simulated.
+- **Circle's testnet USDC:** set `DEMO_MODE=false` and run `python3 demo.py --serve`. The simulated customer and the throwaway wallet are not available in this mode. You need a testnet wallet that has a trustline for USDC and funds from [Circle's faucet](https://faucet.circle.com), which is a web page. [WALLET_TEST.md](WALLET_TEST.md) has the steps.
+
 ### Use it from your code
 
 Copy your gateway token from the page, then:
@@ -69,6 +78,8 @@ Copy your gateway token from the page, then:
 ```
 GATEWAY_TOKEN=your-gateway-token .venv/bin/python examples/chat.py
 ```
+
+In PowerShell on Windows: `$env:GATEWAY_TOKEN="your-gateway-token"; .venv\Scripts\python examples\chat.py`
 
 [examples/chat.py](examples/chat.py) is ordinary code for OpenAI's Python library. Only the address and the key differ. Streaming, images and tools are not supported, and unknown fields such as `temperature` are refused rather than ignored.
 
@@ -91,7 +102,7 @@ The network fee is estimated before the payment, because the amount has to be fi
 
 - **The demo model is fake.** It returns fixed text, calls no AI and has an invented price. It is labelled as simulated in the model list, in its answers and on the page. The payments for it are real testnet transactions.
 - **DUSD is our own test dollar**, issued by `demo.py`. It is not Circle's USDC.
-- **The real models have not been run yet.** Their adapters are tested only against sample replies written from each company's documented format.
+- **The OpenAI model has never been run.** Its adapter is tested only against sample replies written from OpenAI's documented format. Claude Haiku 5.5 has answered one real question, and the charge was checked against Anthropic's own token counts.
 - **Not yet tried by hand:** the Varial wallet extension, and paying in Circle's testnet USDC.
 - **Fixed prices.** Model prices are copied by hand, with the date. The XLM price used to convert the network fee is a fixed number in the same file.
 - **A leaked gateway key could take what each user has left under their cap** and send it anywhere, because a plain allowance limits the amount but not the destination. Payments normally go to a separate receiving account whose key the gateway does not have.
@@ -110,6 +121,6 @@ The network fee is estimated before the payment, because the amount has to be fi
 | `tools/` | Testnet setup, and the checks that Stellar enforces the limits |
 | `tests/` | Automated tests, with an in-memory payment and fake providers |
 
-[STATUS.md](STATUS.md) has test results and testnet transactions. [DECISIONS.md](DECISIONS.md) has the reasons behind the choices. The design is in [requirements/ARCHITECTURE.md](requirements/ARCHITECTURE.md).
+[STATUS.md](STATUS.md) has test results and testnet transactions. [VERIFICATION.md](VERIFICATION.md) has the checks repeated on a second computer. [DECISIONS.md](DECISIONS.md) has the reasons behind the choices. The design is in [requirements/ARCHITECTURE.md](requirements/ARCHITECTURE.md).
 
 The token contract is Stellar's built-in one. We wrote no smart contract. Licensed under [MIT](LICENSE).

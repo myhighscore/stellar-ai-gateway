@@ -2,7 +2,7 @@
 
 Written 26 December 2026, 22:00 UTC. Everything below was run in one cloud Linux session (Python 3.13, Node 22.24), not on the founders' computers.
 
-**Layer 1 works end to end with the demo model and DUSD. It has not been run with the real models, the Varial extension or Circle's USDC.**
+**Layer 1 works end to end with the demo model and DUSD, and with Claude Haiku 5.5 and DUSD. It has not been run with the OpenAI model, the Varial extension or Circle's USDC.** Checks from 27 December, on the founders' own computer, are in [VERIFICATION.md](VERIFICATION.md).
 
 ## What works, and how it was checked
 
@@ -36,7 +36,7 @@ Names are from `requirements/TEST_CASES.md`.
 | 12 | NFR-1b and NFR-3b, pasted secret key, and no prompt, token or key in the logs and database | Pass |
 | 13 | NFR-10a, mainnet setting refused | Pass |
 | 14 | NFR-8a, automated tests with no network | Pass |
-| 15 | FR-2b and FR-2c, one question to each real model | **Blocked** |
+| 15 | FR-2b and FR-2c, one question to each real model | Claude Haiku 5.5: pass, on 27 December. OpenAI: **blocked**, no key |
 
 The secret scan of the git history (NFR-3a) and the file list check (NFR-3c) were also clean.
 
@@ -63,7 +63,7 @@ DUSD token contract: [`CA2YQVGOTRBZCHEPRFADJVZSIP5OSOKYQFCCGIGGP3UQ5NPSV3ZMWEXF`
 | DUSD issuer | `GBZFHOP6OCQ7QQWXZPL5COEWKX4DZRSCYCD7QLVGODXFDIAOAINIYOMP` |
 | Simulated customer | `GAGCVD2WGMJBHEZ7RNKC2EUXRCEE6HKBOPALIO4WHKSQB6KGRRN4ZGDA` |
 
-Transactions, all from 26 December. We confirmed them through Stellar's own server. The explorer site was blocked in the build session, so nobody has clicked these links yet.
+Transactions, all from 26 December. They were fetched again from Horizon, Stellar's public API, on a second computer. Each one exists and matches its description: amount, asset, sender and receiver. [VERIFICATION.md](VERIFICATION.md) has the details.
 
 | What | Transaction |
 |---|---|
@@ -77,11 +77,19 @@ Transactions, all from 26 December. We confirmed them through Stellar's own serv
 | Allow, from the page | [4bc8cfef…](https://stellar.expert/explorer/testnet/tx/4bc8cfeffe42f0ce36bea10327f48c2de535c184c58a525345ae953087f9abd3) |
 | Cancel, from the page | [b72967ca…](https://stellar.expert/explorer/testnet/tx/b72967ca80b03dfedcf4a0f3d03eb4a2b26856003fdd561d507f87bf1fc9c13c) |
 
+On 27 December, from our own computer, with a new DUSD contract [`CAGVNMTTQ4H3OARGXRPSW45Y2FOREFEKRRD2BXTROCACEN4H3KMU6PF7`](https://stellar.expert/explorer/testnet/contract/CAGVNMTTQ4H3OARGXRPSW45Y2FOREFEKRRD2BXTROCACEN4H3KMU6PF7):
+
+| What | Transaction |
+|---|---|
+| Claude Haiku 5.5: allow 0.10 | [00ca40b1…](https://stellar.expert/explorer/testnet/tx/00ca40b11f9519701a74eb76ddb9632715bbb7ee370cb727ba73f984982200cb) |
+| Claude Haiku 5.5: payment for one answer, 0.0001243 | [9e04f32f…](https://stellar.expert/explorer/testnet/tx/9e04f32f12b0d0ce3d220677bf03bf3bb2d5b84c4a0ebc50ea93eb19dd755887) |
+| Claude Haiku 5.5: cancel | [5b3a5331…](https://stellar.expert/explorer/testnet/tx/5b3a53310afbf4fc7f14308c16e727264e60369de5fa961a5f353e32c8705826) |
+
 **Measured fee.** Every pull so far cost 9,333 or 9,334 stroops, about 0.0009 XLM or $0.0001. The gateway estimates 15,129 and credits the difference to the next charge. This answers open item 2 in DEV section 14.
 
 ## Blocked
 
-- **Real models.** The session had no provider keys (there was no `.env` in the shared folder), and its network does not allow `api.openai.com`. The adapters pass tests against sample replies we wrote. Whether `gpt-6-luna` accepts the answer limit with reasoning off is still unconfirmed.
+- **The OpenAI model.** We have no OpenAI key. The adapter passes tests against sample replies we wrote. Whether `gpt-6-luna` accepts the answer limit with reasoning off is still unconfirmed.
 - **Varial.** There was no wallet extension to test with. The code follows the types in `@stellar/varial-sdk` 7.0.0. The same sign-in format works with the throwaway wallet.
 - **Circle's USDC.** Its faucet is a website that needs a person. With `DEMO_MODE=false` the gateway starts, uses the right contract, and removes `/demo/fund`. No USDC payment was made.
 
@@ -89,7 +97,7 @@ Nothing failed three times, so there is no `BLOCKERS.md`.
 
 ## What to do next
 
-1. Add both provider keys to `.env`, run `python3 demo.py --serve`, and ask each real model one short question (FR-2c, FR-5b).
+1. If we get an OpenAI key, add it to `.env`, run `python3 demo.py --serve`, and ask `gpt-6-luna` one short question (FR-2c, FR-5b).
 2. Test Varial with Circle's testnet USDC (FR-4d), and keep the links for the README.
 3. Run a fresh clone on a second computer, and open every link above.
 4. Then start Layer 2: add `gateway/payments/smart_account.py` with its linking endpoints, one line in `build_payment` in `gateway/main.py`, and `web/src/permission/smartAccount.js`.
