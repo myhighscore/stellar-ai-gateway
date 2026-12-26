@@ -40,7 +40,9 @@ def main() -> None:
     options = parser.parse_args()
 
     if sys.version_info < (3, 11):
-        sys.exit("Python 3.11 or later is needed. Install it from https://www.python.org/downloads/")
+        sys.exit(
+            "Python 3.11 or later is needed. Install it from https://www.python.org/downloads/"
+        )
     install_python_packages()
 
     if options.test:
@@ -73,8 +75,18 @@ def install_python_packages() -> None:
     print("Installing Python packages into .venv")
     if not PYTHON.exists():
         venv.create(VENV, with_pip=True)
-    if run("-m", "pip", "install", "--quiet", "--disable-pip-version-check",
-           "-r", "requirements.txt") != 0:  # fmt: skip
+    if (
+        run(
+            "-m",
+            "pip",
+            "install",
+            "--quiet",
+            "--disable-pip-version-check",
+            "-r",
+            "requirements.txt",
+        )
+        != 0
+    ):
         sys.exit("Installing the Python packages failed. The reason is above.")
     stamp.write_text(wanted)
 
@@ -118,7 +130,9 @@ def serve(show_demo: bool, keep_grant: bool) -> None:
     settings = load_settings()
     address = f"http://localhost:{settings.port}"
     if answers(address):
-        sys.exit(f"Something is already running at {address}. Stop it first, or change PORT in .env.")
+        sys.exit(
+            f"Something is already running at {address}. Stop it first, or change PORT in .env."
+        )
     gateway = subprocess.Popen([PYTHON, "-m", "gateway.main"], cwd=ROOT)
     try:
         while not answers(address):

@@ -8,9 +8,7 @@ FINISH_REASONS = {"max_tokens": "length", "refusal": "content_filter"}
 class AnthropicProvider:
     def __init__(self, api_key: str):
         # No automatic retries: a repeated call could cost us twice for one answer.
-        self._client = anthropic.Anthropic(
-            api_key=api_key, timeout=TIMEOUT_SECONDS, max_retries=0
-        )
+        self._client = anthropic.Anthropic(api_key=api_key, timeout=TIMEOUT_SECONDS, max_retries=0)
 
     def complete(self, model: str, messages: list[dict], max_output_tokens: int) -> Completion:
         # Anthropic takes system text as a separate field, not as a message.

@@ -128,9 +128,7 @@ def new_transaction(
     server: SorobanServer, settings: Settings, source: Keypair
 ) -> TransactionBuilder:
     account = server.load_account(source.public_key)
-    return TransactionBuilder(
-        account, settings.network_passphrase, base_fee=1000
-    ).set_timeout(60)
+    return TransactionBuilder(account, settings.network_passphrase, base_fee=1000).set_timeout(60)
 
 
 def submit(server: SorobanServer, transaction: TransactionEnvelope, signer: Keypair) -> str:

@@ -12,9 +12,7 @@ ERROR_TYPES = {
 class GatewayError(Exception):
     """A refusal shown to the user. The message says what happened and what to do next."""
 
-    def __init__(
-        self, status: int, code: str, message: str, headers: dict[str, str] | None = None
-    ):
+    def __init__(self, status: int, code: str, message: str, headers: dict[str, str] | None = None):
         super().__init__(message)
         self.status = status
         self.code = code

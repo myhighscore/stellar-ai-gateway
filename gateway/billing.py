@@ -154,9 +154,7 @@ class Billing:
         )
 
     def record_failure(self, user: str, payer: str, model: str) -> None:
-        self._add_record(
-            user, payer, model, Usage(0, 0, 0), state="failed", error="provider_error"
-        )
+        self._add_record(user, payer, model, Usage(0, 0, 0), state="failed", error="provider_error")
 
     def _add_record(
         self, user: str, payer: str, model: str, usage: Usage, **amounts

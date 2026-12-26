@@ -8,10 +8,10 @@ import uvicorn
 from fastapi import Depends, FastAPI, Header, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException
 from stellar_sdk import Asset, Keypair, SorobanServer
 from stellar_sdk.client.requests_client import RequestsClient
 from stellar_sdk.exceptions import Ed25519SecretSeedInvalidError
-from starlette.exceptions import HTTPException
 
 from gateway.auth import Auth, iso_time
 from gateway.billing import Billing, format_units, load_prices

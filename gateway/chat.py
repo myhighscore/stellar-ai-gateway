@@ -79,8 +79,11 @@ class ChatService:
         usage = completion.usage
         log.info(
             "request=%s model=%s input=%d output=%d state=answered",
-            record.id, request.model, usage.input_tokens, usage.output_tokens,
-        )  # fmt: skip
+            record.id,
+            request.model,
+            usage.input_tokens,
+            usage.output_tokens,
+        )
         return {
             "id": record.id,
             "object": "chat.completion",
@@ -115,14 +118,14 @@ class ChatService:
         provider = self._providers[self._billing.prices.models[request.model].provider]
         started = time.monotonic()
         try:
-            return provider.complete(
-                request.model, request.messages, request.max_output_tokens
-            )
+            return provider.complete(request.model, request.messages, request.max_output_tokens)
         except ProviderError as error:
             log.warning(
                 "model=%s failed after %ds: %s",
-                request.model, time.monotonic() - started, error,
-            )  # fmt: skip
+                request.model,
+                time.monotonic() - started,
+                error,
+            )
             self._billing.record_failure(user, payer, request.model)
             raise GatewayError(
                 502,
@@ -179,9 +182,7 @@ class ChatService:
 
 def _output_limit(body: dict) -> int:
     given = [
-        body[name]
-        for name in ("max_completion_tokens", "max_tokens")
-        if body.get(name) is not None
+        body[name] for name in ("max_completion_tokens", "max_tokens") if body.get(name) is not None
     ]
     limit = given[0] if given else DEFAULT_OUTPUT_TOKENS
     # type() rather than isinstance(), because True counts as an int in Python.

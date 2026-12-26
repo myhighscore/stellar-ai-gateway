@@ -1,0 +1,44 @@
+"""Rules about the code itself."""
+
+import ast
+
+import pytest
+
+from gateway.main import require_testnet
+from gateway.settings import DEFAULTS, ROOT, load_settings, read_env_file
+
+PAYMENT_MODULES = {"gateway.payments.allowance", "gateway.payments.smart_account"}
+
+
+def test_only_main_names_a_payment_class():  # A-STR-1
+    for path in (ROOT / "gateway").rglob("*.py"):
+        if path.name in ("main.py", "allowance.py"):
+            continue
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.ImportFrom):
+                assert node.module not in PAYMENT_MODULES, path
+            if isinstance(node, ast.Import):
+                assert not PAYMENT_MODULES & {name.name for name in node.names}, path
+
+
+def test_the_gateway_never_mentions_the_receivers_secret():
+    for path in (ROOT / "gateway").rglob("*.py"):
+        assert "receiver.json" not in path.read_text(encoding="utf-8"), path
+
+
+def test_mainnet_is_refused(tmp_path):
+    env = tmp_path / ".env"
+    env.write_text('NETWORK_PASSPHRASE="Public Global Stellar Network ; September 2015"')
+    with pytest.raises(SystemExit, match="testnet only"):
+        require_testnet(load_settings(env), server=None)
+
+
+def test_example_settings_match_the_defaults():
+    example = read_env_file(ROOT / ".env.example")
+    assert {name: example[name] for name in DEFAULTS} == DEFAULTS
+
+
+def test_settings_do_not_print_secrets(tmp_path):
+    env = tmp_path / ".env"
+    env.write_text("OPENAI_API_KEY=very-private\nGATEWAY_SECRET=also-private\n")
+    assert "private" not in repr(load_settings(env))
