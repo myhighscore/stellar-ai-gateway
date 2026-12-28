@@ -5,6 +5,7 @@ One address for several AI models, each answer paid from your own Stellar accoun
 **What is new here for Stellar**
 - An AI bill is paid per answer, from the user's own wallet, for the tokens it used.
 - Once the user has set a limit, no answer needs another signature, and Stellar itself refuses any payment above the limit.
+- For XLM or EURC, the price is read from price feeds on Stellar at the moment of the charge.
 - There is no deposit to open or top up. The nearest thing to one is a small [fee credit](#what-is-unfinished-mocked-or-untested).
 
 ![The page after one paid answer](docs/page.png)
@@ -13,7 +14,7 @@ One address for several AI models, each answer paid from your own Stellar accoun
 
 ## How to run
 
-| | Layer 1: allowance | Layer 2: smart account |
+| | Layers 1 and 3: allowance | Layer 2: smart account |
 |---|---|---|
 | macOS, Linux | `python3 demo.py` | `python3 demo.py --smart-account` |
 | Windows | `py demo.py` | `py demo.py --smart-account` |
@@ -26,7 +27,7 @@ cd stellar-ai-gateway
 python3 demo.py
 ```
 
-The first run takes one to three minutes. A simulated customer signs in, sets a limit, asks two questions, cancels and is refused, with a link for each transaction. The page stays at <http://localhost:8000> until Ctrl+C. Stop one demo before you start the other.
+The first run takes one to three minutes. A simulated customer signs in, sets a limit, asks two questions, pays for a third in XLM (allowance only), cancels and is refused, with a link for each transaction. The page stays at <http://localhost:8000> until Ctrl+C. Stop one demo before you start the other.
 
 `python3 demo.py --test` runs the automated tests. To use the page with your own passkey, run `python3 demo.py --serve --smart-account`.
 
@@ -38,6 +39,7 @@ The first run takes one to three minutes. A simulated customer signs in, sets a 
 | `OPENAI_API_KEY` | `your-openai-key` | Optional, adds `gpt-6-luna` |
 | `ANTHROPIC_API_KEY` | `your-anthropic-key` | Optional, adds `claude-haiku-5-5` |
 | `DEMO_MODE` | `true` | `true`: DUSD, our test dollar. `false`: Circle's testnet USDC |
+| `PRICE_MAX_AGE_SECONDS` | `900` | An older price for XLM or EURC is refused |
 | `PORT` | `8000` | Port on this computer |
 
 [docs/DETAILS.md](docs/DETAILS.md) has more commands, troubleshooting, use from your own code, and cancelling without the gateway.
@@ -48,7 +50,9 @@ The first run takes one to three minutes. A simulated customer signs in, sets a 
 
 **Layer 2.** Your money is in your own smart account, controlled by your passkey. The gateway's key may do one thing there: `transfer` one token, up to a daily budget, only to our receiving address, until a date.
 
-In both, the gateway checks your limit before it calls a model, and you cancel directly on Stellar.
+**Layer 3.** With the allowance you can also pay in EURC or XLM: choose it under **Pay in**, or send the header `X-Payment-Asset`. The price comes from Reflector's feed ([`CCYOZJCO…`](https://stellar.expert/explorer/testnet/contract/CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63)), and for XLM it must be within 2% of RedStone's ([`CBIHT4HV…`](https://stellar.expert/explorer/testnet/contract/CBIHT4HVRIT5OMVLSXZ44J2ZAXYBDDGOSCN3LTN2DOC6SWHDS5IP6BK3)). A price older than 15 minutes is refused before a model is called. The price is fixed when the request is accepted, when your limit must cover 5% more than the highest cost, and read again at the charge. Paid on 28 December 2026 in [XLM](https://stellar.expert/explorer/testnet/tx/4cd101280c14f5d3af3c554d82e58d5c450a4740d4118b59a1e4e69e072c57d9) and in [EURC](https://stellar.expert/explorer/testnet/tx/8971bcb123810a5b691e53770bdcc30edf4fcec5eb6575f2f7ed65e5433737ad).
+
+In all three, the gateway checks your limit before it calls a model, and you cancel directly on Stellar.
 
 | On testnet, 28 December 2026 | Transaction |
 |---|---|
@@ -93,14 +97,15 @@ Limits on a smart account also work [with x402](https://github.com/JoseCToscano/
 
 **Mocked or manual**
 - The demo model returns fixed text. Its payments are real testnet transactions.
-- DUSD is our own test dollar. We copy model and XLM prices by hand.
+- DUSD is our own test dollar. We copy by hand the model prices, and the XLM price used when no feed is read.
 - The scripted Layer 2 customer uses a software key in place of a passkey.
 
 **Not tested or not built**
 - No real passkey and no real Varial wallet was tried. The page's checks used Chrome's virtual authenticator.
 - The OpenAI adapter has never run against the real service. Claude Haiku 5.5 answered three questions, in Layer 1.
 - Layer 2 has not run on Windows, and nothing has run on macOS.
-- Layer 3, payment in EURC or XLM, is not built.
+- Layer 3 has only its engineers' tests so far. Not tried: EURC's permission on the page, Varial, `DEMO_MODE=false`, Circle's faucet for EURC, a comparison with a public price site.
+- Not built: EURC or XLM with a smart account. Without a feed at the start, only the dollar is offered until the next start. The prices are the feeds', not ours, and testnet's can differ from real ones.
 
 The [full list](docs/DETAILS.md#what-is-unfinished-mocked-or-manual) and the [open faults](STATUS.md#open-faults) have more.
 
