@@ -192,12 +192,12 @@ Same shape as OpenAI's: `{"error": {"message": "...", "type": "...", "code": "..
 |---|---|---|
 | 400 | `invalid_request`, `unsupported_parameter`, `model_not_found` | Bad input |
 | 401 | `invalid_token` | Missing, wrong or expired token |
-| 402 | `insufficient_permission` | Cap missing, expired, cancelled or too small |
-| 402 | `insufficient_balance` | Wallet balance too small |
-| 402 | `unpaid_balance` | An earlier answer is unpaid and could not be collected; the message gives the amount |
+| 402 | `insufficient_permission` | Cap missing, expired, cancelled or too small; the message gives the cap and the highest possible cost |
+| 402 | `insufficient_balance` | The balance of the paying account is too small; the message names that account by its first and last four characters |
+| 402 | `unpaid_balance` | An earlier answer is unpaid and could not be collected; the message gives the AI cost and the highest network fee |
 | 413 | `request_too_large` | Body over 16 KB |
-| 429 | `previous_charge_pending` | The last charge has not settled after a 15-second wait; `Retry-After: 5` |
-| 502 | `provider_error` | The model call failed; nothing is charged |
+| 429 | `previous_charge_pending` | The last charge has not settled after a 15-second wait, or three requests of this wallet are waiting already; `Retry-After: 5` |
+| 502 | `provider_error` | The model call failed, or the answer is not JSON; nothing is charged |
 | 503 | `stellar_unavailable` | Balance or cap cannot be read; no model is called |
 | 503 | `price_unavailable` | Layer 3: price too old or sources disagree |
 

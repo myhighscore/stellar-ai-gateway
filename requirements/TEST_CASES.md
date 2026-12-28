@@ -156,7 +156,7 @@ The exact numbers assume a fixed rate of 0.118 and the 0.1 XLM fee limit. "Hello
 | ID | Pri | Do this | Expected | Result |
 |---|---|---|---|---|
 | FR-7a | M | **[aid 1]** Set `DEMO_DELAY_SECONDS=30` and restart. Grant 0.10, ask, and cancel on the page while you wait | The answer still arrives. Its row becomes unpaid | Pass |
-| FR-7b | M | Ask again | 402 `unpaid_balance`, naming the amount. Refused before the model | Pass. The amount named is the AI cost only. The network fee came on top when it was paid, see NFR-6a |
+| FR-7b | M | Ask again | 402 `unpaid_balance`, naming the amount. Refused before the model | Pass. The amount named was the AI cost only, and the network fee came on top when it was paid. Since `7fed9c0` the highest network fee is named too, see NFR-6a |
 | FR-7c | M | Sign in again with the same wallet and use the new token | Still 402 `unpaid_balance` | Pass |
 | FR-7d | M | Ask with a *different* wallet that has a grant | 200. Only the wallet that owes is blocked | Pass |
 | FR-7e | M | Grant 0.10 again with the first wallet, then ask | 200. The old row is now paid, the new question has its own row, and there are exactly two payments | Pass |
@@ -216,7 +216,7 @@ Set `PAYMENT_METHOD=smart_account`, restart, and open `http://localhost:8000`.
 | FR-18a | M | Run the unchanged `examples/chat.py` under each payment method | It works with both. Only the token differs | Pass. Software key |
 | FR-18b | M | Compare a usage row from each method | Same columns and same meaning | Pass |
 | FR-18c | M | Set `PAYMENT_METHOD=allowance` and run the smoke test | Passes. Layer 1 still works as the fallback | Pass |
-| L2-7 | M | Repeat FR-7a to FR-7e with a smart account, removing access in place of cancelling | Same results | Pass. Simulated passkey. The 402 named a far smaller amount than was collected, see NFR-6a |
+| L2-7 | M | Repeat FR-7a to FR-7e with a smart account, removing access in place of cancelling | Same results | Pass. Simulated passkey. The 402 named a far smaller amount than was collected. Since `7fed9c0` it names the highest network fee too, see NFR-6a |
 
 FR-15c needs a full day. Start it on the evening of 28 December, or mark it Blocked and rely on the automated window test.
 
@@ -261,7 +261,7 @@ If the faucet gives no EURC, mark the EURC part Blocked and say in the README th
 | NFR-5a | M | Ask a question, and press Ctrl+C as soon as the answer appears. Wait 90 seconds, restart, and ask again. Do this five times | Each answer has exactly one successful payment in the explorer | Pass in both layers. Layer 2: software key. At `64b7a73` two gateways in one folder charged twice, see EXTRA-7 |
 | NFR-5b | M | Send two questions from one wallet at the same moment | Each answered question is paid once. One may get 429 instead of an answer | Pass in both layers. Layer 2: software key |
 | NFR-5c | M | Send one question each from two wallets at the same moment | Both are answered and paid, each from the right wallet | Pass in both layers. Layer 2: software key |
-| NFR-6a | M | Collect every refusal message you saw in sections 4 to 7 | Each says what happened and what to do next. None shows a code trace or raw provider text | Fail at `56c4412`: as in the first round, some refusals name a wrong cause, a wrong account or a wrong amount, in both layers. Fixed on another branch |
+| NFR-6a | M | Collect every refusal message you saw in sections 4 to 7 | Each says what happened and what to do next. None shows a code trace or raw provider text | Fail at `56c4412`: as in the first round, some refusals name a wrong cause, a wrong account or a wrong amount, in both layers. Corrected in `7fed9c0`, tested again by the engineer at `57820be`, only the refusals of the gateway: after an unpaid answer (Layer 1) it names the AI cost and the highest network fee, and a new allowance of exactly that sum paid the answer. With an empty smart account it names that account. When no payment gets through, it says so |
 | NFR-7a | M | On a computer that has never held the project, install only the listed prerequisites, clone, and run `python3 demo.py`. Time it | The full FR-12a result, with nothing edited and no account or wallet. Target: under ten minutes. Time: 106.9 seconds | Pass. An empty folder and home directory, but not a new computer. Only the port and the branch were changed |
 | NFR-7b | M | Run it with a version of Node that is too old, or none | It names what is missing and how to install it | Pass |
 | NFR-8a | M | Disconnect from the internet and run `python3 demo.py --test` | All pass | Pass |
@@ -428,7 +428,7 @@ I used the reading in the second column. Tell me if you want another.
 | Which error does a pasted secret key give? | 400 `invalid_request` | NFR-1b |
 | Can the fee credit go negative if the real fee is higher than the estimate? | No, we absorb it | A-BILL-11 |
 | When the fee limit applies, what is credit measured from? | What the user was charged, not the full estimate. Otherwise we would refund money never paid | A-BILL-12 |
-| What amount does `unpaid_balance` name when the fee could not be estimated? | At least the AI cost. The fee is set when it is finally paid, and the row then shows the final total | FR-7b |
+| What amount does `unpaid_balance` name when the fee could not be estimated? | The AI cost, and the highest network fee beside it. The fee is set when it is finally paid, and the row then shows the final total | FR-7b |
 
 ### What these tests cannot show
 - That a provider's reported token counts are honest. The chain cannot check this either.
@@ -478,17 +478,17 @@ The testers are AI agents, the quality managers in [PLAN.md](../PLAN.md). None o
 | The page shows a daily budget of 0.00, without a notice, while one is open on Stellar | BUSY-5, BREAK-11, BREAK-E3, BREAK-E4, BREAK-E15 | Being fixed |
 | "Nothing was granted" or "Not cancelled", although an earlier step can still arrive, or has | BREAK-E21, BREAK-E22 | Being fixed |
 | Another user of the same computer can read the testnet keys in the moment in which they are made | START-24 | Being fixed |
-| The gateway stands still for everybody when one wallet sends 45 questions at once | EXTRA-5 | Fixed on another branch |
+| The gateway stands still for everybody when one wallet sends 45 questions at once | EXTRA-5 | Corrected in `0b9d48a` |
 | "Cancelled" or "There was nothing to remove" is on the page while another budget is open: of another tab, account, layer or gateway key | BREAK-E2, BREAK-E6 to BREAK-E8, BREAK-E11 | BREAK-E2, BREAK-E7, BREAK-E11: known limit. BREAK-E6, BREAK-E8: being fixed |
-| Refusals that name a wrong cause, a wrong account or a wrong amount | NFR-6a, BUSY-4, EXTRA-19 | Fixed on another branch |
+| Refusals that name a wrong cause, a wrong account or a wrong amount | NFR-6a, BUSY-4, EXTRA-19 | Corrected in `7fed9c0` |
 | `demo.py` ends in a traceback, or gives advice that does not help: started twice, after `kill -9`, with an old `.venv`, with files of another user, or with an unusual port or setting | START-6, START-8, START-11 to START-15, START-19, START-21, START-22, START-30 | Being fixed |
 | The automated tests do not notice 30 of 76 changes that break the code | BREAK-OWN | Being fixed |
 | Smaller false sentences: who can remove access, whether it is still open, and whether the gateway accepted a budget | BREAK-E10, BREAK-E12, BREAK-E19 | BREAK-E10, BREAK-E19: being fixed. BREAK-E12: known limit |
 | Each new budget starts its own 24 hours, so two in one day allow more than one of them says | BREAK-E9 | Known limit |
-| An AI company's answer that is not JSON gives error 500, not 502 | EXTRA-27 | Fixed on another branch |
+| An AI company's answer that is not JSON gives error 500, not 502 | EXTRA-27 | Corrected in `1e500a0` |
 | A second tab waits for a transaction that can never arrive | BREAK-10 | Known limit |
 
-"Being fixed" and "Fixed on another branch" mean that no result after the fix is in this file yet. The other branch is `layer1-fixes`. It comes into `main` after Layer 2. For the START rows and BREAK-OWN the code was changed up to `2cbbe33`, and they are being tested again. For the page it was changed after `4590991`. "Known limit" means that it stays as it is. [DECISIONS.md](../DECISIONS.md#layer-2-the-page) names these limits, except BREAK-E12: there the page warns of access that is already gone.
+"Being fixed" means that no result after the fix is in this file yet. "Corrected in" means that the engineer who merged the correction, an AI agent too, tested it again at `57820be`, but none of the testers did. So these rows still count as failed. For the START rows and BREAK-OWN the code was changed up to `2cbbe33`, and they are being tested again. For the page it was changed after `4590991`. "Known limit" means that it stays as it is. [DECISIONS.md](../DECISIONS.md#layer-2-the-page) names these limits, except BREAK-E12: there the page warns of access that is already gone.
 
 This counts the results in the tables, by section:
 
@@ -518,7 +518,7 @@ awk '/^## / {s = $2}
 | Test | Commit | What was done | Expected | What happened | Request ID or transaction |
 |---|---|---|---|---|---|
 | FR-14a | Failed at `a315eb0`, passed at `654e8da` | Pressed **Create smart account** while testnet was busy | The page shows a `C...` address | "No smart account was created. The smart account could not be reached or changed. Check your connection and try again in a minute." The transaction never reached a ledger. The page offered the lowest network fee, 100 stroops. In the second round it offered 10,000 | None, the page sends this directly to Stellar |
-| NFR-6a, both layers | Failed in the first two rounds | Asked again after an unpaid answer | The refusal names the amount that is collected | It names the AI cost without the network fee. Layer 2: 0.0000221 named and 0.0118221 collected, and 0.0000513 and 0.0107051. Layer 1: 0.0000227 and 0.0003075. A new allowance of exactly the named amount was refused again | `req_e38746b8de50e86aff332346` [f622ed4e…](https://stellar.expert/explorer/testnet/tx/f622ed4e440ffba58cecae3051c3c13a398151d02a43fc5975fb2698987af02b), `req_f670176ef08dfc5e5f571d2d` [01374645…](https://stellar.expert/explorer/testnet/tx/013746450b773b8840836ba24da7a5046654a9194f658c54c63ebeb39e17f910). Layer 1: [d8ebe3bd…](https://stellar.expert/explorer/testnet/tx/d8ebe3bdf25052d0563b8b9e20fb9736a4d204574b9b6bf0c4bff8ca4c93b813), and the allowance [26d05abd…](https://stellar.expert/explorer/testnet/tx/26d05abd8f228ef8d71c872e4c5e60e9ab25df706044675b69dda8bfb2162c1a) |
+| NFR-6a, both layers | Failed in the first two rounds | Asked again after an unpaid answer | The refusal names the amount that is collected | It named the AI cost without the network fee. Layer 2: 0.0000221 named and 0.0118221 collected, and 0.0000513 and 0.0107051. Layer 1: 0.0000227 and 0.0003075. A new allowance of exactly the named amount was refused again | `req_e38746b8de50e86aff332346` [f622ed4e…](https://stellar.expert/explorer/testnet/tx/f622ed4e440ffba58cecae3051c3c13a398151d02a43fc5975fb2698987af02b), `req_f670176ef08dfc5e5f571d2d` [01374645…](https://stellar.expert/explorer/testnet/tx/013746450b773b8840836ba24da7a5046654a9194f658c54c63ebeb39e17f910). Layer 1: [d8ebe3bd…](https://stellar.expert/explorer/testnet/tx/d8ebe3bdf25052d0563b8b9e20fb9736a4d204574b9b6bf0c4bff8ca4c93b813), and the allowance [26d05abd…](https://stellar.expert/explorer/testnet/tx/26d05abd8f228ef8d71c872e4c5e60e9ab25df706044675b69dda8bfb2162c1a) |
 | NFR-6a, Layer 2 | Failed in the first two rounds | Asked with an empty smart account, in the first round while the wallet held 5 test dollars | A refusal that says which account is empty | "Your wallet holds 0.0000000 …". The wallet was not empty, the smart account was | None in the refusal. The 5 test dollars in the wallet: [438900a4…](https://stellar.expert/explorer/testnet/tx/438900a46dc830d7b351ea8df10186286795d10fb518aa565f29266877f210b5) |
 | NFR-6a, both layers | Failed in the first two rounds | Asked while testnet took no transactions (BUSY-4, also in the third round), or while the gateway had no XLM (EXTRA-19) | A refusal that names the cause | "Make sure your wallet holds enough, grant permission again". Neither was the cause | None in the refusal. The answer that was owed in BUSY-4: `req_80b2c4f976820fd5d9bee0d7` |
 | NFR-6a, messages of `demo.py` | Failed in the second round | START-8, START-11, START-12, START-13 and START-30 in section 12, and a start without a network | A message that names the cause and helps | They name another cause, or a step that cannot help. Without a network: "Stellar testnet did not answer as expected. Wait a minute and run the same command again." These are being fixed too | |
@@ -580,7 +580,7 @@ Where a test was run in two rounds, these are the transactions of the second. Th
 
 ## 12. Checks that are not in the plan
 
-The testers also tried 146 things that no row above asks for. ATTACK, CONTRACT and EXTRA are from the first round, and what failed there was run again in the second, except EXTRA-5, EXTRA-19 and EXTRA-27. BUSY, BREAK and START are from the second round, and BREAK-E, PAGE and L1-BY-HAND from the third.
+The testers also tried 146 things that no row above asks for. ATTACK, CONTRACT and EXTRA are from the first round, and what failed there was run again in the second, except EXTRA-5, EXTRA-19 and EXTRA-27, which only the engineer ran again. BUSY, BREAK and START are from the second round, and BREAK-E, PAGE and L1-BY-HAND from the third.
 
 ### The first and the last runs
 
@@ -631,7 +631,7 @@ A program of the tester stood between the product and Stellar's server. In the s
 | BUSY-1 | The first two sends of every transaction are refused with "try again later" | Pass: everything worked at the first try |
 | BUSY-2 | The first two sends are accepted, but the transaction gets lost | Pass: everything worked at the first try |
 | BUSY-3 | Every transaction arrives, but the reply to its sender is lost | Pass at `4590991`: both demonstrations and both pages worked at the first press. Fail at `5a1222c`: both demonstrations stop and call a transaction missing that is on the ledger. On the page, three presses made three smart accounts and showed none. The gateway's own payments were right |
-| BUSY-4 | No transaction arrives for some minutes | Fail at `4590991`: after five minutes without a payment, the refusal still blames the wallet and the permission, and both were fine. The open answer was paid once when the network was back. Fixed on another branch |
+| BUSY-4 | No transaction arrives for some minutes | Fail at `4590991`: after five minutes without a payment, the refusal still blames the wallet and the permission, and both were fine. The open answer was paid once when the network was back. Corrected in `7fed9c0`, tested again by the engineer at `57820be`, with questions sent by a program and not on the page: the refusal says that the payment did not get through on Stellar, and to repeat the request. The open answer was paid when the network was back |
 | BUSY-5 | Every transaction arrives 70 seconds late | Fail at `4590991`: three minutes later, the time that the page asks to wait, it still showed a budget of 0.00 with 0.10 open, and a second **Allow** left two budgets open. The page never said "Cancelled" too early, and the question was paid once. Being fixed |
 | BUSY-6 | Stellar's server has no room for a third of all simulations | Pass at `4590991`: with a third refused, **Allow** and **Remove access** worked in 12 of 12 presses each. With two thirds refused: 3 of 4 and 2 of 4, and the page said which had failed. Fail at `5a1222c`: on the page, **Remove access** worked in 4 of 90 presses and **Allow** in 4 of 33. The page said so each time. Both demonstrations finished |
 
@@ -741,7 +741,7 @@ One change at a time in a copy of the code, then `python3 demo.py --test`. Pass 
 | EXTRA-2 | Very long tokens, and tokens with odd characters | Pass: 401 |
 | EXTRA-3 | 22 unknown paths, wrong methods and path tricks | Pass: 404 or 405, and no file of the project |
 | EXTRA-4 | The same question ten times at once from one wallet | Pass: three answered and paid once each, seven got 429 |
-| EXTRA-5 | 45 or 90 questions at once from one wallet | Fail at `64b7a73`: with 45 the gateway stood still for everybody for 14 seconds, and at `a315eb0` with 90 for 30 seconds. The payments were right. Fixed on another branch |
+| EXTRA-5 | 45 or 90 questions at once from one wallet | Fail at `64b7a73`: with 45 the gateway stood still for everybody for 14 seconds, and at `a315eb0` with 90 for 30 seconds. The payments were right. Corrected in `0b9d48a`, tested again by the engineer at `57820be`: with 45 and with 90, three were answered and paid once each, and the others got 429. `/healthz` answered within 0.03 seconds all the time |
 | EXTRA-6 | The gateway or the demonstration started twice on one port | Pass: a plain message, and nothing disturbed |
 | EXTRA-7 | Two gateways started from one folder, on two ports | Pass at `654e8da`: the second one stops with a plain message. Fail at `64b7a73`: one answer was paid twice, in three tries out of three |
 | EXTRA-8 | `.env` with Windows line endings, in a folder with a space in its name | Pass |
@@ -755,7 +755,7 @@ One change at a time in a copy of the code, then `python3 demo.py --test`. Pass 
 | EXTRA-16 | A mistyped `GATEWAY_SECRET` | Pass at `64b7a73`: the value is not shown. At `a315eb0` it was printed in full |
 | EXTRA-17 | Wrong values in `.env`, such as `PORT=abc` | Pass at `654e8da`: a plain message each time. But a wrong `PAYMENT_METHOD` is noticed only after the accounts are checked. Fail at `64b7a73`: tracebacks, and one did not name the setting |
 | EXTRA-18 | Three people ask for a throwaway test wallet at the same moment | Pass at `654e8da`: in three tries, each of the nine wallets got its test money. Fail at `a315eb0`: two were told that Stellar cannot be reached. A second try signed them in without money and did not say so |
-| EXTRA-19 | The gateway's account has no XLM left for fees | Fail at `a315eb0`: nothing was lost or paid twice, but customers waited 69 seconds and were told to check their own wallet. The message is fixed on another branch |
+| EXTRA-19 | The gateway's account has no XLM left for fees | Fail at `a315eb0`: nothing was lost or paid twice, but customers waited 69 seconds and were told to check their own wallet. Corrected in `7fed9c0` and `e01944b`, tested again by the engineer at `57820be`: the refusal says that the payment did not get through on Stellar, and the log names `txINSUFFICIENT_BALANCE`. The answer was paid when the account had XLM again. Customers still wait: for the first minute they get 429, and the request after that took over a minute |
 | EXTRA-20 | A faulty server between us and Stellar: lost replies, silence, outages | Pass: seven answers, seven payments |
 | EXTRA-21 | Stellar away before and during the demonstration | Pass: a plain message. The next run paid the open answer once |
 | EXTRA-22 | An app that hangs up right after asking | Pass: one row, one payment |
@@ -763,11 +763,11 @@ One change at a time in a copy of the code, then `python3 demo.py --test`. Pass 
 | EXTRA-24 | Another program on the port that does not speak HTTP | Pass at `56c4412`: a plain message. Fail at `a315eb0`: a traceback |
 | EXTRA-25 | `http_proxy` is set, without an exception for localhost | Pass at `654e8da`: the full demonstration works. Fail at `a315eb0`: "Something is already running", although nothing was |
 | EXTRA-26 | Odd input on the page, and the width of a phone | Pass |
-| EXTRA-27 | An AI company answers 200 with something that is not JSON | Fail at `a315eb0`: 500 instead of 502, and no failed row. Nothing was charged. Fixed on another branch |
+| EXTRA-27 | An AI company answers 200 with something that is not JSON | Fail at `a315eb0`: 500 instead of 502, and no failed row. Nothing was charged. Corrected in `1e500a0`, tested again by the engineer at `57820be`, with a web page in place of OpenAI's answer: 502, a failed row, and no charge |
 | EXTRA-28 | 103 paid rows of five gateways compared with Stellar, and their costs worked out again | Pass: no difference, except the double payments of EXTRA-7 |
 | EXTRA-29 | The automated tests and the demonstration at the end of the first round, at `64b7a73` | Pass: 138 tests |
 | EXTRA-30 | A computer clock that is two minutes slow | Pass at `654e8da`: it stops before anything is sent, and names the clock. Fail at `64b7a73`: no payment succeeded, and the messages named other causes. With the right clock, the open answer was paid once |
-| EXTRA-31 | The branch `main`, which a plain `git clone` gives | Pass: the demonstration finished. `main` has only Layer 1 until `layer2` is merged |
+| EXTRA-31 | The branch `main`, which a plain `git clone` gives | Pass: the demonstration finished. At that time, `main` had only Layer 1 |
 
 EXTRA-7 is the only failure in which somebody paid too much. These are the three answers that were paid twice in the first round:
 

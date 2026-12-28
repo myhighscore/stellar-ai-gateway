@@ -22,17 +22,23 @@ DEV 6.2 also says the gateway account needs a trustline. A testnet run showed it
 
 | Decision | Reason |
 |---|---|
-| After a payment is signed, only the ledger or its expiry decides the outcome. The reply to "send" is ignored | A lost reply, or an error on a repeated send, can hide a payment that worked. The cost is that a payment that really was rejected blocks the wallet for about a minute before it is retried |
+| After a payment is signed, only the ledger or its expiry decides the outcome. The reply to "send" decides nothing | A lost reply, or an error on a repeated send, can hide a payment that worked. The cost is that a payment that really was rejected blocks the wallet for about a minute before it is retried |
 | "Not found" does not count as expired if Stellar's server no longer keeps every ledger since the payment was signed (it keeps about seven days) | Otherwise, a gateway switched off for over a week could charge twice. That wallet stays blocked until someone checks by hand |
 | The payment runs in its own thread, started as the answer is returned | It happens even if the app disconnects. It may begin a few milliseconds before the app has the whole answer |
 | Requests per wallet run one at a time, and the wallet stays locked until its payment finishes | This is what limits unpaid answers to one |
+| Three requests of one wallet may wait. The next one gets 429 at once | Each waiting request keeps a thread busy, and all wallets share 40. 45 questions at once from one wallet stopped the gateway for everybody for 14 seconds |
+| A refusal for too little money names the paying account by its first and last four characters | With a smart account, the message spoke of the wallet, which was not empty. The account that pays was |
+| On expiry, the log names the first reason that Stellar gave for refusing the payment | A payment that is sent again after its expiry is refused as too late, which would hide the real reason, such as no XLM for the fee |
 | The payment offers up to 10,000 stroops to enter a ledger, on top of the resource fee | In a quiet ledger, 100 is enough. But on 28 December, from 15:52 to 16:18 UTC, every testnet ledger was full. We found no transaction that got in with less than 1,000. Most that got in offered exactly 1,000, and two payments of ours that offered the same never did. Offers of 10,000 or more got in every time. Stellar takes only the lowest offer that got in, and the rest of ours comes back as credit (FR-11) |
 | The page asks for a signature once per browser tab, and keeps the token in that tab's session storage | A reload does not need another signature. Closing the tab forgets the token |
 | The last message must have the role `user` | Claude Haiku 5.5 rejects anything else. A clear 400 is better than a failed model call |
 | Real model calls are never retried automatically | A retry could cost us twice for one answer |
 | `/config` also gives the Friendbot address | The page needs it to fund a throwaway wallet |
 | Sign-in refusals use the code `invalid_token` | DEV 4.5 lists no other code for it |
-| `.env` is the only source of our settings. The libraries we use also read some variables from the shell by themselves, such as those for a proxy, `OPENAI_BASE_URL` and `ANTHROPIC_BASE_URL` | A key exported in someone's shell cannot switch on a paid model by surprise |
+| `.env` is the only source of our settings. The libraries still read the variables for a proxy from the shell | A key exported in someone's shell cannot switch on a paid model by surprise |
+| The addresses of the AI companies are fixed in the code. The gateway ignores the shell's `OPENAI_...` and `ANTHROPIC_...` variables | The companies' libraries would take an address, headers or a key from them, and send questions and our key somewhere else |
+| The log level of the companies' libraries is always WARNING | `OPENAI_LOG=debug` or `ANTHROPIC_LOG=debug` in the shell would put every question in the log |
+| An AI company's answer that is not JSON gives 502, a failed record and no charge | It is a fault of the company like any other. It has no token counts, so nothing can be charged |
 | `expires_ledger` is always null in Layer 1 | The token interface has no call that returns it |
 | `requirements.txt` pins indirect packages too | A fresh clone gets exactly what we tested |
 | Python code is formatted with ruff at 100 columns. Ruff is not a project dependency | Consistent style without another package |
@@ -42,6 +48,7 @@ DEV 6.2 also says the gateway account needs a trustline. A testnet run showed it
 | The demo prints a step such as "Cancelled" only after Stellar has confirmed it | Printed earlier, the line would stay on the screen when the step fails, and would be false |
 | `--prove-cap` accepts only the token contract's own error 9, read from the payment it sent | A payment can also fail for another reason, such as an approval that names another amount. Such a failure says nothing about the cap |
 | `--prove-cancelled` also requires the allowance to be 0 | If a little is left, an ordinary payment is refused with error 9 too, but access is still open |
+| The proofs that send a payment first wait for the payments that the gateway had sent when it was stopped | Such a payment changed the cap during the proof, or took the sequence number of the proof's own payment. In 2 of 8 tries `--prove-cap` then stopped and blamed Stellar |
 | Only one start works in a folder. `demo.py` holds `data/demo.lock` as long as it runs. The gateway, and before it the step that makes the accounts, hold `data/gateway.lock` | Two gateways charged one answer twice, and two set-ups broke each other's files. Two locks, because the programs that `demo.py` starts can go on after a `kill -9` of it. The system frees a lock when its process ends |
 | After an update from a version before commit `bc6a71e`, stop the old gateway before you start the new one | The old one does not know the lock. With another `PORT`, both would run on one database |
 | A `data/` that an older version made keeps its old rights until you run `chmod 700 data` (Linux, macOS). A new one is closed to other users from the start | Until then, other users of the computer can read the wallets, amounts and times in the database |
@@ -199,4 +206,3 @@ Made on 28 December 2026. "The kit" is smart-account-kit 0.11.1.
 - **A limit on `/demo/fund` and on sign-in attempts.** Needed before the gateway is reachable from outside this computer.
 - **Show when the permission expires on the page.** It needs a direct read of the contract's stored data.
 - **A command that lists wallets stuck because of the seven-day rule above.**
-- **An answer from the demo model that fits both layers.** Its fixed text says payments come "from the allowance you approved", also with a smart account. Layer 2 was not allowed to change `providers/`.

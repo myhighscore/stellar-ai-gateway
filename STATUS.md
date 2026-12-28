@@ -1,12 +1,12 @@
 # Status
 
-Written 28 December 2026 for commit `4c082d8`. Everything is on Stellar testnet.
+Written 28 December 2026 for commit `4c082d8`, with the corrections up to `57820be`. Everything is on Stellar testnet.
 
 **Both layers work end to end with the demo model and DUSD, our own test dollar.** Layer 1 is the allowance. It has also worked with Claude Haiku 5.5 paid in Circle's testnet USDC. Layer 2 is the smart account with a daily budget. It has run only on Linux, and only with a software key or Chrome's simulated passkey device.
 
 **Never run:** the OpenAI model, the Varial extension, a passkey on a real device, a smart account that pays for a real model or in Circle's USDC, Layer 2 on Windows, and anything on macOS.
 
-**Automated tests:** 251 passed with `python3 demo.py --test`, in 18 seconds.
+**Automated tests:** 284 passed with `python3 demo.py --test`, in 19 seconds.
 
 ## Independent check
 
@@ -28,9 +28,9 @@ These 38 rows are the open faults of that count. [The list with every test](requ
 | The page can say something false about a budget, for example "0.00" while 0.10 is open, or another amount than the one that was allowed. It happens after a reload, a sign-out or a change of the form in the middle of a step, or when a transaction arrives late. No money was taken without an open permission | Corrected after `4590991`. Not tested again yet by a tester |
 | `demo.py` gave a traceback or useless advice after `kill -9`, with an old `.venv`, with files of another user, or when started twice at once. Another user of the computer could read a new key for a moment | Corrected up to `2cbbe33`. Being tested again |
 | The automated tests missed 30 of 76 mistakes that a tester built into the code | Tests added up to `2cbbe33`. Being tested again |
-| 45 or 90 questions at once from one wallet stop the gateway for everybody, for 14 to 30 seconds (EXTRA-5) | Corrected on the branch `layer1-fixes`, which follows Layer 2 |
-| Some refusals name the wrong cause or amount: after an unpaid answer, with an empty smart account, or when the gateway has no XLM (NFR-6a, BUSY-4, EXTRA-19) | The same branch |
-| If an AI company answers with something that is not JSON, the error is 500 and not 502 (EXTRA-27). Nothing is charged | The same branch |
+| 45 or 90 questions at once from one wallet stop the gateway for everybody, for 14 to 30 seconds (EXTRA-5) | Corrected in `0b9d48a`: three may wait, and the next gets 429. Tested again by the engineer, not yet by a tester |
+| Some refusals name the wrong cause or amount: after an unpaid answer, with an empty smart account, or when the gateway has no XLM (NFR-6a, BUSY-4, EXTRA-19) | Corrected in `7fed9c0`. Tested again by the engineer, not yet by a tester |
+| If an AI company answers with something that is not JSON, the error is 500 and not 502 (EXTRA-27). Nothing is charged | Corrected in `1e500a0`. Tested again by the engineer, not yet by a tester |
 | A sentence on the page can be out of date after a change in another tab or another browser, or after the gateway got a new key. Each new budget starts its own 24 hours | Known limits. [DECISIONS.md](DECISIONS.md#layer-2-the-page) has more of them |
 
 ### Corrected faults
