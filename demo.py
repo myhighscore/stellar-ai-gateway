@@ -4,7 +4,7 @@
     python3 demo.py                    full demonstration, then keep serving the page
     python3 demo.py --serve            only set up and serve
     python3 demo.py --keep-grant       demonstration without the cancel at the end
-    python3 demo.py --cancel           cancel the simulated customer's permission
+    python3 demo.py --cancel           cancel the simulated customer's permissions
     python3 demo.py --prove-cap        show that Stellar refuses a payment above the cap
     python3 demo.py --prove-recipient  show that Stellar refuses a payment to another address
     python3 demo.py --prove-cancelled  show that Stellar would refuse a payment after a cancel
