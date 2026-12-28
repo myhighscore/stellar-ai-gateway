@@ -79,7 +79,7 @@ Made on 28 December 2026. "The kit" is smart-account-kit 0.11.1.
 
 **Known limits.**
 - An account can be managed only in the browser that made it. Any other browser shows its address and says so.
-- Before each change, the kit looks up the transaction that created the account. Stellar's RPC server keeps it for about seven days. After that the kit asks Stellar's Horizon server, which we have not tested.
+- Before each change, the kit looks up the transaction that created the account. Stellar's RPC server keeps it for about seven days. After that the kit asks Stellar's Horizon server. We tested that only with a simulated answer.
 - The page cannot move money back out of the smart account. The documents do not ask for it.
 
 ## Proposed, not built
