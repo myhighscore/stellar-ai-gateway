@@ -53,7 +53,9 @@ class Settings:
 def env_file_lines(path: Path = ENV_FILE) -> list[str]:
     """Windows programs may put an invisible mark before the first line. utf-8-sig skips it."""
     try:
-        return path.read_text(encoding="utf-8-sig").splitlines()
+        text = path.read_text(encoding="utf-8-sig")
+        # ">>" in Windows PowerShell adds lines with an empty byte after each letter.
+        return text.replace("\0", "").splitlines()
     except UnicodeDecodeError:  # such as UTF-16, which ">" writes in Windows PowerShell
         raise SystemExit(
             "The file .env is not saved as UTF-8 text, so it cannot be read. Open it in an editor, "

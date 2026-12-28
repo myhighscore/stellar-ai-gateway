@@ -59,8 +59,9 @@ def test_only_one_gateway_runs_in_a_folder(tmp_path):
 # The real main(), with stand-ins for the installation and for the program that it runs.
 RUN_DEMO = """
 import sys, demo
+program, run = sys.argv.pop(), demo.run
 demo.install_python_packages = lambda: print("Installing")
-demo.PYTHON = sys.argv.pop()
+demo.run = lambda *command: run(sys.executable, "-c", program)
 demo.main()
 """
 A_PROGRAM = """
@@ -72,11 +73,8 @@ time.sleep(20)
 
 @pytest.mark.skipif(os.name == "nt", reason="Windows ends a program without telling it")
 @pytest.mark.parametrize("name", ["SIGTERM", "SIGINT"])
-def test_a_stopped_demo_leaves_no_program_behind(tmp_path, name):
-    program = tmp_path / "program"
-    program.write_text(f"#!{sys.executable}{A_PROGRAM}")
-    program.chmod(0o700)
-    command = [sys.executable, "-c", RUN_DEMO, "--test", program]
+def test_a_stopped_demo_leaves_no_program_behind(name):
+    command = [sys.executable, "-c", RUN_DEMO, "--test", A_PROGRAM]
     # An empty value counts as not set, whatever this computer has.
     empty = dict.fromkeys(["no_proxy", "NO_PROXY", "PYTHONUNBUFFERED"], "")
     settings = os.environ | empty | {"http_proxy": "http://proxy.example"}
@@ -185,6 +183,9 @@ def test_a_wrong_value_in_the_env_file_is_named(tmp_path, line, allowed):
 def test_an_env_file_saved_by_a_windows_program(tmp_path):
     env = tmp_path / ".env"
     env.write_text("PORT=8010\nDEMO_MODE=False\n", encoding="utf-8-sig", newline="\r\n")
+    settings = load_settings(env)
+    assert (settings.port, settings.demo_mode) == (8010, False)
+    env.write_bytes(b"PORT=8010\r\n" + "DEMO_MODE=false\r\n".encode("utf-16-le"))
     settings = load_settings(env)
     assert (settings.port, settings.demo_mode) == (8010, False)
     env.write_text("PORT=8010\n", encoding="utf-16")
