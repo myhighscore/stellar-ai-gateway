@@ -284,7 +284,9 @@ def test_a_port_that_is_in_use_is_left_alone(monkeypatch, another_program):
         demo.serve(another_program, [], None)
 
 
-def test_a_port_that_was_taken_after_we_looked(serve, another_program, capsys):
+def test_a_port_that_was_taken_after_we_looked(serve, another_program, monkeypatch, capsys):
+    looks = iter([False])  # free the first time, and in use from then on
+    monkeypatch.setattr(demo, "is_in_use", lambda port: next(looks, True))
     with pytest.raises(SystemExit, match="The gateway did not start. The reason is above."):
         serve("raise SystemExit(1)", another_program)
     assert "The page is at" not in capsys.readouterr().out
