@@ -1,14 +1,18 @@
 import openai
+from openai.types.chat import ChatCompletion
 
 from gateway.providers.base import TIMEOUT_SECONDS, Completion, ProviderError, Usage
 
+ADDRESS = "https://api.openai.com/v1"  # otherwise the library takes one from the shell
 FINISH_REASONS = {"length": "length", "content_filter": "content_filter"}
 
 
 class OpenAIProvider:
     def __init__(self, api_key: str):
         # No automatic retries: a repeated call could cost us twice for one answer.
-        self._client = openai.OpenAI(api_key=api_key, timeout=TIMEOUT_SECONDS, max_retries=0)
+        self._client = openai.OpenAI(
+            api_key=api_key, base_url=ADDRESS, timeout=TIMEOUT_SECONDS, max_retries=0
+        )
 
     def complete(self, model: str, messages: list[dict], max_output_tokens: int) -> Completion:
         try:
@@ -18,9 +22,11 @@ class OpenAIProvider:
                 max_completion_tokens=max_output_tokens,
                 reasoning_effort="none",  # hidden reasoning would be billed to the user
             )
-        except openai.OpenAIError as error:
+        except (openai.OpenAIError, ValueError) as error:  # ValueError: JSON that is broken
             raise ProviderError(type(error).__name__) from error
 
+        if not isinstance(reply, ChatCompletion):  # such as the text of a web page
+            raise ProviderError("the reply is not an answer in JSON")
         if reply.usage is None or not reply.choices:
             raise ProviderError("no usage or no choices in the reply")
         choice = reply.choices[0]

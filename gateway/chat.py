@@ -17,6 +17,9 @@ MAX_MESSAGES = 50
 MAX_OUTPUT_TOKENS = 1024
 DEFAULT_OUTPUT_TOKENS = 512
 WAIT_FOR_LAST_CHARGE_SECONDS = 15
+# Requests of one wallet that may wait at the same time. Each keeps a thread busy, and all
+# wallets share 40 of those.
+MAX_WAITING = 3
 RECOVERY_SECONDS = 120  # longer than any payment we sent can stay valid
 
 ALLOWED_FIELDS = {"model", "messages", "max_completion_tokens", "max_tokens", "stream"}
@@ -36,6 +39,7 @@ class ChatService:
         self._store = store
         self._providers = providers
         self._wallet_locks: dict[str, threading.Lock] = {}
+        self._waiting_places: dict[str, threading.Semaphore] = {}
 
     def models(self) -> list[dict]:
         """The models that can be used now: those whose provider has a key."""
@@ -55,9 +59,7 @@ class ChatService:
         request = self._parse(body)
         # One request per wallet at a time, held until its payment is finished. This is why
         # a wallet can never owe for more than one answer.
-        lock = self._wallet_lock(user)
-        if not lock.acquire(timeout=WAIT_FOR_LAST_CHARGE_SECONDS):
-            raise payment_pending()
+        lock = self._wait_for_turn(user)
         charge_has_lock = False
         try:
             self._billing.collect_debts(user, WAIT_FOR_LAST_CHARGE_SECONDS)
@@ -141,6 +143,19 @@ class ChatService:
             log.exception("request=%s could not be charged now", record_id)
         finally:
             lock.release()
+
+    def _wait_for_turn(self, user: str) -> threading.Lock:
+        """Take this wallet's lock, or refuse if that takes too long or too many wait already."""
+        lock = self._wallet_lock(user)
+        place = self._waiting_places.setdefault(user, threading.Semaphore(MAX_WAITING))
+        if not place.acquire(blocking=False):
+            raise payment_pending()
+        try:
+            if not lock.acquire(timeout=WAIT_FOR_LAST_CHARGE_SECONDS):
+                raise payment_pending()
+        finally:
+            place.release()
+        return lock
 
     def _wallet_lock(self, user: str) -> threading.Lock:
         return self._wallet_locks.setdefault(user, threading.Lock())

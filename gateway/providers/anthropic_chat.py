@@ -1,14 +1,18 @@
 import anthropic
+from anthropic.types import Message
 
 from gateway.providers.base import TIMEOUT_SECONDS, Completion, ProviderError, Usage
 
+ADDRESS = "https://api.anthropic.com"  # otherwise the library takes one from the shell
 FINISH_REASONS = {"max_tokens": "length", "refusal": "content_filter"}
 
 
 class AnthropicProvider:
     def __init__(self, api_key: str):
         # No automatic retries: a repeated call could cost us twice for one answer.
-        self._client = anthropic.Anthropic(api_key=api_key, timeout=TIMEOUT_SECONDS, max_retries=0)
+        self._client = anthropic.Anthropic(
+            api_key=api_key, base_url=ADDRESS, timeout=TIMEOUT_SECONDS, max_retries=0
+        )
 
     def complete(self, model: str, messages: list[dict], max_output_tokens: int) -> Completion:
         # Anthropic takes system text as a separate field, not as a message.
@@ -22,9 +26,11 @@ class AnthropicProvider:
                 max_tokens=max_output_tokens,
                 thinking={"type": "disabled"},  # hidden thinking would be billed to the user
             )
-        except anthropic.AnthropicError as error:
+        except (anthropic.AnthropicError, ValueError) as error:  # ValueError: JSON that is broken
             raise ProviderError(type(error).__name__) from error
 
+        if not isinstance(reply, Message):  # such as the text of a web page
+            raise ProviderError("the reply is not an answer in JSON")
         if reply.usage is None:
             raise ProviderError("no usage in the reply")
         cached = reply.usage.cache_read_input_tokens or 0

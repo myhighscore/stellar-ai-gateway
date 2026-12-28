@@ -1,14 +1,18 @@
 """A-PROV: saved replies in each company's format. No network is used."""
 
+import dataclasses
 import json
+from pathlib import Path
 
 import httpx2
 import pytest
 
+from gateway.main import build_providers
 from gateway.providers.anthropic_chat import AnthropicProvider
 from gateway.providers.base import ProviderError, Usage
 from gateway.providers.demo import DemoProvider
 from gateway.providers.openai_chat import OpenAIProvider
+from gateway.settings import load_settings
 
 MESSAGES = [
     {"role": "system", "content": "Be brief."},
@@ -55,9 +59,11 @@ def connect(provider, reply, status=200):
     sent = {}
 
     def answer(request):
-        sent.update(json.loads(request.content))
+        sent.update(json.loads(request.content), request=request)
         if isinstance(reply, Exception):
             raise reply
+        if isinstance(reply, httpx2.Response):
+            return reply
         return httpx2.Response(status, json=reply)
 
     transport = httpx2.MockTransport(answer)
@@ -117,6 +123,51 @@ def test_errors_and_timeouts(make):  # A-PROV-5
     connect(provider, httpx2.ReadTimeout("too slow"))
     with pytest.raises(ProviderError):
         provider.complete("model", MESSAGES, 64)
+
+
+@pytest.mark.parametrize("make", [OpenAIProvider, AnthropicProvider])
+@pytest.mark.parametrize(
+    ("kind", "body"),
+    [("text/html", "<html>"), ("application/json", "<html>"), ("application/json", "[1]")],
+)
+def test_a_web_page_in_place_of_an_answer(gateway, wallet, make, kind, body):  # EXTRA-27
+    """Like every other fault of a company: 502, a failed record, and no charge."""
+    gateway.provider = make("test")
+    connect(gateway.provider, httpx2.Response(200, text=body, headers={"content-type": kind}))
+    gateway.start()
+    reply = gateway.ask(gateway.sign_in(wallet))
+    assert (reply.status_code, reply.json()["error"]["code"]) == (502, "provider_error")
+    assert [record.state for record in gateway.records(wallet)] == ["failed"]
+    assert gateway.payment.payments == {}
+
+
+COMPANIES = [
+    (OpenAIProvider, "OPENAI", "https://api.openai.com/v1", OPENAI_REPLY),
+    (AnthropicProvider, "ANTHROPIC", "https://api.anthropic.com", ANTHROPIC_REPLY),
+]
+
+
+@pytest.mark.parametrize(("make", "company", "address", "reply"), COMPANIES)
+def test_the_shell_does_not_change_the_address(monkeypatch, make, company, address, reply):
+    monkeypatch.setenv(f"{company}_BASE_URL", "http://elsewhere.example/")
+    assert str(make("ours")._client.base_url).rstrip("/") == address
+
+
+@pytest.mark.parametrize(("make", "company", "address", "reply"), COMPANIES)
+def test_the_shell_adds_nothing_to_a_request(monkeypatch, make, company, address, reply):
+    """.env is the only source of settings."""
+    monkeypatch.setenv(f"{company}_CUSTOM_HEADERS", "Authorization: Bearer theirs\nX-Other: theirs")
+    monkeypatch.setenv("OPENAI_ORG_ID", "theirs")
+    monkeypatch.setenv("OPENAI_PROJECT_ID", "theirs")
+    settings = dataclasses.replace(
+        load_settings(Path("no such file")), openai_api_key="ours", anthropic_api_key="ours"
+    )
+    provider = build_providers(settings)[company.lower()]
+    sent = connect(provider, reply)
+    provider.complete("model", MESSAGES, 64)
+    assert str(sent["request"].url).startswith(f"{address}/")
+    assert sent["request"].headers["Authorization"] == "Bearer ours"
+    assert "theirs" not in str(sent["request"].headers.raw)
 
 
 def test_demo_model():  # A-PROV-6
