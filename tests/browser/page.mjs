@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { StrKey } from '@stellar/stellar-sdk';
 import {
   EXPLORER, PAGE, allow, ask, callIn, check, config, finish, newestPayment, notice, openPage,
-  readRule, savedAccount, shows, signIn, test,
+  readRecipients, readRule, savedAccount, shows, signIn, test,
 } from './helpers.mjs';
 
 const DIST = fileURLToPath(new URL('../../web/dist', import.meta.url));
@@ -87,8 +87,15 @@ async function smartAccount() {
     const { tag, values: [target] } = rule.context_type;
     check(tag === 'CallContract' && target === config.assets[0].contract, 'not for the token only');
     check(rule.signers.length === 1 && isGateway(rule.signers[0]), 'wrong signers on the rule');
-    check(rule.policies.includes(config.spending_limit_policy), 'the rule has no spending limit');
+    const both = [config.spending_limit_policy, config.recipient_policy].sort();
+    check(rule.policies.toSorted().join() === both.join(), `wrong policies: ${rule.policies}`);
     return [funded, granted];
+  });
+
+  await test('FR-16b', 'The rule can pay receiver_address, and nobody else', async () => {
+    const recipients = await readRecipients(account, (await savedAccount(page)).ruleId);
+    check(recipients.join() === config.receiver_address, `it can pay ${recipients}`);
+    check(config.receiver_address !== config.gateway_address, 'that is the gateway itself');
   });
 
   await test('FR-14c', 'A question is paid from the smart account', async () => {

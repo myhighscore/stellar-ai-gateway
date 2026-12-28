@@ -132,6 +132,12 @@ export async function readRule(account, id) {
   return result;
 }
 
+/** Everyone whom the recipient policy lets this rule of the account pay. */
+export async function readRecipients(account, ruleId) {
+  const client = await contract.Client.from({ contractId: config.recipient_policy, ...network });
+  return (await client.get_recipients({ context_rule_id: ruleId, smart_account: account })).result;
+}
+
 /** Function name and arguments of a successful transaction, as recorded by Stellar. */
 export async function callIn(hash) {
   const found = await server.pollTransaction(hash, { attempts: 20 });
