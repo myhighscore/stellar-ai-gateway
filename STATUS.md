@@ -13,7 +13,7 @@ Written 28 December 2026. Everything is on Stellar testnet.
 
 **Never run:** the OpenAI model, the Varial extension, a passkey on a real device, a smart account that pays for a real model or in Circle's USDC, Layer 2 on Windows, and anything on macOS.
 
-**Automated tests:** 284 passed with `python3 demo.py --test`, on `main` as it was on 28 December at 23:10 UTC. On `layer3`, 364 passed at `4952b6e`.
+**Automated tests:** 284 passed with `python3 demo.py --test`, on `main` as it was on 28 December at 23:10 UTC. On `layer3`, 365 passed at `405af07`, on 28 December at 23:59 UTC.
 
 ## Layer 3, on the branch `layer3`
 
