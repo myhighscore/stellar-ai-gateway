@@ -21,7 +21,7 @@ const DEFAULT_CAP = '0.10';
 const PRICED_ASSETS = {
   EURC: {
     cap: DEFAULT_CAP,
-    note: 'To pay in EURC, the wallet needs a trustline for EURC, and EURC from Circle\'s testnet faucet.',
+    note: 'To pay in EURC, the wallet needs a trustline for EURC and some testnet EURC.',
   },
   XLM: {
     cap: '1.00', // the network fee of one answer alone can be 0.1 XLM

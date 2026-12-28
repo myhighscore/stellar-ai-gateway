@@ -572,7 +572,8 @@ async function assets() {
   await test('L3-P1', 'EURC: the page says what the wallet needs, and adds the trustline', async () => {
     await payIn(page, 'EURC');
     const note = await page.textContent('#asset-note');
-    check(note.includes('trustline') && note.includes('Circle'), `the page says "${note}"`);
+    check(note.includes('trustline') && note.includes('some testnet EURC'), `the page says "${note}"`);
+    check(!note.includes('faucet'), `the page names a faucet that we could not confirm: "${note}"`);
     check(!(await page.isVisible('#get-funds')), 'test dollars are offered for EURC');
     await page.click('#add-trustline');
     await notice(page, 'This wallet can now hold EURC');
