@@ -1,12 +1,15 @@
 // Layer 2 permission: the money is in a smart account, owned by a passkey. The gateway's key gets
 // one rule on it: transfers of one token, up to a daily budget. Loaded only in this mode.
-import { Address, Keypair, nativeToScVal, scValToNative } from '@stellar/stellar-sdk';
+import {
+  Address, Keypair, Operation, TransactionBuilder, nativeToScVal, scValToNative,
+} from '@stellar/stellar-sdk';
 import {
   IndexedDBStorage, SmartAccountKit, createCallContractContext, createEd25519Signer,
   createSpendingLimitParams, decodeContractError, signersEqual,
 } from 'smart-account-kit';
 import { call } from '../gateway.js';
-import { shortAddress } from '../stellar.js';
+import { PartlyDone, plainError, shortAddress } from '../stellar.js';
+import { keyWallet, savedKey } from '../wallets.js';
 
 const LEDGERS_PER_DAY = 17_280; // one ledger takes about five seconds
 const OWNER_RULE = 0; // the account's default rule. Only the passkey is on it, and that must stay so
@@ -15,8 +18,7 @@ const LARGEST_RULE_ID = 500; // ends the search if a rule disappears while we ar
 const ACCOUNTS_KEY = 'smart-accounts';
 const FEE_KEY = 'smart-account-fee-key';
 
-/** Something did change on Stellar, so "nothing was granted" would be wrong. */
-export class PartlyDone extends Error {}
+const storage = new IndexedDBStorage(); // where the kit keeps what it knows about our passkeys
 
 /**
  * The accounts made in this browser, by the wallet that was signed in:
@@ -44,23 +46,24 @@ export async function createAccount({ stellar, wallet, say }) {
   }
   say('Preparing. Your browser will then ask you to create a passkey.');
   const kit = await openKit(stellar);
-  const created = await inPlainWords(async () => {
-    const result = await kit.createWallet('AI gateway', shortAddress(wallet.address), {
-      autoSubmit: true,
-    });
-    if (!result.submitResult.success) throw result.submitResult.error;
-    return result;
-  });
-  const { contractId: account, credentialId } = created;
+  const { contractId: account, credentialId, signedTransaction } = await inPlainWords(
+    stellar, () => kit.createWallet('AI gateway', shortAddress(wallet.address)),
+  );
+  say('The passkey is ready. Waiting for Stellar to create the account.');
+  const passphrase = stellar.config.network_passphrase;
+  const [creation] = TransactionBuilder.fromXDR(signedTransaction, passphrase).operations;
+  const { txHash, ledger } = await sendAsOwn(stellar, creation);
+  // Before every change the kit looks at the transaction that created the account.
+  await storage.update(credentialId, { creationTransactionHash: txHash, creationLedger: ledger });
   save(wallet.address, { account, credentialId, config: stellar.config });
-  return created.submitResult.hash;
+  return txHash;
 }
 
 /** Let the gateway spend up to `units` in any 24 hours. Replaces any earlier budget. */
 export async function grant({ stellar, wallet, units, days, token, say }) {
   const { config } = stellar;
   const kit = await connect(stellar, wallet);
-  const olderRules = await gatewayRules(kit, config);
+  const olderRules = await gatewayRules(stellar, kit);
   const validUntil = (await stellar.latestLedger()) + days * LEDGERS_PER_DAY;
   // Only the owner can add a rule, so this name proves to the gateway whose account it is.
   const { rule_name: name } = await call('/v1/permission/code', { token, body: {} });
@@ -91,7 +94,7 @@ export async function grant({ stellar, wallet, units, days, token, say }) {
     for (const id of olderRules) await removeRule(stellar, kit, id);
   } catch (error) {
     throw new PartlyDone(
-      `The new budget works, but the earlier one is still open too. ${error.message} To close it, allow the budget again, or remove access.`,
+      `The new budget works, but the earlier one may still be open too. ${error.message} To close it, allow the budget again, or remove access.`,
     );
   }
   return added.txHash;
@@ -101,7 +104,7 @@ export async function grant({ stellar, wallet, units, days, token, say }) {
 export async function cancel({ stellar, wallet, say }) {
   const kit = await connect(stellar, wallet);
   let txHash;
-  for (const id of await gatewayRules(kit, stellar.config)) {
+  for (const id of await gatewayRules(stellar, kit)) {
     say('Approve with your passkey to remove the gateway’s access, then wait for Stellar.');
     ({ txHash } = await removeRule(stellar, kit, id));
   }
@@ -117,9 +120,9 @@ function removeRule(stellar, kit, id) {
  * Numbers of the rules that name the gateway's key. Read from Stellar rather than from this
  * browser, so a rule whose confirmation we never saw is found too.
  */
-async function gatewayRules(kit, config) {
-  const gateway = gatewaySigner(config);
-  return inPlainWords(async () => {
+async function gatewayRules(stellar, kit) {
+  const gateway = gatewaySigner(stellar.config);
+  return inPlainWords(stellar, async () => {
     const count = await kit.rules.count();
     const found = [];
     let seen = 1; // the owner's rule
@@ -158,14 +161,19 @@ function policies(kit, config, units) {
 
 /** Ask for the passkey, send the change, and wait until it is on the ledger. */
 async function submit(stellar, kit, buildChange) {
-  const hash = await inPlainWords(async () => {
-    const change = await buildChange();
-    const sent = await kit.signAndSubmitAdmin(change, { resolveContextRuleIds: () => [OWNER_RULE] });
-    // With a hash it may still succeed: the kit stops waiting after ten seconds.
-    if (!sent.hash) throw sent.error;
-    return sent.hash;
-  });
-  return stellar.confirmed(hash);
+  const signed = await inPlainWords(stellar, async () => (
+    kit.signAdmin(await buildChange(), { resolveContextRuleIds: () => [OWNER_RULE] })
+  ));
+  return sendAsOwn(stellar, signed.built.operations[0]);
+}
+
+/**
+ * Put an operation of the kit into a transaction of ours. The kit's own offers only the minimum
+ * fee and is sent once. The passkey signs what is done, not the transaction around it.
+ */
+function sendAsOwn(stellar, { func, auth }) {
+  const operation = Operation.invokeHostFunction({ func, auth });
+  return stellar.send(keyWallet(savedKey(FEE_KEY)), operation, { isContractCall: true });
 }
 
 async function connect(stellar, wallet) {
@@ -173,7 +181,7 @@ async function connect(stellar, wallet) {
   if (!saved) throw new Error('This browser has no smart account for your wallet. Create one first.');
   const kit = await openKit(stellar);
   const { account: contractId, credentialId } = saved;
-  await inPlainWords(() => kit.connectWallet({ contractId, credentialId }));
+  await inPlainWords(stellar, () => kit.connectWallet({ contractId, credentialId }));
   return kit;
 }
 
@@ -186,7 +194,7 @@ async function openKit(stellar) {
     webauthnVerifierAddress: config.webauthn_verifier,
     ed25519VerifierAddress: config.ed25519_verifier,
     deployerSecret: await feePayer(stellar),
-    storage: new IndexedDBStorage(),
+    storage,
     indexerUrl: false, // we know our accounts, so no other company's service is needed
   });
 }
@@ -196,9 +204,7 @@ async function openKit(stellar) {
  * It is kept, because the account's address was made from it.
  */
 async function feePayer(stellar) {
-  const saved = localStorage.getItem(FEE_KEY);
-  const key = saved ? Keypair.fromSecret(saved) : Keypair.random();
-  localStorage.setItem(FEE_KEY, key.secret());
+  const key = savedKey(FEE_KEY);
   if (!(await stellar.accountExists(key.publicKey()))) {
     await stellar.createTestAccount(key.publicKey());
   }
@@ -206,7 +212,7 @@ async function feePayer(stellar) {
 }
 
 /** The kit's errors are written for programmers. Say what happened and what to do next. */
-async function inPlainWords(work) {
+async function inPlainWords(stellar, work) {
   try {
     return await work();
   } catch (error) {
@@ -215,6 +221,8 @@ async function inPlainWords(work) {
     }
     const refusal = decodeContractError(error);
     if (refusal) throw new Error(`Stellar refused: ${refusal.message}`);
-    throw new Error('The smart account could not be reached or changed. Check your connection and try again in a minute.', { cause: error });
+    // The kit says "not found" also when Stellar cannot be reached. Then this line says so.
+    await stellar.latestLedger();
+    throw plainError(error);
   }
 }

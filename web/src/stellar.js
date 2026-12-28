@@ -1,12 +1,31 @@
 // The few Stellar steps the page needs. All of them go straight from the browser to Stellar.
 import {
-  Address, Asset, BASE_FEE, Contract, Operation, TransactionBuilder, nativeToScVal, rpc,
+  Account, Address, Asset, Contract, Keypair, Operation, TransactionBuilder, nativeToScVal, rpc,
+  xdr,
 } from '@stellar/stellar-sdk';
 
 const UNITS_PER_DOLLAR = 10_000_000n;
-const TIMEOUT_SECONDS = 60;
-const UNREACHABLE = 'Stellar testnet cannot be reached. Try again in a minute.';
+// The most we offer to get into a ledger, as in gateway/payments/allowance.py.
+const INCLUSION_FEE_STROOPS = '10000';
+const LIFETIME_SECONDS = 180; // it takes time to read a wallet's window and type a password
+const WAIT_SECONDS = 60;
+const SEND_AGAIN_SECONDS = 5;
+const UNREACHABLE = 'Stellar testnet cannot be reached';
+const BUSY = 'Stellar testnet is busy';
 const SERVER_BUSY = -32004; // Stellar's server has no room for one more simulation
+const NO_ACCOUNT = 'This wallet has no testnet account yet. It needs some test XLM first.';
+
+/** Something changed on Stellar, or may still change, so "nothing was granted" would be wrong. */
+export class PartlyDone extends Error {}
+
+/** The SDK's errors are written for programmers. Say what happened and what to do next. */
+export function plainError(error) {
+  if (error.code === SERVER_BUSY) return new Error(`${BUSY}. Try again in a minute.`);
+  if (error.isAxiosError) return new Error(`${UNREACHABLE}. Try again in a minute.`);
+  const [refusal] = /Error\(\w+, #?\w+\)/.exec(error.message) ?? []; // a long event log follows it
+  if (refusal) return new Error(`Stellar refused: ${refusal}.`);
+  return new Error(`Something went wrong: ${error.message} Try again in a minute.`);
+}
 
 /** Turn "0.10" into 1000000n without using floating point. */
 export function parseUnits(text) {
@@ -26,17 +45,6 @@ export function shortAddress(address) {
   return `${address.slice(0, 4)}…${address.slice(-4)}`;
 }
 
-/** Turn "it is not on the ledger" into false, but do not mistake a network problem for it. */
-async function found(lookup) {
-  try {
-    await lookup;
-    return true;
-  } catch (error) {
-    if (/not found/i.test(error.message)) return false;
-    throw new Error(UNREACHABLE);
-  }
-}
-
 export class Stellar {
   constructor(config) {
     this.config = config;
@@ -46,14 +54,39 @@ export class Stellar {
     this.contract = new Contract(contract);
   }
 
+  /** Ask Stellar's server something, and describe any problem in plain words. */
+  async ask(question) {
+    try {
+      return await question(this.server);
+    } catch (error) {
+      throw plainError(error);
+    }
+  }
+
+  /**
+   * Read an entry of the ledger; undefined if there is none. The SDK's getAccount and
+   * getTrustline say "not found" also when the server cannot be reached.
+   */
+  async entry(key) {
+    const { entries } = await this.ask((server) => server.getLedgerEntries(key));
+    return entries[0]?.val.value;
+  }
+
+  async account(address) {
+    const accountId = Keypair.fromPublicKey(address).xdrAccountId();
+    return this.entry(xdr.LedgerKey.account(new xdr.LedgerKeyAccount({ accountId })));
+  }
+
   async accountExists(address) {
-    return found(this.server.getAccountEntry(address));
+    return Boolean(await this.account(address));
   }
 
   /** Stellar accounts must opt in (add a "trustline") before they can hold an asset. */
   async canHoldAsset(address) {
-    const passphrase = this.config.network_passphrase;
-    return found(this.server.getAssetBalance(address, this.asset, passphrase));
+    const accountId = Keypair.fromPublicKey(address).xdrAccountId();
+    const asset = this.asset.toTrustLineXdrObject();
+    const trustline = new xdr.LedgerKeyTrustLine({ accountId, asset });
+    return Boolean(await this.entry(xdr.LedgerKey.trustline(trustline)));
   }
 
   /** Friendbot gives a new testnet account free test XLM. */
@@ -71,7 +104,7 @@ export class Stellar {
     try {
       balance = await this.server.getAssetBalance(address, this.asset, passphrase);
     } catch {
-      throw new Error(UNREACHABLE);
+      throw new Error(`${UNREACHABLE}. Try again in a minute.`);
     }
     return BigInt(balance.balanceEntry?.amount ?? 0); // no entry: it never held any
   }
@@ -79,7 +112,7 @@ export class Stellar {
   /** Say what is missing before the wallet is asked to sign something that cannot work. */
   async requireReady(address) {
     if (!(await this.accountExists(address))) {
-      throw new Error('This wallet has no testnet account yet. It needs some test XLM first.');
+      throw new Error(NO_ACCOUNT);
     }
     if (!(await this.canHoldAsset(address))) {
       throw new Error(
@@ -101,7 +134,7 @@ export class Stellar {
       nativeToScVal(units, { type: 'i128' }),
       nativeToScVal(liveUntilLedger, { type: 'u32' }),
     );
-    return this.send(wallet, call, { isContractCall: true });
+    return (await this.send(wallet, call, { isContractCall: true })).txHash;
   }
 
   /** transfer(from, to, amount) on the token contract. */
@@ -117,42 +150,62 @@ export class Stellar {
       Address.fromString(to).toScVal(),
       nativeToScVal(units, { type: 'i128' }),
     );
-    return this.send(wallet, call, { isContractCall: true });
+    return (await this.send(wallet, call, { isContractCall: true })).txHash;
   }
 
   async latestLedger() {
-    return (await this.server.getLatestLedger()).sequence;
+    return (await this.ask((server) => server.getLatestLedger())).sequence;
   }
 
+  /** Sign and send a transaction. Returns what the ledger says about it, or says what went wrong. */
   async send(wallet, operation, { isContractCall }) {
     const networkPassphrase = this.config.network_passphrase;
-    const account = await this.server.getAccount(wallet.address);
-    let transaction = new TransactionBuilder(account, { fee: String(10 * BASE_FEE), networkPassphrase })
+    const account = await this.account(wallet.address);
+    if (!account) throw new Error(NO_ACCOUNT);
+    const source = new Account(wallet.address, account.seqNum.toString());
+    let transaction = new TransactionBuilder(source, { fee: INCLUSION_FEE_STROOPS, networkPassphrase })
       .addOperation(operation)
-      .setTimeout(TIMEOUT_SECONDS)
+      .setTimeout(LIFETIME_SECONDS)
       .build();
     // Contract calls are simulated first, which works out their fee.
     if (isContractCall) {
-      transaction = await this.server.prepareTransaction(transaction).catch((error) => {
-        if (error.code === SERVER_BUSY) throw new Error('Stellar testnet is busy. Try again in a minute.');
-        throw error;
-      });
+      transaction = await this.ask((server) => server.prepareTransaction(transaction));
     }
     const signedXdr = await wallet.signTransaction(transaction.toXDR(), networkPassphrase);
-    const sent = await this.server.sendTransaction(
-      TransactionBuilder.fromXDR(signedXdr, networkPassphrase),
+    const result = await this.deliver(TransactionBuilder.fromXDR(signedXdr, networkPassphrase));
+    if (result.status === 'SUCCESS') return result;
+    if (result.status === 'FAILED') {
+      throw new Error(`The transaction did not succeed: ${result.txHash}`);
+    }
+    if (result.status === 'ERROR') {
+      throw new Error(`Stellar refused the transaction: ${result.errorResult.result.type}. Try again.`);
+    }
+    throw new PartlyDone(
+      `${result.problem}. This step is not confirmed, and it may still go through. Wait three minutes, look at the numbers on this page, and then try again.`,
     );
-    if (sent.status === 'ERROR') throw new Error('Stellar did not accept the transaction.');
-    await this.confirmed(sent.hash);
-    return sent.hash;
   }
 
-  /** Wait until a sent transaction is on the ledger. Returns what Stellar says about it. */
-  async confirmed(hash) {
-    const result = await this.server.pollTransaction(hash, { attempts: TIMEOUT_SECONDS });
-    if (result.status !== 'SUCCESS') {
-      throw new Error(`The transaction did not succeed: ${hash}`);
+  /**
+   * Send a signed transaction, and again every five seconds until it is on the ledger. A busy
+   * server can refuse it or lose it. It is the same transaction with the same sequence number,
+   * so it can enter the ledger only once.
+   */
+  async deliver(transaction) {
+    const deadline = Date.now() + WAIT_SECONDS * 1000;
+    let problem;
+    for (let isFirst = true; Date.now() < deadline; isFirst = false) {
+      try {
+        const sent = await this.server.sendTransaction(transaction);
+        // Later, an error can also mean that it has just entered the ledger.
+        if (isFirst && sent.status === 'ERROR') return sent;
+        const result = await this.server.pollTransaction(sent.hash, { attempts: SEND_AGAIN_SECONDS });
+        if (result.status !== 'NOT_FOUND') return result;
+        problem = BUSY;
+      } catch {
+        problem = UNREACHABLE; // it may have arrived all the same, so look again
+        await new Promise((resolve) => { setTimeout(resolve, SEND_AGAIN_SECONDS * 1000); });
+      }
     }
-    return result;
+    return { problem };
   }
 }

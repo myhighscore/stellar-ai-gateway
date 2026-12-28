@@ -37,6 +37,7 @@ DEV 6.2 also says the gateway account needs a trustline. A testnet run showed it
 | `requirements.txt` pins indirect packages too | A fresh clone gets exactly what we tested |
 | Python code is formatted with ruff at 100 columns. Ruff is not a project dependency | Consistent style without another package |
 | When Stellar's server is too busy to run a simulation (error -32004), our Python programs ask again, for about 15 seconds at most. No other error from it is treated this way | That simulation did not run, and a simulation changes nothing, so asking again is safe. After other errors that is not certain |
+| A payment that is not on the ledger yet is sent again every five seconds. So is everything that the demonstration, the test money and the page send | A busy server can refuse a transaction or lose it, and the SDK sends only once. It stays the same transaction with the same sequence number, so it can enter the ledger only once |
 | Setup asks Friendbot up to four times, and looks for the account before each new try | A request that timed out may have worked, and Friendbot refuses to fund an account twice |
 | The demo prints a step such as "Cancelled" only after Stellar has confirmed it | Printed earlier, the line would stay on the screen when the step fails, and would be false |
 | `--prove-cap` accepts only the token contract's own error 9, read from the payment it sent | A payment can also fail for another reason, such as an approval that names another amount. Such a failure says nothing about the cap |
@@ -64,7 +65,7 @@ Made on 28 December 2026. "The account" is the user's smart account.
 
 | Decision | Reason |
 |---|---|
-| `SmartAccountPayment` extends `AllowancePayment` and replaces two steps: reading the permission and preparing the transaction | Sending, waiting and the crash rules are the same code in both layers, and `allowance.py` did not change |
+| `SmartAccountPayment` extends `AllowancePayment` and replaces two steps: reading the permission and preparing the transaction | Sending, waiting and the crash rules are the same code in both layers, and Layer 2 needed no change in `allowance.py` |
 | A payment is simulated twice, without and with the account's signature | The first simulation does not run the account's checks. It accepts a payment over the budget, and reports a much lower fee |
 | The gateway does not look at why the account refused a payment | The number (such as 3221) is only in the diagnostic details. The next request reads the cap again and explains it |
 | A wallet with no linked account has balance 0 and cap 0 | The user gets a 402 that says what to do, not a server error |
@@ -141,6 +142,9 @@ Made on 28 December 2026. "The kit" is smart-account-kit 0.11.1.
 | A new budget is added and linked first. Then the earlier rules are removed, with one more passkey approval | Declining the first approval changes nothing. For a few seconds both budgets are open |
 | The page finds the gateway's rules by reading the account on Stellar, not from the rule number it saved | It also finds a rule whose confirmation the browser never saw, so no forgotten budget stays open |
 | The kit's online index is switched off | We know our own accounts, so removing access does not depend on another company |
+| The kit prepares the new account and each change of its rules, and collects the passkey's signature. The page then puts them into a transaction of its own and sends that | The kit offers only the minimum fee of 100 stroops, for which it has no setting, and sends once. The passkey signs the call, its one-time number and an expiry, not the transaction around them |
+| The page's transactions are valid for 180 seconds. After sending one, the page waits up to 60 seconds | A person needs time to read the wallet's window and to type a password |
+| If a step is still not on the ledger then, the page says that it is not confirmed. It asks to wait three minutes and to look at the numbers before trying again | The transaction can still arrive until its 180 seconds are over, so "nothing was granted" could be false |
 | Until an account is linked, the page reads its balance from Stellar | The gateway does not know the account yet and would show 0 after money was added |
 | With a smart account, the throwaway wallet gets no money | It only signs in. The money goes to the smart account |
 | In both layers, while the gateway is stopped, "cannot be reached" is shown once, not every five seconds | It would cover the message that access was removed, which works without the gateway |
@@ -150,7 +154,8 @@ Made on 28 December 2026. "The kit" is smart-account-kit 0.11.1.
 - An account can be managed only in the browser that made it. Any other browser shows its address and says so.
 - Before each change, the kit looks up the transaction that created the account. Stellar's RPC server keeps it for about seven days. After that the kit asks Stellar's Horizon server. We tested that only with a simulated answer.
 - The page cannot move money back out of the smart account. The documents do not ask for it.
-- The kit offers only the minimum fee of 100 stroops when the page creates the account, or adds or removes a rule. When testnet is very busy, such a step can take longer or fail, and has to be repeated. Our own programs offer 1,000.
+- When testnet is busy, a step on the page can take up to a minute, and may then have to be repeated. The page offers up to 10,000 stroops, like our own programs. Transactions that offer more go first.
+- If the creation of an account is not confirmed in time, trying again makes a second passkey and a second account. The first account may exist too. It is empty, and nothing uses it.
 - On testnet, Stellar keeps the account's own entry for about seven days from the day the account was made, even if it is used. It keeps the rule and the balance for about 30 days after their last use. Then it archives them; they are not lost. The next transaction that needs them restores them first and pays for that, if it was simulated before, as all of ours are ([state archival](https://developers.stellar.org/docs/learn/fundamentals/contract-development/storage/state-archival#contract-data-automatic-restoration)). We read these times on testnet. We have not tested the restoring.
 
 ## Proposed, not built

@@ -45,11 +45,20 @@ export function varialWallet(address) {
 
 /** A testnet key made and kept in this browser. Offered in demo mode only. */
 export function throwawayWallet() {
-  const saved = localStorage.getItem(THROWAWAY_KEY);
+  return { kind: 'throwaway', ...keyWallet(savedKey(THROWAWAY_KEY)) };
+}
+
+/** The key that this browser keeps under a name. Made at the first call. */
+export function savedKey(name) {
+  const saved = localStorage.getItem(name);
   const key = saved ? Keypair.fromSecret(saved) : Keypair.random();
-  localStorage.setItem(THROWAWAY_KEY, key.secret());
+  localStorage.setItem(name, key.secret());
+  return key;
+}
+
+/** A wallet that signs at once, because the page has its key. */
+export function keyWallet(key) {
   return {
-    kind: 'throwaway',
     address: key.publicKey(),
     async signMessage(message) {
       return toBase64(key.signMessage(message));

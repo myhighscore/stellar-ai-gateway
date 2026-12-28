@@ -2,7 +2,7 @@
 // and cancelling sit in permission/, chosen by the payment method the gateway reports.
 import { GatewayUnreachable, call } from './gateway.js';
 import * as allowance from './permission/allowance.js';
-import { Stellar, formatUnits, parseUnits, shortAddress } from './stellar.js';
+import { PartlyDone, Stellar, formatUnits, parseUnits, shortAddress } from './stellar.js';
 import { connectVarial, throwawayWallet, varialWallet } from './wallets.js';
 
 const PERMISSION_MODULES = {
@@ -20,6 +20,7 @@ let config;
 let stellar;
 let permission;
 let session = null; // { wallet, token }
+let refreshProblem; // what refresh() last said in the notice
 
 function notify(message, { problem = false, txHash, more } = {}) {
   const notice = $('notice');
@@ -34,6 +35,11 @@ function link(href, text) {
   const anchor = document.createElement('a');
   Object.assign(anchor, { href, textContent: text, target: '_blank', rel: 'noreferrer' });
   return anchor;
+}
+
+/** Say first that nothing was done. Not if something changed on Stellar, or may still change. */
+function nothingDone(sentence, error) {
+  return error instanceof PartlyDone ? error : new Error(`${sentence} ${error.message}`);
 }
 
 /** Run a button's action with the button disabled, and show any problem in plain words. */
@@ -177,14 +183,22 @@ async function refresh() {
     account.classList.add('stale');
     if (error.status === 401) signOut();
     // Saying it again would cover the result of cancelling, which needs no gateway.
-    else if (alreadySaid) return;
-    notify(error.message, { problem: true });
+    else if (alreadySaid || stepFailed()) return;
+    refreshProblem = error.message;
+    notify(refreshProblem, { problem: true });
   }
+}
+
+/** Does the notice say why a step failed, and what to do now? Then it stays until the next step. */
+function stepFailed() {
+  const notice = $('notice');
+  return !notice.hidden && notice.classList.contains('problem')
+    && notice.textContent !== refreshProblem;
 }
 
 function showUsage(usage) {
   const account = document.querySelector('.account');
-  if (account.classList.contains('stale')) $('notice').hidden = true;
+  if ($('notice').textContent === refreshProblem) $('notice').hidden = true;
   account.classList.remove('stale');
   $('balance').textContent = shortAmount(usage.balance);
   $('cap').textContent = shortAmount(usage.cap_remaining);
@@ -259,7 +273,7 @@ onAction('create-account', 'click', async () => {
     showSmartAccount();
     notify('Your smart account is ready. Next, add money to it.', { txHash });
   } catch (error) {
-    throw new Error(`No smart account was created. ${error.message}`);
+    throw nothingDone('No smart account was created.', error);
   }
 });
 
@@ -301,8 +315,7 @@ onAction('grant', 'submit', async () => {
     const period = usesSmartAccount() ? ' in any 24 hours' : '';
     notify(`Allowed up to ${shortAmount($('grant-amount').value)}${period}.`, { txHash });
   } catch (error) {
-    if (usesSmartAccount() && error instanceof permission.PartlyDone) throw error;
-    throw new Error(`Nothing was granted. ${error.message}`);
+    throw nothingDone('Nothing was granted.', error);
   }
 });
 
@@ -314,11 +327,12 @@ async function removeAccess(network, wallet) {
     const txHash = await permission.cancel({ stellar: network, wallet, say: notify });
     notify('Cancelled. The gateway can take nothing more.', { txHash });
   } catch (error) {
-    throw new Error(`Not cancelled. Try again. ${error.message}`);
+    throw nothingDone('Not cancelled. Try again.', error);
   }
 }
 
 onAction('ask', 'submit', async () => {
+  notify('Waiting for the answer.');
   const reply = await call('/v1/chat/completions', {
     token: session.token,
     body: {
