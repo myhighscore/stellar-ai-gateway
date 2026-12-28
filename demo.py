@@ -102,7 +102,7 @@ def install_python_packages() -> None:
         return
     print("Installing Python packages into .venv")
     if not PYTHON.exists():
-        venv.create(VENV, with_pip=True)
+        create_environment()
     if (
         run(
             "-m",
@@ -117,6 +117,18 @@ def install_python_packages() -> None:
     ):
         sys.exit("Installing the Python packages failed. The reason is above.")
     stamp.write_text(wanted)
+
+
+def create_environment() -> None:
+    try:
+        venv.create(VENV, with_pip=True)
+    except (subprocess.CalledProcessError, SystemExit):  # Ubuntu's Python 3.12 exits by itself
+        shutil.rmtree(VENV)  # it has no pip, and the next run would take it for a finished one
+        sys.exit(
+            "Python could not install pip in .venv. On Debian and Ubuntu, the package python3-venv "
+            "is probably missing. Install it, then run the same command again:\n"
+            "    sudo apt install python3-venv"
+        )
 
 
 def build_page() -> None:
