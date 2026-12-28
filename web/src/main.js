@@ -347,8 +347,8 @@ onAction('cancel', 'click', () => removeAccess(stellar, session.wallet));
 async function removeAccess(network, wallet) {
   notify('Waiting for your wallet and for Stellar.');
   try {
-    const { result, txHash } = await permission.cancel({ stellar: network, wallet, say: notify });
-    notify(`${result}${accessElsewhere()}`, { txHash });
+    const { result, ...details } = await permission.cancel({ stellar: network, wallet, say: notify });
+    notify(`${result}${accessElsewhere()}`, details);
   } catch (error) {
     throw nothingDone('Not cancelled. Try again.', error);
   }

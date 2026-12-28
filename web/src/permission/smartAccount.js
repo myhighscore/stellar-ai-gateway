@@ -17,6 +17,7 @@ const RULE_NOT_FOUND = 3000; // the account's error for a rule number that is no
 const LARGEST_RULE_ID = 500; // ends the search if a rule disappears while we are looking for it
 const ACCOUNTS_KEY = 'smart-accounts';
 const FEE_KEY = 'smart-account-fee-key';
+const PASSKEY_FORGOTTEN = 'This browser has lost its record of the passkey for this smart account, so it can no longer change the account.';
 
 const storage = new IndexedDBStorage(); // where the kit keeps what it knows about our passkeys
 
@@ -119,8 +120,12 @@ export async function grant({ stellar, wallet, units, days, token, say }) {
  * done. "Cancelled" is said only if a rule was there and is gone now.
  */
 export async function cancel({ stellar, wallet, say }) {
-  if (!savedAccount(wallet.address)) {
+  const saved = savedAccount(wallet.address);
+  if (!saved) {
     return { result: 'There was nothing to remove: this browser has no smart account for your wallet.' };
+  }
+  if (!(await storage.get(saved.credentialId))) {
+    return { result: `Not cancelled. ${PASSKEY_FORGOTTEN}`, problem: true }; // trying again is no use
   }
   const kit = await connect(stellar, wallet);
   const feeAddress = savedKey(FEE_KEY).publicKey();
@@ -214,8 +219,9 @@ function sendAsOwn(stellar, { func, auth }) {
 async function connect(stellar, wallet) {
   const saved = savedAccount(wallet.address);
   if (!saved) throw new Error('This browser has no smart account for your wallet. Create one first.');
-  const kit = await openKit(stellar);
   const { account: contractId, credentialId } = saved;
+  if (!(await storage.get(credentialId))) throw new Error(PASSKEY_FORGOTTEN);
+  const kit = await openKit(stellar);
   // While connecting, the kit makes one more server for itself. This step only asks, so it is
   // repeated as a whole. The kit changes the account's rules through the server it keeps.
   const connecting = () => kit.connectWallet({ contractId, credentialId });
