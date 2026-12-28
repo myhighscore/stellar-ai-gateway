@@ -75,6 +75,7 @@ def test_the_gateway_listens_only_where_the_settings_say(settings, tmp_path, mon
     monkeypatch.setattr("gateway.main.load_settings", lambda: settings)
     monkeypatch.setattr("gateway.main.DATA", tmp_path)
     monkeypatch.setattr("sys.argv", ["gateway"])
+    monkeypatch.setattr("os.umask", lambda mask: None)  # a real change stays for all later tests
     listening = []
     monkeypatch.setattr(
         "uvicorn.run", lambda app, host, port, **options: listening.append((host, port))

@@ -109,19 +109,20 @@ def test_charge_moves_money_from_the_payer_to_the_receiver(payment, rpc, wallet,
     assert [pull[-3:] for pull in rpc.pulls] == [[payer, receiver, 4_719]]
 
 
-def test_two_payments_at_once_are_made_one_after_the_other(payment, rpc, wallet):
+def test_two_payments_at_once_are_made_one_after_the_other(payment, rpc, wallet, monkeypatch):
     """All payments come from one account, and Stellar accepts each of its numbers only once."""
-
-    def wait(*_):
-        time.sleep(0.05)  # long enough for the other one to take the same number
+    short_waits = SimpleNamespace(sleep=lambda _: time.sleep(0.01), monotonic=time.monotonic)
+    monkeypatch.setattr("gateway.payments.allowance.time", short_waits)
+    # The first one gets lost, so it needs a while. The other one must not take its number then.
+    rpc.lost_sends = [SendTransactionStatus.TRY_AGAIN_LATER]
 
     def pay(units):
-        return payment.charge(wallet.public_key, units, ASSET, on_signed=wait)
+        return payment.charge(wallet.public_key, units, ASSET, on_signed=lambda *_: None)
 
     with ThreadPoolExecutor(2) as pool:
         assert [result.status for result in pool.map(pay, [5, 6])] == ["paid", "paid"]
     sent = [TransactionEnvelope.from_xdr(each, PASSPHRASE).transaction for each in rpc.sent]
-    assert [transaction.sequence for transaction in sent] == [1, 2]
+    assert {transaction.sequence for transaction in sent} == {1, 2}
 
 
 def test_a_payment_offers_enough_for_a_full_ledger(payment, rpc, wallet):
