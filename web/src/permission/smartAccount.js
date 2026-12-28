@@ -8,7 +8,7 @@ import {
   createSpendingLimitParams, decodeContractError, signersEqual,
 } from 'smart-account-kit';
 import { call } from '../gateway.js';
-import { PartlyDone, plainError, shortAddress } from '../stellar.js';
+import { PartlyDone, patient, patiently, plainError, shortAddress } from '../stellar.js';
 import { keyWallet, savedKey } from '../wallets.js';
 
 const LEDGERS_PER_DAY = 17_280; // one ledger takes about five seconds
@@ -216,13 +216,18 @@ async function connect(stellar, wallet) {
   if (!saved) throw new Error('This browser has no smart account for your wallet. Create one first.');
   const kit = await openKit(stellar);
   const { account: contractId, credentialId } = saved;
-  await inPlainWords(stellar, () => kit.connectWallet({ contractId, credentialId }));
+  // While connecting, the kit makes one more server for itself. This step only asks, so it is
+  // repeated as a whole. The kit changes the account's rules through the server it keeps.
+  const connecting = () => kit.connectWallet({ contractId, credentialId });
+  await inPlainWords(stellar, () => patiently(connecting));
+  patient(kit.wallet.options.server);
   return kit;
 }
 
+/** The kit with our settings. Like the rest of the page, it asks again while Stellar is busy. */
 async function openKit(stellar) {
   const { config } = stellar;
-  return new SmartAccountKit({
+  const kit = new SmartAccountKit({
     rpcUrl: config.rpc_url,
     networkPassphrase: config.network_passphrase,
     accountWasmHash: config.account_wasm_hash,
@@ -232,6 +237,11 @@ async function openKit(stellar) {
     storage,
     indexerUrl: false, // we know our accounts, so no other company's service is needed
   });
+  patient(kit.rpc);
+  // For a new account too the kit makes a server of its own, so that step is repeated as a whole.
+  const build = kit.buildDeployTransaction.bind(kit);
+  kit.buildDeployTransaction = (...request) => patiently(() => build(...request));
+  return kit;
 }
 
 /**

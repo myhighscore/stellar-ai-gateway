@@ -14,7 +14,10 @@ const EXPIRY_MARGIN_SECONDS = 5; // as in gateway/payments/allowance.py
 const UNCONFIRMED = 'unconfirmed-transaction-of-'; // then the address that pays its fee
 const UNREACHABLE = 'Stellar testnet cannot be reached';
 const BUSY = 'Stellar testnet is busy';
-const SERVER_BUSY = -32004; // Stellar's server has no room for one more simulation
+// Stellar's server has no room for one more simulation. It did not run it, and a simulation
+// changes nothing, so asking again is safe. We wait as gateway/patient_client.py does.
+const SERVER_BUSY = -32004;
+const BUSY_WAITS_SECONDS = [0.5, 1, 1.5, 2, 2.5, 3, 4]; // 14.5 in total
 const NO_ACCOUNT = 'This wallet has no testnet account yet. It needs some test XLM first.';
 
 /** Something changed on Stellar, or may still change, so "nothing was granted" would be wrong. */
@@ -22,6 +25,26 @@ export class PartlyDone extends Error {}
 
 function pause(seconds) {
   return new Promise((resolve) => { setTimeout(resolve, seconds * 1000); });
+}
+
+/** Do something that only asks Stellar, and do it again while Stellar's server is busy. */
+export async function patiently(question) {
+  for (const seconds of BUSY_WAITS_SECONDS) {
+    try {
+      return await question();
+    } catch (error) {
+      if (error.code !== SERVER_BUSY) throw error;
+      await pause(seconds);
+    }
+  }
+  return question();
+}
+
+/** Make one server object of the SDK ask again by itself. Returns the same object. */
+export function patient(server) {
+  const simulate = server.simulateTransaction.bind(server);
+  server.simulateTransaction = (...request) => patiently(() => simulate(...request));
+  return server;
 }
 
 /** The transaction's hash as text, the form in which Stellar's server knows it. */
@@ -79,7 +102,7 @@ function forget(address, hash) {
 export class Stellar {
   constructor(config) {
     this.config = config;
-    this.server = new rpc.Server(config.rpc_url);
+    this.server = patient(new rpc.Server(config.rpc_url));
     const { code, issuer, contract } = config.assets[0];
     this.asset = new Asset(code, issuer);
     this.contract = new Contract(contract);
