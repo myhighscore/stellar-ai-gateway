@@ -15,7 +15,7 @@ from stellar_sdk import Keypair, SorobanServer, TransactionEnvelope, scval, xdr
 from stellar_sdk.exceptions import PrepareTransactionException
 from stellar_sdk.soroban_rpc import GetTransactionStatus
 
-from gateway.main import payment_asset
+from gateway.main import payment_asset, require_testnet
 from gateway.patient_client import PatientClient
 from gateway.plain_errors import no_answer, plain_errors
 from gateway.sending import send
@@ -33,6 +33,7 @@ class Prover:
     def __init__(self):
         self.settings = load_settings()
         self.server = SorobanServer(self.settings.rpc_url, PatientClient())
+        require_testnet(self.settings, self.server)
         self.gateway = Keypair.from_secret(self.settings.gateway_secret)
         self.customer = json.loads(CUSTOMER_FILE.read_text())["address"]
         asset = payment_asset(self.settings)

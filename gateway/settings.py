@@ -158,3 +158,12 @@ def lock_folder(folder: Path, name: str = "gateway.lock") -> None:
     _locks[file] = lock
 
 
+def no_permission(error: PermissionError) -> SystemExit:
+    """Raise what this returns. Most often, an earlier start with sudo has made root the owner."""
+    return SystemExit(
+        f"Your user may not read or write {error.filename}, for example because of an earlier "
+        "start with sudo. Make the folder yours again, then run the same command without sudo:\n"
+        f'    sudo chown -R $USER "{ROOT}"\n'
+        "On Windows, close other programs that use the file, or clone the project again into a "
+        "folder of your own."
+    )

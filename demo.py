@@ -315,3 +315,7 @@ if __name__ == "__main__":
         main()
     except KeyboardInterrupt:
         sys.exit("\nStopped. To go on, run the same command again.")
+    except PermissionError as error:
+        from gateway.settings import no_permission
+
+        raise no_permission(error) from None

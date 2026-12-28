@@ -19,10 +19,13 @@ import pytest
 import uvicorn
 from fastapi.testclient import TestClient
 from stellar_sdk import Keypair
+from stellar_sdk.exceptions import ConnectionError as StellarNotReached
 
 import demo
+import tools.prove
 import tools.testnet
 from gateway.main import build_app, lock_folder, main, require_right_clock
+from gateway.plain_errors import plain_errors
 from gateway.settings import ROOT, load_settings
 from gateway.store import BillingRecord, Store
 from tests.conftest import ASSET
@@ -110,6 +113,24 @@ def test_a_first_start_uses_the_settings_in_the_example(project):
     assert run_in(project, "-c", FIRST_START, "--serve").stdout.endswith("Port 8042\n")
     if os.name != "nt":  # Windows has no such numbers
         assert (project / ".env").stat().st_mode & 0o777 == 0o600
+
+
+ENV_OF_ANOTHER_USER = """
+import runpy, gateway.settings
+def refused():
+    raise PermissionError(13, "Permission denied", "/project/.env")
+gateway.settings.load_settings = refused
+runpy.run_path("demo.py", run_name="__main__")
+"""
+
+
+def test_a_file_of_another_user_is_named(project):
+    start = run_in(project, "-c", ENV_OF_ANOTHER_USER)
+    assert start.returncode == 1
+    assert start.stderr.startswith("Your user may not read or write /project/.env,")
+    with pytest.raises(SystemExit, match="read or write /project/data") as end, plain_errors():
+        raise PermissionError(13, "Permission denied", "/project/data")
+    assert "sudo chown" in str(end.value)
 
 
 # The real main(), with stand-ins for the installation and for the program that it runs.
@@ -337,6 +358,12 @@ def test_an_env_file_that_is_also_read_by_a_shell(tmp_path):
     assert (settings.port, settings.demo_mode) == (8010, False)
 
 
+def test_without_internet_the_connection_is_named():
+    with pytest.raises(SystemExit, match="Check .* internet connection") as end, plain_errors():
+        raise StellarNotReached("Name or service not known")
+    assert "Name or service not known" in str(end.value)
+
+
 @pytest.mark.parametrize("slow_by", [31, 120])
 def test_a_slow_clock_is_noticed(monkeypatch, slow_by):
     ledger = SimpleNamespace(close_time=1_000_000)
@@ -466,3 +493,11 @@ def test_the_set_up_checks_the_clock_before_it_makes_accounts(monkeypatch, setti
     monkeypatch.setattr(tools.testnet, "load_or_create_key", lambda path: pytest.fail("went on"))
     with pytest.raises(SystemExit, match="slow"):
         tools.testnet.main()
+
+
+def test_the_proofs_refuse_the_main_network(monkeypatch, settings):
+    main_network = "Public Global Stellar Network ; September 2015"
+    settings = dataclasses.replace(settings, network_passphrase=main_network)
+    monkeypatch.setattr(tools.prove, "load_settings", lambda: settings)
+    with pytest.raises(SystemExit, match="testnet only"):
+        tools.prove.Prover()
