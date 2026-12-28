@@ -1,6 +1,7 @@
 // What the browser tests in page.mjs do again and again: use the page, and ask Stellar.
 import { contract, rpc, scValToNative, TransactionBuilder } from '@stellar/stellar-sdk';
 import { chromium } from 'playwright-core';
+import { patiently } from '../../web/src/stellar.js';
 
 export const PAGE = 'http://localhost:8000';
 export const EXPLORER = 'https://stellar.expert/explorer/testnet';
@@ -142,10 +143,15 @@ export function savedAccount(page) {
   return page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('smart-accounts')))[0]);
 }
 
+/** Ask a contract something. Nothing is sent, so we ask again while Stellar is busy. */
+async function read(contractId, question, args) {
+  const client = await contract.Client.from({ contractId, ...network });
+  return patiently(() => client[question](args));
+}
+
 /** Read a rule of the account from Stellar. Null if it does not exist. */
 export async function readRule(account, id) {
-  const client = await contract.Client.from({ contractId: account, ...network });
-  const { simulation, result } = await client.get_context_rule({ context_rule_id: id });
+  const { simulation, result } = await read(account, 'get_context_rule', { context_rule_id: id });
   if (simulation.error?.includes('Error(Contract, #3000)')) return null;
   check(!simulation.error, `rule ${id} cannot be read: ${simulation.error}`);
   return result;
@@ -153,14 +159,13 @@ export async function readRule(account, id) {
 
 /** Does the gateway have a rule on this account? Without one, only the owner's rule is there. */
 export async function gatewayHasAccess(account) {
-  const client = await contract.Client.from({ contractId: account, ...network });
-  return (await client.get_context_rules_count()).result > 1;
+  return (await read(account, 'get_context_rules_count')).result > 1;
 }
 
 /** Everyone whom the recipient policy lets this rule of the account pay. */
 export async function readRecipients(account, ruleId) {
-  const client = await contract.Client.from({ contractId: config.recipient_policy, ...network });
-  return (await client.get_recipients({ context_rule_id: ruleId, smart_account: account })).result;
+  const args = { context_rule_id: ruleId, smart_account: account };
+  return (await read(config.recipient_policy, 'get_recipients', args)).result;
 }
 
 /** Function name and arguments of the contract call in a transaction. */
