@@ -169,7 +169,8 @@ def serve(port: int, gateway_options: list[str], demo: list[str] | None) -> None
     address = f"http://localhost:{port}"
     if answers(address):
         sys.exit(
-            f"Something is already running at {address}. Stop it first, or change PORT in .env."
+            f"Something is already running at {address}. If it is this gateway, stop it with "
+            "Ctrl+C in its window. If it is another program, choose another PORT in .env."
         )
     gateway = subprocess.Popen([PYTHON, "-m", "gateway.main", *gateway_options], cwd=ROOT)
     try:

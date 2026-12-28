@@ -4,7 +4,9 @@ import argparse
 import dataclasses
 import json
 import logging
+import sqlite3
 import threading
+from pathlib import Path
 
 import uvicorn
 from fastapi import Depends, FastAPI, Header, Request
@@ -38,6 +40,10 @@ log = logging.getLogger("gateway")
 MAX_BODY_BYTES = 16 * 1024
 EXPLORER = "https://stellar.expert/explorer/testnet"
 WEB_FILES = ROOT / "web" / "dist"
+DATA = ROOT / "data"
+
+# Never closed, so that the lock lasts as long as this process.
+_folder_lock: sqlite3.Connection | None = None
 
 
 async def json_body(request: Request) -> dict:
@@ -294,6 +300,26 @@ def build_providers(settings: Settings) -> dict[str, Provider]:
     return providers
 
 
+def lock_folder(folder: Path) -> None:
+    """Stop here if another gateway runs in this folder.
+
+    Two of them would collect the same open payments, and charge one answer twice.
+    """
+    global _folder_lock
+    # SQLite locks a file in the way of each system, which frees it when the process ends.
+    lock = sqlite3.connect(folder / "gateway.lock", timeout=0, isolation_level=None)
+    try:
+        lock.execute("BEGIN EXCLUSIVE")
+    except sqlite3.OperationalError as error:
+        if error.sqlite_errorcode != sqlite3.SQLITE_BUSY:
+            raise
+        raise SystemExit(
+            "A gateway is already running in this folder. Stop it with Ctrl+C in its window, "
+            "then try again."
+        ) from None
+    _folder_lock = lock
+
+
 def require_testnet(settings: Settings, server: SorobanServer) -> None:
     if settings.network_passphrase != TESTNET_PASSPHRASE:
         raise SystemExit("Refusing to start: this project runs on Stellar testnet only.")
@@ -312,6 +338,8 @@ def main() -> None:
     settings = load_settings()
     if options.payment_method:
         settings = dataclasses.replace(settings, payment_method=options.payment_method)
+    DATA.mkdir(exist_ok=True)
+    lock_folder(DATA)
     # Short timeouts: a user is waiting for these answers.
     client = PatientClient(request_timeout=10, post_timeout=10, num_retries=1)
     server = SorobanServer(settings.rpc_url, client)
@@ -322,8 +350,7 @@ def main() -> None:
     asset = payment_asset(settings)
     contract = asset.contract_id(settings.network_passphrase)
 
-    (ROOT / "data").mkdir(exist_ok=True)
-    store = Store(ROOT / "data" / "gateway.db")
+    store = Store(DATA / "gateway.db")
     payment = build_payment(settings, server, {asset.code: contract}, store)
     linking = None
     if isinstance(payment, SmartAccountPayment):
