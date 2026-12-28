@@ -40,6 +40,19 @@ def test_fee_is_converted_and_rounded_up():  # A-BILL-5, A-BILL-6
 
 
 @pytest.mark.parametrize(
+    ("asset_usd", "ai_cost", "fee"),
+    [
+        pytest.param("0.1158", 17_272, 23_039, id="A-L3-1 XLM"),  # 40,311 in total
+        pytest.param("1.16", 1_725, 2_300, id="A-L3-2 EURC"),  # 4,025 in total
+    ],
+)
+def test_costs_in_another_asset(asset_usd, ai_cost, fee):
+    rate = Rate(Decimal(asset_usd), xlm_usd=Decimal("0.1158"), published_at=None)
+    assert ai_cost_units(PRICE, Usage(500, 0, 300), rate) == ai_cost
+    assert fee_units(23_039, rate) == fee
+
+
+@pytest.mark.parametrize(
     ("charged", "actual", "expected"),
     [
         pytest.param(23_039, 21_000, 240, id="A-BILL-8 real fee was lower"),
