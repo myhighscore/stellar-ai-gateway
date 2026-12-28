@@ -23,7 +23,7 @@ DEV 6.2 also says the gateway account needs a trustline. A testnet run showed it
 | Decision | Reason |
 |---|---|
 | After a payment is signed, only the ledger or its expiry decides the outcome. The reply to "send" is ignored | A lost reply, or an error on a repeated send, can hide a payment that worked. The cost is that a payment that really was rejected blocks the wallet for about a minute before it is retried |
-| "Not found" does not count as expired if Stellar's server no longer keeps ledgers from that time (about seven days) | Otherwise, a gateway switched off for over a week could charge twice. That wallet stays blocked until someone checks by hand |
+| "Not found" does not count as expired if Stellar's server no longer keeps every ledger since the payment was signed (it keeps about seven days) | Otherwise, a gateway switched off for over a week could charge twice. That wallet stays blocked until someone checks by hand |
 | The payment runs in its own thread, started as the answer is returned | It happens even if the app disconnects. It may begin a few milliseconds before the app has the whole answer |
 | Requests per wallet run one at a time, and the wallet stays locked until its payment finishes | This is what limits unpaid answers to one |
 | The payment offers up to 10,000 stroops to enter a ledger, on top of the resource fee | In a quiet ledger, 100 is enough. But on 28 December, from 15:52 to 16:18 UTC, every testnet ledger was full. We found no transaction that got in with less than 1,000. Most that got in offered exactly 1,000, and two payments of ours that offered the same never did. Offers of 10,000 or more got in every time. Stellar takes only the lowest offer that got in, and the rest of ours comes back as credit (FR-11) |
@@ -32,7 +32,7 @@ DEV 6.2 also says the gateway account needs a trustline. A testnet run showed it
 | Real model calls are never retried automatically | A retry could cost us twice for one answer |
 | `/config` also gives the Friendbot address | The page needs it to fund a throwaway wallet |
 | Sign-in refusals use the code `invalid_token` | DEV 4.5 lists no other code for it |
-| `.env` is the only source of settings; shell variables are ignored | A key exported in someone's shell cannot switch on a paid model by surprise |
+| `.env` is the only source of our settings. The libraries we use also read some variables from the shell by themselves, such as those for a proxy, `OPENAI_BASE_URL` and `ANTHROPIC_BASE_URL` | A key exported in someone's shell cannot switch on a paid model by surprise |
 | `expires_ledger` is always null in Layer 1 | The token interface has no call that returns it |
 | `requirements.txt` pins indirect packages too | A fresh clone gets exactly what we tested |
 | Python code is formatted with ruff at 100 columns. Ruff is not a project dependency | Consistent style without another package |
@@ -42,6 +42,15 @@ DEV 6.2 also says the gateway account needs a trustline. A testnet run showed it
 | The demo prints a step such as "Cancelled" only after Stellar has confirmed it | Printed earlier, the line would stay on the screen when the step fails, and would be false |
 | `--prove-cap` accepts only the token contract's own error 9, read from the payment it sent | A payment can also fail for another reason, such as an approval that names another amount. Such a failure says nothing about the cap |
 | `--prove-cancelled` also requires the allowance to be 0 | If a little is left, an ordinary payment is refused with error 9 too, but access is still open |
+| A gateway locks its folder (`data/gateway.lock`, an SQLite file) before it opens the database. A second one in the same folder stops | Two of them collected the same open payments, and one answer was paid twice. The system frees the lock when the process ends, also after a crash |
+| Only `demo.py` reacts to Ctrl+C, `kill` and a closed window. The programs it starts run in a session of their own | One line instead of several tracebacks, and no gateway stays behind. Windows has no sessions, so there each program reacts by itself |
+| After Ctrl+C, installation and account set-up end at once. The gateway gets ten seconds | Every set-up step can be repeated. The gateway may be in the middle of an answer, and open payments are finished at the next start |
+| `.venv` is made again only if it has no whole pip, which the file `INSTALLER` shows. After an interrupted installation, pip gets `--ignore-installed` | A `.venv` that works may be the user's own. pip takes a half-unpacked package for an installed one |
+| The set-up asks Stellar whether the customer has money, not whether it just made the trustline | An interruption between the two left the customer without money in every later run |
+| Key files and `.env` are written to a second file, which then replaces the first | We can be stopped at any moment |
+| The start stops if our clock is more than 30 seconds behind the latest ledger. A clock that is ahead is accepted | A payment is valid for 60 seconds by our clock. A ledger cannot come from the future, but a server that lags makes a right clock look fast |
+| `localhost` is added to `no_proxy` only if a proxy variable is set | Otherwise Python would stop using the proxy in the settings of macOS or Windows |
+| `build_app(settings, server, folder)` in `gateway/main.py` puts the parts together | A test can start a whole gateway without a network |
 
 No Stellar skill or MCP server was connected to the build session. Contract calls were checked against the Markdown pages of [developers.stellar.org](https://developers.stellar.org/docs/tokens/token-interface), the installed SDK source, and a throwaway testnet script.
 
