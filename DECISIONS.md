@@ -26,7 +26,7 @@ DEV 6.2 also says the gateway account needs a trustline. A testnet run showed it
 | "Not found" does not count as expired if Stellar's server no longer keeps ledgers from that time (about seven days) | Otherwise, a gateway switched off for over a week could charge twice. That wallet stays blocked until someone checks by hand |
 | The payment runs in its own thread, started as the answer is returned | It happens even if the app disconnects. It may begin a few milliseconds before the app has the whole answer |
 | Requests per wallet run one at a time, and the wallet stays locked until its payment finishes | This is what limits unpaid answers to one |
-| The payment offers up to 1,000 stroops to enter a ledger, on top of the resource fee | The minimum of 100 risks waiting when testnet is busy. What is not used comes back as credit (FR-11) |
+| The payment offers up to 10,000 stroops to enter a ledger, on top of the resource fee | In a quiet ledger, 100 is enough. But on 28 December, from 15:52 to 16:18 UTC, every testnet ledger was full. We found no transaction that got in with less than 1,000. Most that got in offered exactly 1,000, and two payments of ours that offered the same never did. Offers of 10,000 or more got in every time. Stellar takes only the lowest offer that got in, and the rest of ours comes back as credit (FR-11) |
 | The page asks for a signature once per browser tab, and keeps the token in that tab's session storage | A reload does not need another signature. Closing the tab forgets the token |
 | The last message must have the role `user` | Claude Haiku 5.5 rejects anything else. A clear 400 is better than a failed model call |
 | Real model calls are never retried automatically | A retry could cost us twice for one answer |

@@ -31,9 +31,9 @@ TRANSACTION_LIFETIME_SECONDS = 60
 # Extra wait before we believe an expired payment can no longer appear.
 EXPIRY_MARGIN_SECONDS = 5
 WAIT_FOR_RESULT_SECONDS = 90
-# The most we offer to get into a ledger, on top of the resource fee. Stellar takes less
-# when it is not busy.
-INCLUSION_FEE_STROOPS = 1000
+# The most we offer to get into a ledger, on top of the resource fee. When testnet was full, some
+# payments that offered 1,000 never got in. Stellar takes only the lowest offer that did.
+INCLUSION_FEE_STROOPS = 10_000
 MAX_FEE_STROOPS = 1_000_000  # 0.1 XLM
 
 # Token contract errors that mean "nothing available", not "broken".
