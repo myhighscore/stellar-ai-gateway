@@ -59,6 +59,7 @@ The release manager ran these on one cloud Linux computer (Python 3.13.18, Node 
 | What | Commit | Result |
 |---|---|---|
 | A fresh clone: `python3 demo.py`, ready after 86 seconds, then `--smart-account`, after 61 | `1185c89` | Pass. Each of the 11 transactions did on Stellar what the program printed: for example [6fdd3b8c…](https://stellar.expert/explorer/testnet/tx/6fdd3b8cb604288604e3ed3399e75696e78a17bb4e584ae800e3afb7d436d913), a payment from an allowance, and [2a8edc06…](https://stellar.expert/explorer/testnet/tx/2a8edc062aa9b98486cdf15195635958c3cd03bc6fb45e22039f37de53db8029), one from a smart account |
+| In that clone: `--keep-grant`, `--prove-cap`, `--cancel` and `--prove-cancelled` in both layers, and `--prove-recipient` | `0e3ef44` | Pass. Stellar refused the payments above the limits with errors 9 and 3221, and the one to another address with error 3245 |
 | `python3 demo.py --serve` in the same folder while the first start was running | `1185c89` | Pass. It stopped with a plain message |
 | `python3 demo.py --test`, after the Python in `.venv` had been taken away | `1185c89` | Pass. `.venv` was made again, and 251 tests passed |
 | [L2_PASSKEY_TEST.md](L2_PASSKEY_TEST.md), steps 4 to 21, with the simulated device | `4c082d8` | Pass. Every quoted sentence is what the page shows |
