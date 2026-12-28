@@ -366,10 +366,31 @@ async function offerTrustline() {
   $('add-trustline').hidden = await stellar.canHoldAsset(session.wallet.address);
 }
 
-/** With several assets, cancelling ends one permission, and the others stay. */
-function otherPermissions() {
-  if (!config || config.assets.length === 1) return ''; // no config: the gateway is gone
-  return ` That was the permission in ${asset.code}. One in another asset stays until you choose that asset and cancel it too.`;
+/** The other assets in which the gateway may still take something from this wallet. */
+async function openPermissions(cancelled, address) {
+  const open = [];
+  for (const other of config.assets.filter(({ code }) => code !== cancelled)) {
+    // Asked on Stellar, not at the gateway: a cancel works without the gateway too.
+    if ((await new Stellar(config, other).allowanceOf(address)) > 0n) open.push(other.code);
+  }
+  return open;
+}
+
+/**
+ * With several assets, a cancel ends the permission in one of them. So `result`, which says that
+ * the gateway can take nothing more, is shown only if Stellar says so for the other assets too.
+ */
+async function sayCancelled(result, cancelled, address) {
+  if (!config || config.assets.length === 1) return result; // no config: the gateway is gone
+  const oneClosed = `Cancelled. The gateway can take no more ${cancelled} from this wallet.`;
+  let open;
+  try {
+    open = await openPermissions(cancelled, address);
+  } catch {
+    return oneClosed; // Stellar gave no answer about the others, so we say nothing about them
+  }
+  if (open.length === 0) return result;
+  return `${oneClosed} The permission in ${open.join(' and in ')} stays open. To end it, choose that asset and cancel again.`;
 }
 
 // Buttons
@@ -463,12 +484,13 @@ onAction('grant', 'submit', async () => {
 onAction('cancel', 'click', () => removeAccess(stellar, session.wallet));
 
 async function removeAccess(network, wallet) {
-  const others = otherPermissions(); // before another asset can be chosen
+  const cancelled = asset?.code; // read only once: another asset can be chosen while we wait
   notify('Waiting for your wallet and for Stellar.');
   try {
     const { result, ...details } = await permission.cancel({ stellar: network, wallet, say: notify });
     if (!details.problem) $('other-budget').hidden = true; // it found and removed them all
-    notify(`${result}${others}${accessElsewhere()}`, details);
+    const said = await sayCancelled(result, cancelled, wallet.address);
+    notify(`${said}${accessElsewhere()}`, details);
   } catch (error) {
     throw nothingDone('Not cancelled. Try again.', error, wallet);
   }

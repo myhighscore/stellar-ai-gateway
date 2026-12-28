@@ -1,7 +1,7 @@
 // The few Stellar steps the page needs. All of them go straight from the browser to Stellar.
 import {
   Account, Address, Asset, Contract, Keypair, Operation, TransactionBuilder, nativeToScVal, rpc,
-  xdr,
+  scValToNative, xdr,
 } from '@stellar/stellar-sdk';
 
 const UNITS_PER_DOLLAR = 10_000_000n;
@@ -195,6 +195,28 @@ export class Stellar {
       nativeToScVal(liveUntilLedger, { type: 'u32' }),
     );
     return (await this.send(wallet, call, { isContractCall: true })).txHash;
+  }
+
+  /**
+   * How much the gateway may still take from a wallet, in units: allowance(from, spender) on the
+   * token contract. It is only simulated, which reads the ledger and changes nothing.
+   */
+  async allowanceOf(address) {
+    const call = this.contract.call(
+      'allowance',
+      Address.fromString(address).toScVal(),
+      Address.fromString(this.config.gateway_address).toScVal(),
+    );
+    const networkPassphrase = this.config.network_passphrase;
+    // A simulation does not check the sequence number, so the account is not read first.
+    const source = new Account(address, '0');
+    const transaction = new TransactionBuilder(source, { fee: INCLUSION_FEE_STROOPS, networkPassphrase })
+      .addOperation(call)
+      .setTimeout(LIFETIME_SECONDS)
+      .build();
+    const simulated = await this.ask((server) => server.simulateTransaction(transaction));
+    if (rpc.Api.isSimulationError(simulated)) throw new Error(`${BUSY}. Try again in a minute.`);
+    return scValToNative(simulated.result.retval);
   }
 
   /** transfer(from, to, amount) on the token contract. */

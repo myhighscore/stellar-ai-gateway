@@ -564,13 +564,25 @@ async function assets() {
   await test('FR-19d', 'Cancel only XLM: XLM is refused, and the dollar still pays', async () => {
     await payIn(page, 'XLM');
     await page.click('#cancel');
-    const cancelled = await notice(page, `${CANCELLED} That was the permission in XLM.`);
+    const cancelled = await notice(
+      page,
+      `Cancelled. The gateway can take no more XLM from this wallet. The permission in ${DOLLAR} stays open. To end it, choose that asset and cancel again.`,
+    );
     await shows(page, 'cap', '0.00');
     check((await ask(page)) === NO_BUDGET, 'expected a refusal in XLM');
     await payIn(page, DOLLAR);
     check((await unitsOf(page, '#cap')) > 0n, 'the cap in dollars is gone too');
     check((await ask(page)) === 'answered', 'expected an answer');
     return [cancelled, await newestPayment(page, 3, 'paid')];
+  });
+
+  await test('FR-19d', 'Cancel the dollar too: only now the page says "nothing more"', async () => {
+    await page.click('#cancel');
+    const cancelled = await notice(page, CANCELLED);
+    const said = (await page.textContent('#notice')).replace('View the transaction', '').trim();
+    check(said === CANCELLED, `the page says "${said}"`);
+    await shows(page, 'cap', '0.00');
+    return [cancelled];
   });
 
   await test('L3-P1', 'EURC: the page says what the wallet needs, and adds the trustline', async () => {
