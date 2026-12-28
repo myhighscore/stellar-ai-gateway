@@ -49,7 +49,7 @@ Reason: error 3245 (recipient not allowed)
 11. Asked again and was refused: Your remaining cap is 0.0000000 and this request could cost up to 0.0120649 DUSD. Grant a higher cap, or ask for a shorter answer.
 ```
 
-If testnet does not answer, the demo stops and says so. After any stop, also Ctrl+C in the middle, run the same command again. The set-up goes on where it stopped, an unpaid answer is paid first, and the demonstration starts again.
+If testnet does not answer, the demo stops and says so. After any stop, also Ctrl+C in the middle, run the same command again. The set-up goes on where it stopped, an unpaid answer is paid first, and the demonstration starts again. If `.venv` is broken, for example after an upgrade of Python, the next run makes it again. Only one start at a time works in a folder.
 
 | Command | What it does |
 |---|---|
@@ -203,10 +203,10 @@ We wrote no smart contract.
 | | Allowance | Smart account |
 |---|---|---|
 | Usual payment | 0.00011 | 0.0009 |
-| First payment under a new permission | | 0.011 |
-| First payment after you change the budget | | 0.006 |
+| First payment of a new wallet or smart account | 0.00028 | up to 0.0118 |
+| First payment after you change the budget | 0.00011 | 0.006 |
 
-First payments also pay rent for storage on Stellar. You are charged an estimate, because the amount must be fixed before the payment is sent. What Stellar does not take comes off your next charges, which the table already counts. The estimate contains 10,000 stroops (0.001 XLM) for getting into a full ledger. In a quiet one, Stellar takes 100 of them. The network fee for one answer is never more than 0.1 XLM, which is 0.0118 test dollars. In the run above, the first payment was charged that much, less a credit of 0.0001745, and 0.0012 came back as new credit. [DECISIONS.md](DECISIONS.md#the-recipient-limit-fr-16) has more measurements.
+You are charged an estimate, because the amount must be fixed before the payment is sent. What Stellar does not take is a credit that lowers your next charges. The first payment of a new wallet has no credit yet. With a smart account, a first payment also pays rent for storage on Stellar. The estimate contains 10,000 stroops (0.001 XLM) for getting into a full ledger. In a quiet one, Stellar takes 100 of them. The network fee for one answer is never more than 0.1 XLM, which is 0.0118 test dollars. In the run above, the first payment was charged that much, less a credit of 0.0001745 from Layer 1. [DECISIONS.md](DECISIONS.md#the-recipient-limit-fr-16) has more measurements.
 
 ## What is unfinished, mocked or manual
 
@@ -219,7 +219,7 @@ First payments also pay rent for storage on Stellar. You are charged an estimate
 **Not tested**
 - **A passkey on a real device**, such as a fingerprint reader or a phone. We checked the page with Chrome's simulated one.
 - **Safari, Firefox and Edge**, and the **Varial** wallet extension.
-- **Windows and macOS.** On Windows, only Layer 1 has run, as it was on 27 December. Nothing has run on macOS. Interruptions and a second gateway were tried on Linux only.
+- **Windows and macOS.** On Windows, only Layer 1 has run, as it was on 27 December. Nothing has run on macOS. Interruptions, a second start and the repair of `.venv` were tried on Linux only.
 - **A smart account with a real AI model or with Circle's USDC.**
 - **The OpenAI model.** Its adapter is tested only against sample replies written from OpenAI's documented format. Of the real models, only Claude Haiku 5.5 has answered: three questions, and each charge was checked against Anthropic's own token counts.
 
@@ -231,7 +231,7 @@ First payments also pay rent for storage on Stellar. You are charged an estimate
 - **It is for one computer, not for the open internet.** There are no rate limits. Only one gateway runs in a folder, and it sends one payment after another, about one every five seconds.
 - **Testnet can be busy.** A step can then take over a minute. One that is "not confirmed" may still go through, so wait three minutes and look at the numbers first.
 - **Testnet is reset two to four times a year** ([Stellar's page](https://developers.stellar.org/docs/networks) on 28 December: none left in 2026, no dates yet for 2027). After a reset the links here stop working, and the shared contracts are gone until their owners deploy them again.
-- **Four faults that our testers found are still open:** [STATUS.md](STATUS.md#independent-check).
+- **Open faults:** our testers found cases in which the page says something false about a budget, and others. [STATUS.md](STATUS.md#open-faults) lists them.
 - **Not built:** Layer 3, payment in EURC or XLM.
 
 **To settle before any real use**
