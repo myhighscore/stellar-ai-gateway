@@ -61,6 +61,27 @@ Made on 28 December 2026. "The account" is the user's smart account.
 
 **Known limit.** The program hash is checked only when linking. The owner can replace the account's program later. Stellar still protects the owner's money, but such a program could make payments fail or cost the gateway more in network fees.
 
+## Layer 2, the page
+
+Made on 28 December 2026. "The kit" is smart-account-kit 0.11.1.
+
+| Decision | Reason |
+|---|---|
+| The smart account code is a separate file, loaded only with `PAYMENT_METHOD=smart_account` or when the gateway does not answer | The kit adds 202 KB. The Layer 1 page grew by 3 KB |
+| `index.html` holds the words for both methods, marked with `data-method`. The script shows one set | The two texts sit side by side, and `main.js` does not have to build sentences |
+| A new budget is added and linked first. Then the earlier rules are removed, with one more passkey approval | Declining the first approval changes nothing. For a few seconds both budgets are open |
+| The page finds the gateway's rules by reading the account on Stellar, not from the rule number it saved | It also finds a rule whose confirmation the browser never saw, so no forgotten budget stays open |
+| The kit's online index is switched off | We know our own accounts, so removing access does not depend on another company |
+| Until an account is linked, the page reads its balance from Stellar | The gateway does not know the account yet and would show 0 after money was added |
+| With a smart account, the throwaway wallet gets no money | It only signs in. The money goes to the smart account |
+| While the gateway is stopped, "cannot be reached" is shown once, not every five seconds | It would cover the message that access was removed, which works without the gateway |
+| `tests/browser` drives a real Chrome with Chrome's own simulated passkey device | It signs like a real one, and Stellar checks the signature. "Declining" means the device reports that it did not recognise its user |
+
+**Known limits.**
+- An account can be managed only in the browser that made it. Any other browser shows its address and says so.
+- Before each change, the kit looks up the transaction that created the account. Stellar's RPC server keeps it for about seven days. After that the kit asks Stellar's Horizon server, which we have not tested.
+- The page cannot move money back out of the smart account. The documents do not ask for it.
+
 ## Proposed, not built
 
 - **Refuse the `X-Payment-Asset` header until Layer 3.** Layer 1 ignores it, so a user who sends `XLM` is still charged in the default asset.
