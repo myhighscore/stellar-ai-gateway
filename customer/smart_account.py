@@ -36,6 +36,7 @@ from gateway.payments.smart_account import (
 from gateway.plain_errors import plain_errors
 from gateway.sending import submit
 from gateway.settings import ROOT, load_settings
+from tools.testnet import write_private_file
 
 # What --cancel needs while the gateway is off: the account, its rule, its owner's key and the
 # gateway's public settings. Gateway code never opens it.
@@ -115,8 +116,7 @@ class SmartAccount:
             "owner_secret": self._owner.secret,
             "config": self._config,
         }
-        ACCOUNT_FILE.write_text(json.dumps(saved, indent=2))
-        ACCOUNT_FILE.chmod(0o600)
+        write_private_file(ACCOUNT_FILE, json.dumps(saved, indent=2))
 
     def _call_as_owner(self, function: str, args: list) -> tuple:
         """Call the account with its owner's approval. Returns the answer and a link."""
