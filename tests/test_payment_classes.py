@@ -1,0 +1,145 @@
+"""What both payment classes must do, checked against stand-ins for Stellar's RPC server."""
+
+import time
+
+import pytest
+from stellar_sdk import Keypair
+
+from gateway.payments.allowance import AllowancePayment
+from gateway.payments.base import PaymentRefused, PaymentUnavailable
+from gateway.payments.smart_account import SmartAccountPayment
+from gateway.store import Store
+from tests.conftest import ASSET, Gateway
+from tests.fake_rpc import (
+    ACCOUNT,
+    CONTRACTS,
+    FEE_CHARGED,
+    GATEWAY_KEY,
+    PASSPHRASE,
+    RULE_ID,
+    TOKEN,
+    FakeRpc,
+    SmartAccountRpc,
+)
+
+
+@pytest.fixture(params=[FakeRpc, SmartAccountRpc])
+def rpc(request):
+    """Every test here runs once for each payment class."""
+    return request.param()
+
+
+@pytest.fixture
+def receiver():
+    return Keypair.random().public_key
+
+
+@pytest.fixture
+def payer(rpc, wallet):
+    return ACCOUNT if isinstance(rpc, SmartAccountRpc) else wallet.public_key
+
+
+@pytest.fixture
+def payment(rpc, receiver, tmp_path, wallet):
+    common = (rpc, PASSPHRASE, GATEWAY_KEY, receiver, {ASSET: TOKEN})
+    if not isinstance(rpc, SmartAccountRpc):
+        return AllowancePayment(*common)
+    store = Store(tmp_path / "gateway.db")
+    store.add_rule_code("gw-code", wallet.public_key, int(time.time()) + 600)
+    store.swap_rule_code_for_link("gw-code", wallet.public_key, ASSET, ACCOUNT, RULE_ID)
+    return SmartAccountPayment(
+        *common, store, CONTRACTS.ed25519_verifier, CONTRACTS.spending_limit_policy
+    )
+
+
+def test_status_reads_balance_and_cap(payment, wallet, payer):
+    status = payment.status(wallet.public_key, ASSET)
+    assert (status.payer, status.balance, status.cap_remaining) == (payer, 50_000_000, 1_000_000)
+
+
+@pytest.mark.parametrize("rpc", [FakeRpc], indirect=True)
+@pytest.mark.parametrize("code", [6, 13])
+def test_missing_account_or_trustline_reads_as_zero(payment, rpc, wallet, code):  # A-PRE-5
+    rpc.read_error = f"HostError: Error(Contract, #{code})"
+    status = payment.status(wallet.public_key, ASSET)
+    assert (status.balance, status.cap_remaining) == (0, 0)
+
+
+def test_other_read_problems_are_not_taken_for_zero(payment, rpc, wallet):
+    rpc.read_error = "HostError: Error(Storage, MissingValue)"
+    with pytest.raises(PaymentUnavailable):
+        payment.status(wallet.public_key, ASSET)
+    rpc.read_error, rpc.reachable = None, False
+    with pytest.raises(PaymentUnavailable):
+        payment.status(wallet.public_key, ASSET)
+
+
+def test_charge_moves_money_from_the_payer_to_the_receiver(payment, rpc, wallet, payer, receiver):
+    signed = []
+    result = payment.charge(
+        wallet.public_key, 4_719, ASSET, on_signed=lambda *saved: signed.append(saved)
+    )
+    assert (result.status, result.fee_stroops) == ("paid", FEE_CHARGED)
+    assert signed[0][0] == result.tx_hash
+    assert [pull[-3:] for pull in rpc.pulls] == [[payer, receiver, 4_719]]
+
+
+def test_nothing_is_sent_if_the_hash_cannot_be_saved(payment, rpc, wallet):
+    def fail(tx_hash, valid_until):
+        raise RuntimeError("disk full")
+
+    with pytest.raises(RuntimeError):
+        payment.charge(wallet.public_key, 1, ASSET, on_signed=fail)
+    assert rpc.pulls == []
+
+
+def test_refusals(payment, rpc, wallet):
+    with pytest.raises(PaymentRefused) as refusal:
+        payment.estimate_fee(wallet.public_key, 1_000_001, ASSET)
+    assert refusal.value.code == rpc.refusal
+    result = payment.charge(wallet.public_key, 1_000_001, ASSET, on_signed=lambda *_: None)
+    assert (result.status, result.tx_hash, result.error) == ("failed", None, rpc.refusal)
+
+
+def test_a_lost_reply_is_still_found_on_the_ledger(payment, rpc, wallet):
+    rpc.reply_is_lost = True
+    result = payment.charge(wallet.public_key, 5, ASSET, on_signed=lambda *_: None)
+    assert result.status == "paid"
+
+
+def test_an_unknown_payment_is_pending_until_stellars_clock_passes_its_expiry(payment, rpc):
+    valid_until = rpc.now
+    assert payment.resolve("ab" * 32, valid_until).status == "pending"
+    rpc.now = valid_until + 6
+    assert payment.resolve("ab" * 32, valid_until).error == "expired"
+
+
+def test_never_call_a_payment_expired_when_stellar_forgot_that_time(payment, rpc):
+    valid_until = rpc.oldest - 1
+    assert payment.resolve("ab" * 32, valid_until).status == "pending"
+
+
+def test_billing_works_the_same_with_the_real_payment_class(payment, rpc, tmp_path, wallet):
+    """A-STR-2"""
+    gateway = Gateway(tmp_path / "gateway.db")
+    gateway.payment = payment
+    gateway.start()
+    token = gateway.sign_in(wallet)
+
+    assert gateway.ask(token).status_code == 200
+    paid = gateway.wait_for_state(wallet, "paid")
+    assert (paid.total_units, paid.fee_actual_stroops) == (4_719, FEE_CHARGED)
+
+    def cancel():
+        rpc.allowance = 0
+
+    gateway.provider.before_answer = cancel
+    assert gateway.ask(token).status_code == 200
+    gateway.wait_for_state(wallet, "unpaid")
+    assert gateway.ask(token).json()["error"]["code"] == "unpaid_balance"
+
+    gateway.provider.before_answer = lambda: None
+    rpc.allowance = 1_000_000
+    assert gateway.ask(token).status_code == 200
+    gateway.wait_for_state(wallet, "paid")
+    assert len(rpc.pulls) == 3

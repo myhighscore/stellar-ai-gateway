@@ -12,7 +12,8 @@ PAYMENT_MODULES = {"gateway.payments.allowance", "gateway.payments.smart_account
 
 def test_only_main_names_a_payment_class():  # A-STR-1
     for path in (ROOT / "gateway").rglob("*.py"):
-        if path.name in ("main.py", "allowance.py"):
+        # The payment modules may build on each other. Nothing else may know them.
+        if path.name == "main.py" or path.parent.name == "payments":
             continue
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if isinstance(node, ast.ImportFrom):
@@ -36,6 +37,13 @@ def test_mainnet_is_refused(tmp_path):
 def test_example_settings_match_the_defaults():
     example = read_env_file(ROOT / ".env.example")
     assert {name: example[name] for name in DEFAULTS} == DEFAULTS
+
+
+def test_an_env_file_from_before_layer_2_still_works(tmp_path):
+    settings = load_settings(tmp_path / "missing.env")
+    assert settings.payment_method == "allowance"
+    assert settings.spending_limit_policy == DEFAULTS["SPENDING_LIMIT_POLICY"]
+    assert settings.recipient_policy == ""
 
 
 def test_settings_do_not_print_secrets(tmp_path):

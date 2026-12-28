@@ -1,0 +1,221 @@
+"""Stand-ins for Stellar's RPC server, one for each payment class.
+
+They accept the real transactions the classes build, read the contract call out of them, and
+keep a balance and a cap.
+"""
+
+import time
+from pathlib import Path
+from types import SimpleNamespace
+
+from stellar_sdk import Account, Address, Keypair, Network, StrKey, scval, xdr
+from stellar_sdk.exceptions import ConnectionError as StellarConnectionError
+from stellar_sdk.exceptions import PrepareTransactionException
+from stellar_sdk.soroban_rpc import GetTransactionStatus
+from stellar_sdk.utils import sha256
+
+from gateway.payments.smart_account import ed25519_signer
+from gateway.settings import load_settings
+
+FEE_OFFERED = 23_039
+FEE_CHARGED = 21_000
+PASSPHRASE = Network.TESTNET_NETWORK_PASSPHRASE
+LATEST_LEDGER = 6_500_000
+
+
+def contract_address(name: str) -> str:
+    return StrKey.encode_contract(sha256(name.encode()))
+
+
+TOKEN = contract_address("token")
+ACCOUNT = contract_address("smart account")
+RULE_ID = 1
+GATEWAY_KEY = Keypair.random()
+CONTRACTS = load_settings(Path("no such file"))  # the default addresses of the Layer 2 programs
+
+
+class FakeRpc:
+    """A Layer 1 user: a balance and an allowance."""
+
+    refusal = "contract_error_9"
+
+    def __init__(self):
+        self.balance = 50_000_000
+        self.allowance = 1_000_000
+        self.read_error: str | None = None
+        self.reachable = True
+        self.loses_transactions = False
+        self.reply_is_lost = False
+        self.now = int(time.time())
+        self.oldest = self.now - 7 * 24 * 3600
+        self.results = {}  # hash -> succeeded?
+        self.pulls = []  # arguments of each successful payment
+
+    def simulate_transaction(self, envelope):
+        self._require_reachable()
+        function, _ = read_call(envelope)
+        units = self.balance if function == "balance" else self.allowance
+        result = SimpleNamespace(xdr=scval.to_int128(units).to_xdr())
+        return SimpleNamespace(error=self.read_error, results=[result])
+
+    def load_account(self, address):
+        self._require_reachable()
+        return Account(address, 1)
+
+    def prepare_transaction(self, envelope):
+        self._require_reachable()
+        _, args = read_call(envelope)
+        if args[-1] > min(self.allowance, self.balance):
+            error = "HostError: Error(Contract, #9)\n\nEvent log..."
+            raise PrepareTransactionException("failed", SimpleNamespace(error=error))
+        envelope.transaction.fee = FEE_OFFERED
+        return envelope
+
+    def send_transaction(self, envelope):
+        if self.loses_transactions:
+            raise StellarConnectionError("lost")
+        _, args = read_call(envelope)
+        succeeded = args[-1] <= min(self.allowance, self.balance)
+        self.results[envelope.hash_hex()] = succeeded
+        if succeeded:
+            self.pulls.append(args)
+            self.allowance -= args[-1]
+            self.balance -= args[-1]
+        if self.reply_is_lost:
+            raise StellarConnectionError("lost after sending")
+
+    def get_transaction(self, tx_hash):
+        self._require_reachable()
+        clock = dict(latest_ledger_close_time=self.now, oldest_ledger_close_time=self.oldest)
+        if tx_hash not in self.results:
+            return SimpleNamespace(status=GetTransactionStatus.NOT_FOUND, **clock)
+        succeeded = self.results[tx_hash]
+        status = GetTransactionStatus.SUCCESS if succeeded else GetTransactionStatus.FAILED
+        return SimpleNamespace(status=status, result_xdr=result_xdr(succeeded), **clock)
+
+    def _require_reachable(self):
+        if not self.reachable:
+            raise StellarConnectionError("offline")
+
+
+class SmartAccountRpc(FakeRpc):
+    """A Layer 2 user: a smart account with one rule, whose budget is the allowance."""
+
+    refusal = "refused_by_simulation"
+
+    def __init__(self):
+        super().__init__()
+        self.spending_history = []  # (units, ledger)
+        self.removed = False
+        self.program_hash = CONTRACTS.account_wasm_hash
+        self.rule = {
+            "context_type": scval.to_enum("CallContract", scval.to_address(TOKEN)),
+            "id": scval.to_uint32(RULE_ID),
+            "name": scval.to_string("gw-0123456789abcdef"),
+            "policies": scval.to_vec([scval.to_address(CONTRACTS.spending_limit_policy)]),
+            "signers": scval.to_vec([ed25519_signer(CONTRACTS.ed25519_verifier, GATEWAY_KEY)]),
+            "valid_until": scval.to_uint32(LATEST_LEDGER + 1000),
+        }
+
+    def simulate_transaction(self, envelope):
+        self._require_reachable()
+        function, args = read_call(envelope)
+        error, answer, auth = None, scval.to_void(), None
+        if function == "balance":
+            error, answer = self.read_error, scval.to_int128(self.balance)
+        elif function == "get_context_rule":
+            error = "HostError: Error(Contract, #3000)" if self.removed else None
+            answer = scval.to_struct(self.rule)
+        elif function == "get_spending_limit_data":
+            error = "HostError: Error(Contract, #3220)" if self.removed else None
+            answer = self._limits()
+        elif args[-1] > self.balance:
+            error = "HostError: Error(Contract, #10)"
+        else:
+            auth = [unsigned_entry(envelope)]
+        result = SimpleNamespace(xdr=answer.to_xdr(), auth=auth)
+        return SimpleNamespace(error=error, results=[result], latest_ledger=LATEST_LEDGER)
+
+    def prepare_transaction(self, envelope):
+        self._require_reachable()
+        _, args = read_call(envelope)
+        signature = envelope.transaction.operations[0].auth[0].credentials.address_v2.signature
+        assert signature.type == xdr.SCValType.SCV_MAP, "simulated without the signature"
+        if self.removed or args[-1] > self.allowance:
+            error = "HostError: Error(Auth, InvalidAction)"
+            raise PrepareTransactionException("failed", SimpleNamespace(error=error))
+        envelope.transaction.fee = FEE_OFFERED
+        return envelope
+
+    def get_contract_data(self, contract, key):
+        if self.program_hash is None:
+            return None
+        executable = xdr.ContractExecutable(
+            xdr.ContractExecutableType.CONTRACT_EXECUTABLE_WASM,
+            wasm_hash=xdr.Hash(bytes.fromhex(self.program_hash)),
+        )
+        entry = xdr.ContractDataEntry(
+            ext=xdr.ExtensionPoint(0),
+            contract=Address(contract).to_xdr_sc_address(),
+            key=key,
+            durability=xdr.ContractDataDurability.PERSISTENT,
+            val=xdr.SCVal(
+                xdr.SCValType.SCV_CONTRACT_INSTANCE,
+                instance=xdr.SCContractInstance(executable, storage=None),
+            ),
+        )
+        data = xdr.LedgerEntryData(xdr.LedgerEntryType.CONTRACT_DATA, contract_data=entry)
+        return SimpleNamespace(xdr=data.to_xdr())
+
+    def _limits(self):
+        history = [
+            scval.to_struct(
+                {"amount": scval.to_int128(units), "ledger_sequence": scval.to_uint32(ledger)}
+            )
+            for units, ledger in self.spending_history
+        ]
+        return scval.to_struct(
+            {
+                "cached_total_spent": scval.to_int128(0),
+                "period_ledgers": scval.to_uint32(17_280),
+                "spending_history": scval.to_vec(history),
+                "spending_limit": scval.to_int128(self.allowance),
+            }
+        )
+
+
+def unsigned_entry(envelope) -> str:
+    """What a simulation asks the smart account to sign for this call."""
+    call = envelope.transaction.operations[0].host_function.invoke_contract
+    credentials = xdr.SorobanAddressCredentials(
+        address=call.args[0].address,
+        nonce=xdr.Int64(1),
+        signature_expiration_ledger=xdr.Uint32(0),
+        signature=scval.to_void(),
+    )
+    kind = xdr.SorobanAuthorizedFunctionType.SOROBAN_AUTHORIZED_FUNCTION_TYPE_CONTRACT_FN
+    return xdr.SorobanAuthorizationEntry(
+        credentials=xdr.SorobanCredentials(
+            xdr.SorobanCredentialsType.SOROBAN_CREDENTIALS_ADDRESS_V2, address_v2=credentials
+        ),
+        root_invocation=xdr.SorobanAuthorizedInvocation(
+            xdr.SorobanAuthorizedFunction(kind, contract_fn=call), sub_invocations=[]
+        ),
+    ).to_xdr()
+
+
+def read_call(envelope):
+    call = envelope.transaction.operations[0].host_function.invoke_contract
+    args = [scval.to_native(arg) for arg in call.args]
+    return call.function_name.sc_symbol.decode(), [
+        arg.address if hasattr(arg, "address") else arg for arg in args
+    ]
+
+
+def result_xdr(succeeded: bool) -> str:
+    code = xdr.TransactionResultCode.txSUCCESS if succeeded else xdr.TransactionResultCode.txFAILED
+    return xdr.TransactionResult(
+        fee_charged=xdr.Int64(FEE_CHARGED),
+        result=xdr.TransactionResultResult(code, results=[]),
+        ext=xdr.TransactionResultExt(0),
+    ).to_xdr()

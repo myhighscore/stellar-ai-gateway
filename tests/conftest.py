@@ -42,6 +42,7 @@ class Gateway:
         self.db_path = db_path
         self.payment = FakePayment()
         self.provider = FakeProvider()
+        self.linking = None  # only the Layer 2 tests set this
         self.start()
 
     def start(self):
@@ -58,6 +59,7 @@ class Gateway:
             store=self.store,
             asset=ASSET,
             public_config={"payment_method": "allowance"},
+            linking=self.linking,
         )
         self.http = TestClient(app, raise_server_exceptions=False)
 

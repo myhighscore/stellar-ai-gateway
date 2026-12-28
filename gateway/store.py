@@ -29,6 +29,12 @@ CREATE INDEX IF NOT EXISTS billing_by_address ON billing (address, created_at);
 CREATE TABLE IF NOT EXISTS fee_credits (
     address TEXT NOT NULL, asset TEXT NOT NULL, units INTEGER NOT NULL,
     PRIMARY KEY (address, asset));
+CREATE TABLE IF NOT EXISTS rule_codes (
+    code TEXT PRIMARY KEY, address TEXT NOT NULL,
+    expires_at INTEGER NOT NULL, used_at INTEGER);
+CREATE TABLE IF NOT EXISTS accounts (
+    address TEXT NOT NULL, asset TEXT NOT NULL, payer TEXT NOT NULL, rule_id INTEGER NOT NULL,
+    PRIMARY KEY (address, asset));
 """
 
 # States in which an answer has been given and its payment is not finished.
@@ -121,6 +127,50 @@ class Store:
             (token_hash, int(time.time())),
         )
         return rows[0]["address"] if rows else None
+
+    # Smart accounts (Layer 2)
+
+    def add_rule_code(self, code: str, address: str, expires_at: int) -> None:
+        self._write("DELETE FROM rule_codes WHERE expires_at < ?", (int(time.time()),))
+        self._write(
+            "INSERT INTO rule_codes (code, address, expires_at) VALUES (?, ?, ?)",
+            (code, address, expires_at),
+        )
+
+    def is_open_rule_code(self, code: str, address: str) -> bool:
+        rows = self._read(
+            "SELECT 1 FROM rule_codes "
+            "WHERE code = ? AND address = ? AND used_at IS NULL AND expires_at > ?",
+            (code, address, int(time.time())),
+        )
+        return bool(rows)
+
+    def swap_rule_code_for_link(
+        self, code: str, address: str, asset: str, payer: str, rule_id: int
+    ) -> bool:
+        """Use up the code and save the link together, so it can only happen once."""
+        with self._lock, self._db:
+            used = self._db.execute(
+                "UPDATE rule_codes SET used_at = ? WHERE code = ? AND address = ? "
+                "AND used_at IS NULL",
+                (int(time.time()), code, address),
+            )
+            if used.rowcount == 0:
+                return False
+            self._db.execute(
+                "INSERT INTO accounts VALUES (?, ?, ?, ?) ON CONFLICT (address, asset) "
+                "DO UPDATE SET payer = excluded.payer, rule_id = excluded.rule_id",
+                (address, asset, payer, rule_id),
+            )
+            return True
+
+    def smart_account(self, address: str, asset: str) -> sqlite3.Row | None:
+        """The linked account (payer) and rule_id of this wallet, if there is one."""
+        rows = self._read(
+            "SELECT payer, rule_id FROM accounts WHERE address = ? AND asset = ?",
+            (address, asset),
+        )
+        return rows[0] if rows else None
 
     # Billing
 

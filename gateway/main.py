@@ -1,5 +1,7 @@
 """Read settings, pick the payment method, and start the server."""
 
+import argparse
+import dataclasses
 import json
 import logging
 import threading
@@ -20,6 +22,8 @@ from gateway.demo_fund import DemoFund
 from gateway.errors import GatewayError, invalid_request
 from gateway.payments.allowance import AllowancePayment
 from gateway.payments.base import PaymentMethod, PaymentUnavailable
+from gateway.payments.linking import Linking
+from gateway.payments.smart_account import SmartAccountPayment
 from gateway.providers.anthropic_chat import AnthropicProvider
 from gateway.providers.base import Provider
 from gateway.providers.demo import DemoProvider
@@ -111,6 +115,7 @@ def create_app(
     asset: str,
     public_config: dict,
     demo_fund: DemoFund | None = None,
+    linking: Linking | None = None,
 ) -> FastAPI:
     app = FastAPI(title="Pay-as-you-go AI gateway", docs_url=None, redoc_url=None)
 
@@ -165,6 +170,9 @@ def create_app(
         @app.post("/demo/fund")
         def fund(body: dict = Depends(json_body)) -> dict:
             return {"tx_hash": demo_fund.send(body.get("address"))}
+
+    if linking:
+        app.include_router(linking.router(signed_in_wallet, json_body))
 
     if WEB_FILES.exists():
 
@@ -228,15 +236,52 @@ def payment_asset(settings: Settings) -> Asset:
 
 
 def build_payment(
-    settings: Settings, server: SorobanServer, contracts: dict[str, str]
+    settings: Settings, server: SorobanServer, contracts: dict[str, str], store: Store
 ) -> PaymentMethod:
-    """The only place that names a payment class. Layer 2 adds its own line here."""
+    """The only place that names a payment class."""
     key = Keypair.from_secret(settings.gateway_secret)
     if settings.payment_method == "allowance":
         return AllowancePayment(
             server, settings.network_passphrase, key, settings.receiver_address, contracts
         )
-    raise SystemExit(f"PAYMENT_METHOD={settings.payment_method} is not available. Use allowance.")
+    if settings.payment_method == "smart_account":
+        return SmartAccountPayment(
+            server,
+            settings.network_passphrase,
+            key,
+            settings.receiver_address,
+            contracts,
+            store,
+            settings.ed25519_verifier,
+            settings.spending_limit_policy,
+        )
+    raise SystemExit(
+        f"PAYMENT_METHOD={settings.payment_method} is not available. "
+        "Use allowance or smart_account."
+    )
+
+
+def public_config(settings: Settings, asset: Asset, contract: str) -> dict:
+    """What the page and the demo customer need to know. Nothing here is secret."""
+    config = {
+        "network_passphrase": settings.network_passphrase,
+        "rpc_url": settings.rpc_url,
+        "friendbot_url": settings.friendbot_url,
+        "gateway_address": Keypair.from_secret(settings.gateway_secret).public_key,
+        "receiver_address": settings.receiver_address,
+        "payment_method": settings.payment_method,
+        "demo_mode": settings.demo_mode,
+        "assets": [{"code": asset.code, "contract": contract, "issuer": asset.issuer}],
+    }
+    if settings.payment_method == "smart_account":
+        config |= {
+            "account_wasm_hash": settings.account_wasm_hash,
+            "webauthn_verifier": settings.webauthn_verifier,
+            "ed25519_verifier": settings.ed25519_verifier,
+            "spending_limit_policy": settings.spending_limit_policy,
+            "recipient_policy": settings.recipient_policy or None,
+        }
+    return config
 
 
 def build_providers(settings: Settings) -> dict[str, Provider]:
@@ -259,7 +304,13 @@ def main() -> None:
     logging.basicConfig(format="%(asctime)s %(levelname)s %(message)s", level=logging.WARNING)
     log.setLevel(logging.INFO)
 
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--payment-method", help="use this instead of PAYMENT_METHOD in .env")
+    options = parser.parse_args()
+
     settings = load_settings()
+    if options.payment_method:
+        settings = dataclasses.replace(settings, payment_method=options.payment_method)
     # Short timeouts: a user is waiting for these answers.
     client = RequestsClient(request_timeout=10, post_timeout=10, num_retries=1)
     server = SorobanServer(settings.rpc_url, client)
@@ -269,10 +320,13 @@ def main() -> None:
 
     asset = payment_asset(settings)
     contract = asset.contract_id(settings.network_passphrase)
-    payment = build_payment(settings, server, {asset.code: contract})
 
     (ROOT / "data").mkdir(exist_ok=True)
     store = Store(ROOT / "data" / "gateway.db")
+    payment = build_payment(settings, server, {asset.code: contract}, store)
+    linking = None
+    if isinstance(payment, SmartAccountPayment):
+        linking = Linking(payment, store, settings, asset.code, contract)
     prices = load_prices(ROOT / "config" / "prices.json")
     billing = Billing(prices, FixedRates(prices.xlm_usd_fixed), payment, store, asset.code)
     chat = ChatService(billing, store, build_providers(settings))
@@ -284,17 +338,9 @@ def main() -> None:
         payment=payment,
         store=store,
         asset=asset.code,
-        public_config={
-            "network_passphrase": settings.network_passphrase,
-            "rpc_url": settings.rpc_url,
-            "friendbot_url": settings.friendbot_url,
-            "gateway_address": Keypair.from_secret(settings.gateway_secret).public_key,
-            "receiver_address": settings.receiver_address,
-            "payment_method": settings.payment_method,
-            "demo_mode": settings.demo_mode,
-            "assets": [{"code": asset.code, "contract": contract, "issuer": asset.issuer}],
-        },
+        public_config=public_config(settings, asset, contract),
         demo_fund=DemoFund(settings, contract) if settings.demo_mode else None,
+        linking=linking,
     )
     uvicorn.run(app, host=settings.host, port=settings.port, log_level="warning")
 

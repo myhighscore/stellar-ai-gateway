@@ -17,6 +17,10 @@ DEFAULTS = {
     "USDC_ISSUER": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
     "HOST": "127.0.0.1",
     "PORT": "8000",
+    "ACCOUNT_WASM_HASH": "c514d35ea67eaea9bfc1fb3327854c0c06111bc1ddebd4fe217c504c1004b9e1",
+    "WEBAUTHN_VERIFIER": "CC7EKIHQP3TN4CARQDND6CEOY2UXLWWC2X5GHTD5NLAT7BG5GPZIOM3F",
+    "ED25519_VERIFIER": "CAAVTMCBXEIBPR64EAASKFXERVPYFZA2JYP5A3BG6PESWEFUJX5IHKN4",
+    "SPENDING_LIMIT_POLICY": "CC3CEYQAP6NPNFIYSWL5MVZRCPJZGWX4XO7WDEJOUVGO2FZX5OONYPA5",
 }
 
 
@@ -32,6 +36,11 @@ class Settings:
     usdc_issuer: str
     host: str
     port: int
+    account_wasm_hash: str
+    webauthn_verifier: str
+    ed25519_verifier: str
+    spending_limit_policy: str
+    recipient_policy: str
     # repr=False keeps secrets out of any printed or logged settings object.
     gateway_secret: str = field(repr=False)
     demo_issuer_secret: str = field(repr=False)
@@ -73,6 +82,11 @@ def load_settings(path: Path = ENV_FILE) -> Settings:
         usdc_issuer=env["USDC_ISSUER"],
         host=env["HOST"],
         port=int(env["PORT"]),
+        account_wasm_hash=env["ACCOUNT_WASM_HASH"],
+        webauthn_verifier=env["WEBAUTHN_VERIFIER"],
+        ed25519_verifier=env["ED25519_VERIFIER"],
+        spending_limit_policy=env["SPENDING_LIMIT_POLICY"],
+        recipient_policy=env.get("RECIPIENT_POLICY", ""),
         gateway_secret=env.get("GATEWAY_SECRET", ""),
         demo_issuer_secret=env.get("DEMO_ISSUER_SECRET", ""),
         openai_api_key=env.get("OPENAI_API_KEY", ""),
