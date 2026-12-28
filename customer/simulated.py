@@ -85,7 +85,7 @@ def wait_until_paid(gateway: str, token: str, request_id: str) -> dict:
                 return record
         time.sleep(1)
     raise no_answer(
-        "Stellar testnet", f"the payment for {request_id} was not confirmed within a minute"
+        "Stellar testnet", f"no confirmation of the payment for {request_id} came within a minute"
     )
 
 
