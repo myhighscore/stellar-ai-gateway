@@ -18,10 +18,16 @@ const NO_ACCOUNT = 'This wallet has no testnet account yet. It needs some test X
 /** Something changed on Stellar, or may still change, so "nothing was granted" would be wrong. */
 export class PartlyDone extends Error {}
 
+/** An answer such as status 429 or 503 means that the server has no room now. */
+function busyOrUnreachable(error) {
+  return error.response || error.code === SERVER_BUSY ? BUSY : UNREACHABLE;
+}
+
 /** The SDK's errors are written for programmers. Say what happened and what to do next. */
 export function plainError(error) {
-  if (error.code === SERVER_BUSY) return new Error(`${BUSY}. Try again in a minute.`);
-  if (error.isAxiosError) return new Error(`${UNREACHABLE}. Try again in a minute.`);
+  if (error.isAxiosError || error.code === SERVER_BUSY) {
+    return new Error(`${busyOrUnreachable(error)}. Try again in a minute.`);
+  }
   const [refusal] = /Error\(\w+, #?\w+\)/.exec(error.message) ?? []; // a long event log follows it
   if (refusal) return new Error(`Stellar refused: ${refusal}.`);
   return new Error(`Something went wrong: ${error.message} Try again in a minute.`);
@@ -103,8 +109,8 @@ export class Stellar {
     let balance;
     try {
       balance = await this.server.getAssetBalance(address, this.asset, passphrase);
-    } catch {
-      throw new Error(`${UNREACHABLE}. Try again in a minute.`);
+    } catch (error) {
+      throw new Error(`${busyOrUnreachable(error)}. Try again in a minute.`);
     }
     return BigInt(balance.balanceEntry?.amount ?? 0); // no entry: it never held any
   }
@@ -201,8 +207,8 @@ export class Stellar {
         const result = await this.server.pollTransaction(sent.hash, { attempts: SEND_AGAIN_SECONDS });
         if (result.status !== 'NOT_FOUND') return result;
         problem = BUSY;
-      } catch {
-        problem = UNREACHABLE; // it may have arrived all the same, so look again
+      } catch (error) {
+        problem = busyOrUnreachable(error); // it may have arrived all the same, so look again
         await new Promise((resolve) => { setTimeout(resolve, SEND_AGAIN_SECONDS * 1000); });
       }
     }
