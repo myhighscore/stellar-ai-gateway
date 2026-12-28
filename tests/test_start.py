@@ -99,20 +99,29 @@ def test_a_second_start_in_a_folder_changes_nothing(project, lock, command):
 
 
 FIRST_START = """
-import demo
+import sys, demo
+exit_code_of_the_account_step = int(sys.argv.pop())
 demo.install_python_packages = demo.build_page = lambda: None
-demo.run = lambda *command: 0
+demo.run = lambda *command: exit_code_of_the_account_step
 demo.serve = lambda port, *rest: print("Port", port)
 demo.main()
 """
 
 
+@pytest.mark.usefixtures("others_may_read")
 def test_a_first_start_uses_the_settings_in_the_example(project):
     example = project / ".env.example"
     example.write_text(example.read_text().replace("PORT=8000", "PORT=8042"))
-    assert run_in(project, "-c", FIRST_START, "--serve").stdout.endswith("Port 8042\n")
+    assert run_in(project, "-c", FIRST_START, "--serve", "0").stdout.endswith("Port 8042\n")
     if os.name != "nt":  # Windows has no such numbers
         assert (project / ".env").stat().st_mode & 0o777 == 0o600
+
+
+def test_without_accounts_nothing_is_served(project):
+    start = run_in(project, "-c", FIRST_START, "--serve", "1")
+    assert start.returncode == 1
+    assert "Could not set up the testnet accounts" in start.stderr
+    assert "Port" not in start.stdout
 
 
 ENV_OF_ANOTHER_USER = """
@@ -255,16 +264,24 @@ def another_program(request):
 
 @pytest.fixture
 def serve(monkeypatch):
-    """demo.serve() with another program in place of the gateway."""
+    """demo.serve() with another program in place of the gateway. It must never stay behind."""
+    gateways = []
 
     def serve(program, port=8000):
-        gateway = demo.start(sys.executable, "-c", program)
-        monkeypatch.setattr(demo, "start", lambda *command: gateway)
+        gateways.append(demo.start(sys.executable, "-c", program))
+        monkeypatch.setattr(demo, "start", lambda *command: gateways[0])
         demo.serve(port, [], None)
 
     monkeypatch.setattr(demo, "is_in_use", lambda port: False)
     monkeypatch.setattr("signal.signal", lambda *args: None)  # leave Ctrl+C on for the tests
-    return serve
+    yield serve
+    assert gateways[0].poll() is not None
+
+
+def test_a_port_that_is_in_use_is_left_alone(monkeypatch, another_program):
+    monkeypatch.setattr(demo, "start", lambda *command: pytest.fail("started a gateway"))
+    with pytest.raises(SystemExit, match="already running at .*window is gone.*another PORT"):
+        demo.serve(another_program, [], None)
 
 
 def test_a_port_that_was_taken_after_we_looked(serve, another_program, capsys):
@@ -284,10 +301,8 @@ def test_a_gateway_that_localhost_does_not_reach_is_given_up(serve, monkeypatch)
     """Such as with another address of this computer as HOST in .env."""
     monkeypatch.setattr(demo, "our_gateway_answers", lambda port: False)
     monkeypatch.setattr(demo, "START_SECONDS", 1)
-    started = time.monotonic()
     with pytest.raises(SystemExit, match="HOST in .env"):
         serve("import time; time.sleep(30)")
-    assert time.monotonic() - started < 15  # it does not stay behind
 
 
 @pytest.fixture
