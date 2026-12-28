@@ -622,7 +622,7 @@ A program of the tester stood between the product and Stellar's server. Each cas
 | BUSY-2 | The first two sends are accepted, but the transaction gets lost | Pass: everything worked at the first try |
 | BUSY-3 | Every transaction arrives, but the reply to its sender is lost | Fail at `5a1222c`: both demonstrations stop and call a transaction missing that is on the ledger. On the page, three presses made three smart accounts and showed none. The gateway's own payments were right. Being fixed |
 | BUSY-4 | No transaction arrives for some minutes | Fail at `5a1222c`: the refusal blames the wallet and the permission, and both were fine. The open answer was paid once when the network was back. Fixed on another branch |
-| BUSY-5 | Every transaction arrives 70 seconds late | Fail at `5a1222c`: the wrong refusal of BUSY-4, and "Cancelled" too early, see BREAK-14. Nothing was paid twice, and the next try always worked. Fixed on another branch |
+| BUSY-5 | Every transaction arrives 70 seconds late | Fail at `5a1222c`: the wrong refusal of BUSY-4, and "Cancelled" too early, see BREAK-14. Nothing was paid twice, and the next try always worked. The refusal is fixed on another branch |
 | BUSY-6 | Stellar's server has no room for a third of all simulations | Fail at `5a1222c`: on the page, **Remove access** worked in 4 of 90 presses and **Allow** in 4 of 33. The page said so each time. Both demonstrations finished. Being fixed |
 
 ### Attempts to break the payments and the page
@@ -718,7 +718,7 @@ One change at a time in a copy of the code, then `python3 demo.py --test`. Pass 
 | EXTRA-16 | A mistyped `GATEWAY_SECRET` | Pass at `64b7a73`: the value is not shown. At `a315eb0` it was printed in full |
 | EXTRA-17 | Wrong values in `.env`, such as `PORT=abc` | Pass at `654e8da`: a plain message each time. But a wrong `PAYMENT_METHOD` is noticed only after the accounts are checked. Fail at `64b7a73`: tracebacks, and one did not name the setting |
 | EXTRA-18 | Three people ask for a throwaway test wallet at the same moment | Pass at `654e8da`: in three tries, each of the nine wallets got its test money. Fail at `a315eb0`: two were told that Stellar cannot be reached. A second try signed them in without money and did not say so |
-| EXTRA-19 | The gateway's account has no XLM left for fees | Fail at `a315eb0`: nothing was lost or paid twice, but customers waited 69 seconds and were told to check their own wallet. Fixed on another branch |
+| EXTRA-19 | The gateway's account has no XLM left for fees | Fail at `a315eb0`: nothing was lost or paid twice, but customers waited 69 seconds and were told to check their own wallet. The message is fixed on another branch |
 | EXTRA-20 | A faulty server between us and Stellar: lost replies, silence, outages | Pass: seven answers, seven payments |
 | EXTRA-21 | Stellar away before and during the demonstration | Pass: a plain message. The next run paid the open answer once |
 | EXTRA-22 | An app that hangs up right after asking | Pass: one row, one payment |
