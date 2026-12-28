@@ -139,17 +139,21 @@ function showSmartAccount() {
 /** Without the gateway, its access can still be removed for accounts made in this browser. */
 async function offerRemoval(error) {
   permission = await PERMISSION_MODULES.smart_account();
-  const saved = Object.entries(permission.savedAccounts());
-  if (saved.length === 0) {
+  listSavedAccounts();
+  if ($('saved-accounts').length === 0) {
     if (location.hostname === '127.0.0.1') return askForLocalhost();
     throw error;
   }
   showTextsFor('smart_account');
+  $('gateway-gone').hidden = false;
+}
+
+function listSavedAccounts() {
+  const saved = Object.entries(permission.savedAccounts());
   $('saved-accounts').replaceChildren(...saved.map(([wallet, { account, ruleId }]) => {
     const rule = ruleId ? `, rule ${ruleId}` : '';
     return new Option(`${shortAddress(account)} (wallet ${shortAddress(wallet)}${rule})`, wallet);
   }));
-  $('gateway-gone').hidden = false;
 }
 
 // Showing the account
@@ -167,9 +171,13 @@ async function refresh() {
     if (session === current) showUsage(usage);
   } catch (error) {
     if (session !== current) return;
+    const account = document.querySelector('.account');
+    const alreadySaid = account.classList.contains('stale');
     // Old numbers stay visible but faded, so they are not mistaken for current ones.
-    document.querySelector('.account').classList.add('stale');
+    account.classList.add('stale');
     if (error.status === 401) signOut();
+    // Saying it again would cover the result of removing access, which needs no gateway.
+    else if (usesSmartAccount() && alreadySaid) return;
     notify(error.message, { problem: true });
   }
 }
@@ -273,6 +281,8 @@ onAction('remove-access', 'submit', async () => {
   const address = $('saved-accounts').value;
   const { config: savedConfig } = permission.savedAccount(address);
   await removeAccess(new Stellar(savedConfig), { address });
+  listSavedAccounts();
+  $('saved-accounts').value = address;
 });
 
 onAction('grant', 'submit', async () => {
