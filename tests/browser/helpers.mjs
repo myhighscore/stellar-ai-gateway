@@ -4,9 +4,14 @@ import { chromium } from 'playwright-core';
 
 export const PAGE = 'http://localhost:8000';
 export const EXPLORER = 'https://stellar.expert/explorer/testnet';
-const { CHROME, CHROME_FLAGS = '', SCREENSHOTS } = process.env;
+const { CHROME, CHROME_FLAGS = '' } = process.env;
 
-export const config = await (await fetch(`${PAGE}/config`)).json();
+const answer = await fetch(`${PAGE}/config`).catch(() => null);
+if (!answer) {
+  console.log(`Nothing answers at ${PAGE}. Start the gateway first, as page.mjs describes.`);
+  process.exit(1);
+}
+export const config = await answer.json();
 const network = { rpcUrl: config.rpc_url, networkPassphrase: config.network_passphrase };
 const server = new rpc.Server(config.rpc_url);
 export const browser = await chromium.launch({
@@ -14,21 +19,22 @@ export const browser = await chromium.launch({
   args: CHROME_FLAGS.split(' ').filter(Boolean),
 });
 let failures = 0;
-let pictures = 0;
 
 export function check(condition, message) {
   if (!condition) throw new Error(message);
 }
 
-/** Run one test case, print its result, and carry on with the next one if it fails. */
+/** Run one test case and print its result. A failure does not stop the next ones. */
 export async function test(id, title, run) {
   try {
     const hashes = (await run()) ?? [];
     console.log(`Pass  ${id}  ${title}`);
     for (const hash of hashes) console.log(`      ${EXPLORER}/tx/${hash}`);
+    return true;
   } catch (error) {
     failures += 1;
     console.log(`Fail  ${id}  ${title}\n      ${error.message}`);
+    return false;
   }
 }
 
@@ -60,19 +66,7 @@ export async function openPage(address = PAGE) {
   return page;
 }
 
-/** With SCREENSHOTS set, save the page as a computer and as a phone show it. */
-export async function picture(page, name) {
-  if (!SCREENSHOTS) return;
-  pictures += 1;
-  await page.evaluate(() => window.scrollTo(0, 0));
-  for (const [size, width, height] of [['desktop', 1280, 900], ['phone', 390, 844]]) {
-    await page.setViewportSize({ width, height });
-    const file = `${String(pictures).padStart(2, '0')}-${name}-${size}.png`;
-    await page.screenshot({ path: `${SCREENSHOTS}/${file}`, fullPage: true });
-  }
-}
-
-/** Wait for a notice with this text. Returns the hash of the transaction it links to. */
+/** Wait for a notice with this text (capitals do not matter). Returns the hash of the transaction it links to. */
 export async function notice(page, text) {
   const shown = page.locator('#notice', { hasText: text });
   try {
