@@ -470,7 +470,7 @@ We write none. I read all of these on testnet on 26 December, except where noted
 | Smart account program | OpenZeppelin | hash `c514d35e...04b9e1` | Uploaded; each user gets their own copy |
 | Passkey and Ed25519 verifiers | OpenZeppelin | DEV 6.3 | Present |
 | Spending-limit policy | OpenZeppelin | `CC3CEYQAP6NPNFIYSWL5MVZRCPJZGWX4XO7WDEJOUVGO2FZX5OONYPA5` | Live and in regular use by others |
-| Recipient policy (FR-16) | OpenZeppelin | we deploy it unchanged | Not deployed; untested with this account |
+| Recipient policy (FR-16) | OpenZeppelin | we deploy it unchanged | Since 28 December 2026: deployed, and works with this account ([DECISIONS.md](../DECISIONS.md#the-recipient-limit-fr-16)) |
 | Reflector price feed | Reflector | `CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63` | Live; has XLM **and EURC** |
 | RedStone adapter | RedStone | `CBIHT4HVRIT5OMVLSXZ44J2ZAXYBDDGOSCN3LTN2DOC6SWHDS5IP6BK3` | Live; has XLM, not EURC |
 
@@ -683,9 +683,9 @@ You have already made these, and they are not reopened here: Python gateway, sig
 | Price feeds are updating | **Confirmed.** Reflector was about 3 minutes old. RedStone's XLM price was 3.7 hours old, within its normal schedule, and 0.2% away | Ship without Layer 3 |
 | Varial's signing format | **Confirmed** in its [source](https://github.com/stellar/freighter/blob/master/extension/src/background/messageListener/handlers/signBlob.ts); it matches the Python library | Throwaway wallet |
 | Cost of a Layer 1 pull | **Partly.** Two plain XLM pulls; none found for USDC | The 0.1 XLM limit covers surprises |
-| Python can sign for a smart account | **Confirmed** in both sides' source code, **never run** | Compare with the kit's output. If it still fails by the cut line, ship Layer 1 |
+| Python can sign for a smart account | **Confirmed** in both sides' source code, and on testnet since 28 December 2026 | Compare with the kit's output. If it still fails by the cut line, ship Layer 1 |
 | OpenAI's answer limit works on Luna with reasoning off | **Not confirmed.** The API reference shows both settings in examples. An older model once [ignored "reasoning off"](https://community.openai.com/t/gpt-5-4-ignores-reasoning-effort-none-when-max-completion-tokens-is-used/1378362) when both were set; OpenAI says it is fixed | Test first in task B1. Otherwise use another OpenAI model |
-| Recipient policy works with the deployed account | **Not confirmed.** Different library versions | Drop FR-16 and say so |
+| Recipient policy works with the deployed account | **Confirmed** on testnet, 28 December 2026 | Drop FR-16 and say so |
 | Circle's faucet gives EURC on Stellar | **Not confirmed.** The page lists both, but not which pairs | Pay in XLM; list EURC as untested |
 | Exact Python packages install together | **Not checked**; you asked for no installs | Task A1 |
 

@@ -228,7 +228,7 @@ First payments also pay rent for storage on Stellar. You are charged an estimate
 - **We trust each user for one answer.** Someone who cancels before we collect gets that answer free.
 - **A smart account can be managed only in the browser that made it**, and the page cannot move money back out of it.
 - **The receiving account's key is on the same computer as the gateway**, in `data/receiver.json`. The gateway never opens it, but someone who takes over the computer could. In real use, it must be kept elsewhere.
-- **It is for one computer, not for the open internet.** There are no rate limits. Only one gateway can run in a folder, and it sends one payment after another, about one every five seconds.
+- **It is for one computer, not for the open internet.** There are no rate limits. Only one gateway runs in a folder, and it sends one payment after another, about one every five seconds.
 - **Testnet can be busy.** A step can then take over a minute. One that is "not confirmed" may still go through, so wait three minutes and look at the numbers first.
 - **Testnet is reset two to four times a year** ([Stellar's page](https://developers.stellar.org/docs/networks) on 28 December: none left in 2026, no dates yet for 2027). After a reset the links here stop working, and the shared contracts are gone until their owners deploy them again.
 - **Four faults that our testers found are still open:** [STATUS.md](STATUS.md#independent-check).
