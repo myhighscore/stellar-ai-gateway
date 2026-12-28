@@ -7,11 +7,12 @@ import socket
 import subprocess
 import sys
 import urllib.request
+from types import SimpleNamespace
 
 import pytest
 
 import demo
-from gateway.main import lock_folder
+from gateway.main import lock_folder, require_right_clock
 from gateway.settings import ROOT, load_settings
 
 
@@ -128,3 +129,18 @@ def test_an_env_file_saved_by_a_windows_program(tmp_path):
     env.write_text("PORT=8010\n", encoding="utf-16")
     with pytest.raises(SystemExit, match="Save As.*UTF-8"):
         load_settings(env)
+
+
+@pytest.mark.parametrize("slow_by", [31, 120])
+def test_a_slow_clock_is_noticed(monkeypatch, slow_by):
+    ledger = SimpleNamespace(close_time=1_000_000)
+    monkeypatch.setattr("time.time", lambda: ledger.close_time - slow_by + 0.9)
+    with pytest.raises(SystemExit, match=f"at least {slow_by} seconds slow.*Set the clock"):
+        require_right_clock(SimpleNamespace(get_latest_ledger=lambda: ledger))
+
+
+@pytest.mark.parametrize("ahead_by", [-30, 0, 3600])
+def test_a_clock_that_is_right_or_seems_fast_is_accepted(monkeypatch, ahead_by):
+    ledger = SimpleNamespace(close_time=1_000_000)
+    monkeypatch.setattr("time.time", lambda: ledger.close_time + ahead_by)
+    require_right_clock(SimpleNamespace(get_latest_ledger=lambda: ledger))

@@ -20,7 +20,7 @@ from stellar_sdk import (
 from stellar_sdk.exceptions import AccountNotFoundException
 from stellar_sdk.soroban_rpc import GetTransactionStatus
 
-from gateway.main import require_testnet
+from gateway.main import require_right_clock, require_testnet
 from gateway.patient_client import PatientClient
 from gateway.payments.allowance import INCLUSION_FEE_STROOPS
 from gateway.plain_errors import no_answer, plain_errors
@@ -44,6 +44,7 @@ def main() -> None:
     settings = load_settings()
     server = SorobanServer(settings.rpc_url, PatientClient())
     require_testnet(settings, server)
+    require_right_clock(server)
 
     receiver = load_or_create_key(RECEIVER_FILE)
     customer = load_or_create_key(CUSTOMER_FILE)

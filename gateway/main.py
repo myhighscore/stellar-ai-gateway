@@ -6,6 +6,7 @@ import json
 import logging
 import sqlite3
 import threading
+import time
 from pathlib import Path
 
 import uvicorn
@@ -38,6 +39,7 @@ from gateway.store import BillingRecord, Store
 log = logging.getLogger("gateway")
 
 MAX_BODY_BYTES = 16 * 1024
+CLOCK_TOLERANCE_SECONDS = 30
 EXPLORER = "https://stellar.expert/explorer/testnet"
 WEB_FILES = ROOT / "web" / "dist"
 DATA = ROOT / "data"
@@ -327,6 +329,21 @@ def require_testnet(settings: Settings, server: SorobanServer) -> None:
         raise SystemExit("Refusing to start: RPC_URL is not a Stellar testnet server.")
 
 
+def require_right_clock(server: SorobanServer) -> None:
+    """Our payments are valid for 60 seconds by this computer's clock. If it is slow, they are late.
+
+    A clock that seems fast is no reason to stop, because it can also be the server that is behind.
+    A ledger never comes from the future, however.
+    """
+    behind = server.get_latest_ledger().close_time - int(time.time())
+    if behind > CLOCK_TOLERANCE_SECONDS:
+        raise SystemExit(
+            f"This computer's clock is at least {behind} seconds slow. Payments are valid for one "
+            "minute by this clock, so Stellar could get them too late. Set the clock to the right "
+            "time and run the same command again."
+        )
+
+
 def main() -> None:
     logging.basicConfig(format="%(asctime)s %(levelname)s %(message)s", level=logging.WARNING)
     log.setLevel(logging.INFO)
@@ -344,6 +361,7 @@ def main() -> None:
     client = PatientClient(request_timeout=10, post_timeout=10, num_retries=1)
     server = SorobanServer(settings.rpc_url, client)
     require_testnet(settings, server)
+    require_right_clock(server)
     if not settings.gateway_secret or not settings.receiver_address:
         raise SystemExit("The gateway has no accounts yet. Run: python3 demo.py")
 
