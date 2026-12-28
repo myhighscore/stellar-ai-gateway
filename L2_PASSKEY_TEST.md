@@ -77,7 +77,7 @@ The words of our page and terminal are quoted exactly. Your browser and Windows 
 
 A smart account has never paid for a real model's answer. This step costs a fraction of a cent, which Anthropic bills to the owner of the key.
 
-22. If `.env` has a key after `ANTHROPIC_API_KEY=`, go back to <http://localhost:8000>. Press **Allow** and confirm. Under **Ask**, choose the model that starts with `claude-haiku-5-5`, type one short question and press **Send**.
+22. This needs a key after `ANTHROPIC_API_KEY=` in `.env`. If you add it now, stop the gateway and start it again as in step 3. Go back to <http://localhost:8000>. Press **Allow** and confirm. Under **Ask**, choose the model that starts with `claude-haiku-5-5`, type one short question and press **Send**.
     **You should see** a real answer, and a new row that becomes `paid`. Open its link: the amount equals **Total** in the row. **Save the link**, and press **Remove access** again.
 
 ## Afterwards

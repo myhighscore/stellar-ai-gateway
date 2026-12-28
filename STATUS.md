@@ -16,7 +16,7 @@ Run on one cloud Linux computer (Python 3.13.18, Node 22.24.0, Google Chrome for
 | `python3 demo.py --test` | `5a1222c` | 197 passed, in 14 to 17 seconds, also without a network |
 | [L2_PASSKEY_TEST.md](L2_PASSKEY_TEST.md), steps 4 to 21, with the simulated device | `5a1222c` | Pass. Every quoted sentence is what the page shows |
 | [WALLET_TEST.md](WALLET_TEST.md), steps 8 to 18, in Circle's testnet USDC. A small program of ours took the place of Varial, so this says nothing about Varial itself | `5a1222c` | Pass. Every quoted text is what the page shows |
-| Ctrl+C in the first run while it made `.venv`, installed, built the page and checked the accounts, and right after an answer | `654e8da` | Pass. The same command went on each time, and the open answer was paid first |
+| Ctrl+C in the first run while it made `.venv`, installed, built the page and checked the accounts, and right after an answer | `654e8da`, and with `--smart-account` after an answer `5a1222c` | Pass. The same command went on each time, and the open answer was paid first |
 | The page in Chrome: `node page.mjs` in `tests/browser`, then with `remove-midway` (an unpaid answer blocks its wallet, and no other, until it is paid), then with `allowance` | `5a1222c` | All 11, 5 and 3 checks pass |
 | Stellar away at the start, and all transactions lost during a payment | `5a1222c` | Pass. The demo stopped and said so. The next run paid the open answer first and finished |
 | A second gateway in the same folder, and `kill` | `5a1222c` | Pass. The second one did not start. `kill` stopped the demo and its gateway |
