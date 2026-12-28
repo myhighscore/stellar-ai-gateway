@@ -45,21 +45,71 @@ Made on 28 December 2026. "The account" is the user's smart account.
 
 | Decision | Reason |
 |---|---|
-| `SmartAccountPayment` extends `AllowancePayment` and replaces two steps: reading the permission and preparing the transaction | Sending, waiting and the crash rules are the same code in both layers, and no Layer 1 file changed |
+| `SmartAccountPayment` extends `AllowancePayment` and replaces two steps: reading the permission and preparing the transaction | Sending, waiting and the crash rules are the same code in both layers, and `allowance.py` did not change |
 | A payment is simulated twice, without and with the account's signature | The first simulation does not run the account's checks. It accepts a payment over the budget, and reports a much lower fee |
 | The gateway does not look at why the account refused a payment | The number (such as 3221) is only in the diagnostic details. The next request reads the cap again and explains it |
 | A wallet with no linked account has balance 0 and cap 0 | The user gets a 402 that says what to do, not a server error |
 | The program hash is checked before anything else when linking | Another program could give any answer to the other questions |
-| A rule with any policy besides the ones we name is refused | We cannot know when an unknown policy would block a payment we already earned |
+| A rule must have exactly the two policies in `/config`: the daily budget and the recipient limit | An unknown policy could block a payment we already earned. Without one of ours, a limit we promise the user would be missing |
 | The code in the rule's name is used up in the same database step that saves the link | It can only work once. Linking again replaces the earlier link, so a user can recover after removing a rule |
 | Refused links use the code `invalid_request`, and the message names the field | DEV 4.5 lists no other code for it |
 | `demo.py --smart-account` starts the gateway with `--payment-method smart_account` | `.env` stays the source of settings, and the demonstration does not rewrite it |
 | The scripted demonstration signs as the account's owner with a software key in place of a passkey | A script cannot press a fingerprint reader. The page uses a real passkey. DEV 10.4 planned no Layer 2 script; the founders changed that |
 | The demonstration makes a new smart account each time | Every run starts from the same state and shows every step |
-| `--prove-cap` borrows the resource settings and the approval's one-time number from an allowed payment | A payment over the budget would stop at simulation. This way it reaches the network and fails there, where anyone can look it up |
+| `--prove-cap` and `--prove-recipient` borrow the resource settings and the approval's one-time number from an allowed payment | A payment that the account refuses would stop at simulation. This way it reaches the network and fails there, where anyone can look it up |
 | `--prove-cancelled` accepts only "no such rule" and "expired" as proof | A used-up budget also refuses payments, but access would still be open |
 
-**Known limit.** The program hash is checked only when linking. The owner can replace the account's program later. Stellar still protects the owner's money, but such a program could make payments fail or cost the gateway more in network fees.
+**Known limits.** The program hash and the list of allowed recipients are checked only when linking.
+- The owner can replace the account's program later. Stellar still protects the owner's money, but such a program could make payments fail or cost the gateway more in network fees.
+- The owner can also change the list later. Without our address on it, Stellar refuses our payments, as it does after a cancel.
+
+### The recipient limit (FR-16)
+
+The gateway's rule can pay only `RECEIVER_ADDRESS`. A small policy contract from OpenZeppelin checks this on Stellar. We deployed it once, unchanged, and every copy of this project uses the same one.
+
+| | |
+|---|---|
+| Contract | [`CDG4KCV4A7WEV4RKGJMYCCBCGX7WMQN3H5VOT5UV4IMYJBPYYQE2SKIS`](https://stellar.expert/explorer/testnet/contract/CDG4KCV4A7WEV4RKGJMYCCBCGX7WMQN3H5VOT5UV4IMYJBPYYQE2SKIS) on testnet |
+| Program hash | `656aeb159a229521ea1aee731bae2ae4dfdaeea51a0896ce85dde9d627082b91` |
+| Source | OpenZeppelin's [`recipient-guard-policy`](https://github.com/OpenZeppelin/stellar-contracts/tree/bb10b0a51dd331e6cacb6adf7bf87b706e413a12/examples/multisig-smart-account/recipient-guard-policy) example, at commit `bb10b0a51dd331e6cacb6adf7bf87b706e413a12` |
+| Built with | Rust 1.101.0 and Stellar CLI 30.0.1 |
+| Deployed | By us on 28 December 2026, with a throwaway testnet key ([transaction](https://stellar.expert/explorer/testnet/tx/c9db89a5ad0cc2230955925162157eb62a29d30183dc5b1f9708eee75f1f9cf5)) |
+| Stays on testnet until | Ledger 9,598,708, about 26 June 2027. That is the longest testnet allows. A testnet reset would remove it earlier |
+
+To build the same program again:
+
+```
+git clone https://github.com/OpenZeppelin/stellar-contracts
+cd stellar-contracts
+git checkout bb10b0a51dd331e6cacb6adf7bf87b706e413a12
+rustup toolchain install 1.101.0 --profile minimal --target wasm32v1-none
+rustup override set 1.101.0
+stellar contract build --locked --optimize=true --package multisig-recipient-guard-policy-example
+stellar contract info hash --contract-id CDG4KCV4A7WEV4RKGJMYCCBCGX7WMQN3H5VOT5UV4IMYJBPYYQE2SKIS --network testnet
+```
+
+The build prints the hash of the file it made. The last command prints the hash on testnet. Both must match the table. The Rust and CLI versions are written into the program, so another version gives another hash. We tested these commands on Linux only.
+
+| Decision | Reason |
+|---|---|
+| The rule allows `RECEIVER_ADDRESS`, not the gateway's address as DEV 6.3 says | Whoever steals the gateway's key could otherwise pay the money to the gateway and send it on (ARCH 7) |
+| One contract serves everyone | Nobody controls it and nobody can change it. It keeps a separate list for each account and rule. A fresh clone needs neither Rust nor the Stellar CLI |
+| There is no setting to switch the limit off, so `/config` always names the contract. DEV 4.3 allows null | Nobody needs one. Layer 1 does not use the contract, and an empty `RECIPIENT_POLICY=` in an older `.env` means ours |
+| Linking also reads the rule's list of recipients | The contract's address does not say whom the rule may pay |
+| `--prove-recipient` accepts only the policy's own error, 3245 | The gateway's account cannot hold the test dollar, so this payment would fail without the limit too, with another error |
+
+**What it costs.** Network fees in stroops, measured side by side on testnet on 28 December 2026. In brackets is the most Stellar could have taken.
+
+| Step | Daily budget only | With the recipient limit |
+|---|---|---|
+| Adding the rule. The gateway does not pay this | 537,590 (621,194) | 630,881 (727,625) |
+| First payment from a new account | 648,976 (750,261) | 854,514 (986,501) |
+| First payment under a new rule, same account | 416,094 (482,448) | 522,829 (605,065) |
+| Every later payment | 69,119 (83,423) | 70,826 (85,258) |
+
+We charge the number in brackets, but never more than 1,000,000 stroops (0.1 XLM). What Stellar did not take comes back as credit (FR-11). Nearly all of a first payment is rent for storage, and testnet's price for that was rising: by 3.6% in the 90 minutes we watched it. If Stellar takes more than 0.1 XLM, we absorb the rest.
+
+**Known limit.** The policy is new. It is in OpenZeppelin's release candidate v0.9.0-rc.1, but not yet in a full release or in a published audit.
 
 ## Layer 2, the page
 
@@ -74,7 +124,7 @@ Made on 28 December 2026. "The kit" is smart-account-kit 0.11.1.
 | The kit's online index is switched off | We know our own accounts, so removing access does not depend on another company |
 | Until an account is linked, the page reads its balance from Stellar | The gateway does not know the account yet and would show 0 after money was added |
 | With a smart account, the throwaway wallet gets no money | It only signs in. The money goes to the smart account |
-| While the gateway is stopped, "cannot be reached" is shown once, not every five seconds | It would cover the message that access was removed, which works without the gateway |
+| In both layers, while the gateway is stopped, "cannot be reached" is shown once, not every five seconds | It would cover the message that access was removed, which works without the gateway |
 | `tests/browser` drives a real Chrome with Chrome's own simulated passkey device | It signs like a real one, and Stellar checks the signature. "Declining" means the device reports that it did not recognise its user |
 
 **Known limits.**
