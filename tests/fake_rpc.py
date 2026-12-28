@@ -47,6 +47,7 @@ class FakeRpc:
         self.reachable = True
         self.reply_is_lost = False
         self.lost_sends = []  # what the next sends give, an answer or an error. None arrives
+        self.fails_on_ledger = False  # although the simulation went well
         self.gateway_has_xlm = True
         self.now = int(time.time())
         self.oldest = self.now - 7 * 24 * 3600
@@ -88,7 +89,7 @@ class FakeRpc:
         if not self.gateway_has_xlm:  # nobody can pay the fee, so it never enters a ledger
             return SimpleNamespace(status=SendTransactionStatus.ERROR)
         _, args = read_call(envelope)
-        succeeded = args[-1] <= min(self.allowance, self.balance)
+        succeeded = args[-1] <= min(self.allowance, self.balance) and not self.fails_on_ledger
         self.results[envelope.hash_hex()] = succeeded
         if succeeded:
             self.pulls.append(args)
@@ -242,9 +243,19 @@ def read_call(envelope):
 
 
 def result_xdr(succeeded: bool) -> str:
-    code = xdr.TransactionResultCode.txSUCCESS if succeeded else xdr.TransactionResultCode.txFAILED
+    """Stellar's record of a payment. A failed one looks like those of demo.py --prove-cap."""
+    code, operations = xdr.TransactionResultCode.txSUCCESS, []
+    if not succeeded:
+        code = xdr.TransactionResultCode.txFAILED
+        trapped = xdr.InvokeHostFunctionResult(
+            xdr.InvokeHostFunctionResultCode.INVOKE_HOST_FUNCTION_TRAPPED
+        )
+        operation = xdr.OperationResultTr(
+            xdr.OperationType.INVOKE_HOST_FUNCTION, invoke_host_function_result=trapped
+        )
+        operations = [xdr.OperationResult(xdr.OperationResultCode.opINNER, tr=operation)]
     return xdr.TransactionResult(
         fee_charged=xdr.Int64(FEE_CHARGED),
-        result=xdr.TransactionResultResult(code, results=[]),
+        result=xdr.TransactionResultResult(code, results=operations),
         ext=xdr.TransactionResultExt(0),
     ).to_xdr()
