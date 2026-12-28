@@ -83,6 +83,7 @@ class SmartAccountProver(Prover):
         return limits, self.read("balance", self.account)
 
     def prove_cap(self) -> None:
+        self.wait_for_sent_payments()
         allowed = self.allowed_payment()
         left = budget_left(*self.read_limits())
         if self.read("balance", self.account) <= left:
@@ -94,6 +95,7 @@ class SmartAccountProver(Prover):
         print(f"Reason: error {OVER_BUDGET} (spending limit exceeded)")
 
     def prove_recipient(self) -> None:
+        self.wait_for_sent_payments()
         allowed = self.allowed_payment()
         own_address = self.gateway.public_key
         print(f"Sending {ORDINARY_CHARGE_UNITS} units, which is within the budget, to the")
