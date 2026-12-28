@@ -32,6 +32,7 @@ Version 1, 26 December 2026, written before the build. The results are from 28 D
 - **[aid 1]**, **[aid 2]**, **[aid 3]** = uses one of the three test aids explained in section 10.
 - **Simulated passkey** = Chrome's virtual authenticator approved in place of a real device.
 - **Software key** = the scripted customer signed with an ordinary key in place of a passkey.
+- **Pass at `654e8da`. Fail at `64b7a73`** = run again after a fix. The newest result comes first, each with its commit.
 
 **Where the documents disagree,** these tests follow ARCH, because it holds your latest decisions:
 
@@ -196,8 +197,8 @@ Set `PAYMENT_METHOD=smart_account`, restart, and open `http://localhost:8000`.
 
 | ID | Pri | Do this | Expected | Result |
 |---|---|---|---|---|
-| FR-14a | M | Create an account with a passkey | The page shows a `C...` address that opens in the explorer | Fail: while testnet was busy, creating an account failed on the first try and worked on the second. Later it worked three times out of three, but the cause was still there. Being fixed. Simulated passkey |
-| FR-14b | M | Fund it, grant a daily budget of 0.10, and link it | The page shows a balance and 0.10 remaining. The gateway key is on a rule for this one token only, never on the default rule | Pass. Simulated passkey. Two later grants failed for the reason in FR-14a, and the third worked |
+| FR-14a | M | Create an account with a passkey | The page shows a `C...` address that opens in the explorer | Pass at `654e8da`: five accounts, each at the first try. Fail at `a315eb0`: while testnet was busy, the first try failed. Simulated passkey |
+| FR-14b | M | Fund it, grant a daily budget of 0.10, and link it | The page shows a balance and 0.10 remaining. The gateway key is on a rule for this one token only, never on the default rule | Pass. Simulated passkey. At `a315eb0` two later grants failed for the reason in FR-14a |
 | FR-14c | M | `ask "$HELLO"`, then open the transaction | Paid. It is a `transfer` from the `C...` address to `receiver_address` | Pass. Simulated passkey |
 | FR-14d | M | Cancel the passkey prompt while granting | Nothing changes, and you can try again | Pass. Simulated passkey |
 | FR-14e | M | Open the page at `http://127.0.0.1:8000` | It tells you to open `localhost` instead | Pass |
@@ -257,15 +258,15 @@ If the faucet gives no EURC, mark the EURC part Blocked and say in the README th
 | NFR-4c | M | Send each on its own: `"stream": true`; `"temperature": 0.5`; a `tools` list | 400 `unsupported_parameter`, naming the field | Pass |
 | NFR-4d | M | Ask a real model to reply with exactly `<img src=x onerror=alert(1)>`, on the page | It shows as plain text, and no pop-up appears | Pass, with a local stand-in for the model |
 | NFR-4e | M | Try the page from another device on your network | Not reachable, because the gateway listens only on this computer | Pass. There was no second device. A connection to this computer's own network address was refused |
-| NFR-5a | M | Ask a question, and press Ctrl+C as soon as the answer appears. Wait 90 seconds, restart, and ask again. Do this five times | Each answer has exactly one successful payment in the explorer | Pass in both layers. Layer 2: software key. But two gateways in one folder can charge twice, see EXTRA-7 |
+| NFR-5a | M | Ask a question, and press Ctrl+C as soon as the answer appears. Wait 90 seconds, restart, and ask again. Do this five times | Each answer has exactly one successful payment in the explorer | Pass in both layers. Layer 2: software key. At `64b7a73` two gateways in one folder charged twice, see EXTRA-7 |
 | NFR-5b | M | Send two questions from one wallet at the same moment | Each answered question is paid once. One may get 429 instead of an answer | Pass in both layers. Layer 2: software key |
 | NFR-5c | M | Send one question each from two wallets at the same moment | Both are answered and paid, each from the right wallet | Pass in both layers. Layer 2: software key |
-| NFR-6a | M | Collect every refusal message you saw in sections 4 to 7 | Each says what happened and what to do next. None shows a code trace or raw provider text | Fail in both layers: a few refusals name a wrong cause or a wrong amount. Partly being fixed |
+| NFR-6a | M | Collect every refusal message you saw in sections 4 to 7 | Each says what happened and what to do next. None shows a code trace or raw provider text | Fail in both rounds and both layers: some refusals name a wrong cause, a wrong account or a wrong amount. Fixed on another branch |
 | NFR-7a | M | On a computer that has never held the project, install only the listed prerequisites, clone, and run `python3 demo.py`. Time it | The full FR-12a result, with nothing edited and no account or wallet. Target: under ten minutes. Time: 106.9 seconds | Pass. An empty folder and home directory, but not a new computer. Only the port and the branch were changed |
 | NFR-7b | M | Run it with a version of Node that is too old, or none | It names what is missing and how to install it | Pass |
 | NFR-8a | M | Disconnect from the internet and run `python3 demo.py --test` | All pass | Pass |
 | NFR-9a | M | Read the README and try to confirm every claim | Each is true today, or listed as mocked, manual or unfinished | Blocked: the README was still being changed |
-| NFR-10a | M | Set the passphrase to `Public Global Stellar Network ; September 2015` and start | Refuses to start, and says it is testnet only | Pass |
+| NFR-10a | M | Set the passphrase to `Public Global Stellar Network ; September 2015` and start | Refuses to start, and says it is testnet only | Pass. With that passphrase `--prove-cap` ends in a traceback instead, and sends nothing |
 | NFR-10b | M | Keep the testnet passphrase, but point `RPC_URL` at a mainnet server | Refuses to start | Pass, with a local stand-in for a mainnet server |
 
 **Secret scan**
@@ -315,7 +316,7 @@ Prices 0.10 / 0.01 / 0.50, and XLM at 0.118.
 | A-BILL-10 (S) | Fee 100, credit 150 | Fee 0, credit left 50 | Pass, with other numbers than these |
 | A-BILL-11 (S) | Estimate 21,000, actual 23,039 | Credit 0, never negative † | Pass |
 | A-BILL-12 (S) | Estimate 2,600,000, actual 2,500,000 | Credit 0. The user paid for only 1,000,000 † | Pass |
-| A-BILL-13 | Search the money code for `float` | None | Fail: the code has no float, but the test looks at only a small part of it. Being fixed |
+| A-BILL-13 | Search the money code for `float` | None | Pass at `654e8da`. Fail at `64b7a73`: the code had no float, but the test looked at only a small part of it |
 
 ### Pre-check
 Defaults: 512 answer tokens and a 0.1 XLM fee limit.
@@ -361,12 +362,12 @@ Defaults: 512 answer tokens and a 0.1 XLM fee limit.
 |---|---|---|---|
 | A-PAY-1 | A normal charge | `answered`, then `submitted`, then `paid`. The hash is saved before sending | Pass |
 | A-PAY-2 | Crash before the record is saved | No charge | Pass |
-| A-PAY-3 | Crash after saving, before payment | One payment after restart | Pass. But no test notices if the gateway skips this step when it starts |
+| A-PAY-3 | Crash after saving, before payment | One payment after restart | Pass. At `64b7a73` no test noticed if the gateway skipped this step when it starts. Now one does, see BREAK-CODE-2 |
 | A-PAY-4 | Crash after the hash is saved, before sending | Nothing new is sent until the old transaction has expired. Then one payment | Pass |
 | A-PAY-5 | Crash after sending | The hash is looked up after restart. One payment | Pass |
 | A-PAY-6 | Sent, not found, not yet expired | Stays `submitted`. The next request waits, then gets 429 with `Retry-After: 5` | Pass. The wait is not covered by the test. By hand it was 15 seconds |
 | A-PAY-7 | Sent, not found, past expiry by Stellar's own clock | `unpaid`, then retried once | Pass |
-| A-PAY-8 | Stellar reports the payment failed | `unpaid`. The next request retries it | Pass. But no test checks this with the real payment class. EXTRA-20 shows it on testnet |
+| A-PAY-8 | Stellar reports the payment failed | `unpaid`. The next request retries it | Pass. At `64b7a73` no test checked this with the real payment class. Now one does, see BREAK-CODE-1 |
 | A-PAY-9 | Simulation refuses the payment | `unpaid`, and nothing is sent, so there is no fee | Pass |
 | A-PAY-10 | A wallet with an unpaid row asks again, and the retry fails | 402 `unpaid_balance` with the amount. Provider called 0 times. Never two unpaid rows | Pass |
 | A-PAY-11 | Two requests at once from one wallet | One at a time. Never two unpaid rows | Pass. The test does not check "never two unpaid rows" |
@@ -377,10 +378,10 @@ Defaults: 512 answer tokens and a 0.1 XLM fee limit.
 
 | ID | Check | Expected | Result |
 |---|---|---|---|
-| A-STR-1 | Imports in `chat`, `billing`, `rates` and `providers` | None names a payment class | Fail: the code keeps this rule, but the test misses one ordinary form of import. Being fixed |
+| A-STR-1 | Imports in `chat`, `billing`, `rates` and `providers` | None names a payment class | Pass at `654e8da`. Fail at `64b7a73`: the code kept this rule, but the test missed one ordinary form of import |
 | A-STR-2 | The billing tests, run against both payment classes with fake Stellar replies | Same records and states | Pass |
-| A-STR-3 | With `PAYMENT_METHOD=allowance`, call `/v1/permission/code` | 404 | Pass. The test does not use the setting itself. By hand, the gateway with this setting answered 404 |
-| A-STR-4 | Every error code in DEV 4.5 | Right status, OpenAI error shape, and a next step in the message | Fail: the test checks three refusals, not every code. By hand, all codes met were right. Being fixed |
+| A-STR-3 | With `PAYMENT_METHOD=allowance`, call `/v1/permission/code` | 404 | Pass. At `64b7a73` no test used the setting itself. Now one does |
+| A-STR-4 | Every error code in DEV 4.5 | Right status, OpenAI error shape, and a next step in the message | Pass at `654e8da`. Fail at `64b7a73`: the test checked three refusals, not every code. By hand, all codes met were right |
 
 ### Layer 2
 
@@ -442,24 +443,47 @@ One row per testing session.
 
 | Date and time (UTC) | Layer and commit | Tester | Passed / Failed / Blocked / Cut | Failed tests |
 |---|---|---|---|---|
-| 28 Dec 2026, 15:48 to 17:15 | Layer 2 (sections 3, 5, 7 and 9), attacks on it, and its contracts. `a315eb0`, then `64b7a73` | A | 62 / 4 / 1 / 1 | FR-14a, NFR-6a, ATTACK-15, A-STR-1 |
-| 28 Dec 2026, 15:48 to 17:12 | Layer 1 (sections 3, 4, 7 and 9), and 31 checks of robustness. `a315eb0`, then `64b7a73` | B | 132 / 15 / 6 / 1 | NFR-6a, EXTRA-5, EXTRA-7, EXTRA-10, EXTRA-12, EXTRA-13, EXTRA-17, EXTRA-18, EXTRA-19, EXTRA-24, EXTRA-25, EXTRA-27, EXTRA-30, A-BILL-13, A-STR-4 |
+| 28 Dec 2026, 15:48 to 17:15 | First round: Layer 2 (sections 3, 5, 7 and 9), attacks on it, and its contracts. `a315eb0`, then `64b7a73` | A | 62 / 4 / 1 / 1 | FR-14a, NFR-6a, ATTACK-15, A-STR-1 |
+| 28 Dec 2026, 15:48 to 17:12 | First round: Layer 1 (sections 3, 4, 7 and 9), and 31 checks of robustness. `a315eb0`, then `64b7a73` | B | 132 / 15 / 6 / 1 | NFR-6a, EXTRA-5, EXTRA-7, EXTRA-10, EXTRA-12, EXTRA-13, EXTRA-17 to EXTRA-19, EXTRA-24, EXTRA-25, EXTRA-27, EXTRA-30, A-BILL-13, A-STR-4 |
+| 28 Dec 2026, 18:32 to 19:29 | Second round: the smoke test and Layer 2 again, a busy or broken testnet, and attempts to break the page and the payments. `654e8da`, `5a1222c`, `750c075` and `56c4412` | C | 54 / 10 / 0 / 0 | NFR-6a, BUSY-3 to BUSY-6, BREAK-8 to BREAK-10, BREAK-13, BREAK-14 |
+| 28 Dec 2026, 18:32 to 19:26 | Second round: Layer 1 and security again, start and stop on a strange computer, and the code broken on purpose. `654e8da`, `5a1222c` and `56c4412` | D | 67 / 14 / 0 / 0 | BREAK-OWN, NFR-6a, START-6, START-8, START-11 to START-15, START-19, START-21, START-22, START-24, START-30 |
 
-Testers A and B are two AI agents, the quality managers in [PLAN.md](../PLAN.md). Neither wrote the code. They worked separately, each in its own clone, on one cloud computer with Linux, Python 3.13, Node 22 and Chrome, against Stellar testnet and with the demo model.
+The testers are AI agents, the quality managers in [PLAN.md](../PLAN.md). None of them wrote the code. Each worked alone, in clones of its own, on one cloud computer with Linux, Python 3.13, Node 22 and Chrome, against Stellar testnet and with the demo model.
 
-**Totals in this file**
+**Totals in this file.** Each row counts once, with its newest result.
 
 | Section | Pass | Fail | Blocked | Cut | Rows |
 |---|---|---|---|---|---|
 | 3 Smoke test | 7 | 0 | 0 | 0 | 7 |
 | 4 Layer 1 | 40 | 0 | 5 | 1 | 46 |
-| 5 Layer 2 | 17 | 1 | 1 | 1 | 20 |
+| 5 Layer 2 | 18 | 0 | 1 | 1 | 20 |
 | 6 Layer 3 | 0 | 0 | 0 | 8 | 8 |
 | 7 Security, reliability and quality | 21 | 1 | 1 | 0 | 23 |
 | 8 Submission | 0 | 0 | 8 | 0 | 8 |
-| 9 Automated tests | 53 | 3 | 0 | 8 | 64 |
-| **Planned tests** | **138** | **5** | **15** | **18** | **176** |
-| 12 Checks that are not in the plan | 43 | 13 | 0 | 0 | 56 |
+| 9 Automated tests | 56 | 0 | 0 | 8 | 64 |
+| **Planned tests** | **142** | **1** | **15** | **18** | **176** |
+| 12 Checks that are not in the plan | 89 | 25 | 0 | 0 | 114 |
+
+- **Blocked:** 8 rows wait for the last commit (section 8). The other 7 need a provider key, the Varial extension, more than 24 hours, or a finished README.
+- **Cut:** 16 rows belong to Layer 3, which is not built. FR-11b and FR-16c apply only if a feature was dropped, and neither was.
+- **Payments:** in the second round no answer was paid twice, and no payment was lost. Tester C compared 159 paid rows with Stellar: 159 transfers, and 0.5485610 DUSD on both sides.
+
+**Open faults: 26 rows, 1 of them in the plan.** The worst come first.
+
+| Fault | Tests | State |
+|---|---|---|
+| The page of Layer 2 says "Cancelled. The gateway can take nothing more." while the gateway still can, up to the daily budget | BREAK-8, BREAK-9, BREAK-14 | Being fixed |
+| Another user of the same computer can read the testnet keys in the moment in which they are made | START-24 | Being fixed |
+| On a busy testnet the page gives up at once, and it and `demo.py` call a step unfinished that is finished | BUSY-3, BUSY-6 | Being fixed |
+| The gateway stands still for everybody when one wallet sends 45 questions at once | EXTRA-5 | Fixed on another branch |
+| Refusals that name a wrong cause, a wrong account or a wrong amount | NFR-6a, BUSY-4, BUSY-5, EXTRA-19 | Fixed on another branch |
+| `demo.py` ends in a traceback, or gives advice that does not help: started twice, after `kill -9`, with an old `.venv`, with files of another user, or with an unusual port or setting | START-6, START-8, START-11 to START-15, START-19, START-21, START-22, START-30 | Being fixed |
+| The automated tests do not notice 30 of 76 changes that break the code | BREAK-OWN | Being fixed |
+| When the browser has lost a part of its data, the page can no longer change the budget and does not say why | BREAK-13 | Being fixed |
+| An AI company's answer that is not JSON gives error 500, not 502 | EXTRA-27 | Fixed on another branch |
+| A second tab waits for a transaction that can never arrive | BREAK-10 | Not being fixed |
+
+"Being fixed" and "Fixed on another branch" mean that no result after the fix is in this file yet. The other branch is `layer1-fixes`. It comes into `main` after Layer 2.
 
 This counts the results in the tables, by section:
 
@@ -470,18 +494,17 @@ awk '/^## / {s = $2}
   END {for (k in n) print k, n[k]}' requirements/TEST_CASES.md | sort -n
 ```
 
-- The testers' own lists have 222 rows. Both ran the smoke test, NFR-1a, NFR-3b, NFR-5a, NFR-5b, NFR-5c, NFR-6a and A-PRE-5, with the same results. Each of these is one row here, which leaves 152 planned and 56 other rows.
-- The other 24 planned rows were not run. The 16 for Layer 3 are Cut, because it is not built. The 8 of section 8 are Blocked until the last commit.
-
 **How to read the results**
 
-- **Commits.** Of Layer 2, FR-14g, FR-15b, FR-16b, FR-17c, L2-7, NFR-5a, NFR-5b, NFR-5c, FR-15c-short and the attacks ran at `a315eb0`, the rest at `64b7a73`. Tester B worked at `a315eb0`. The results of NFR-2a, NFR-3a, NFR-3c, NFR-3d, A-PRE-6, A-PAY-12, A-PAY-13, EXTRA-14 and EXTRA-17 are from `64b7a73`, and so are those whose rows say so. Between the two commits, `demo.py`, `gateway/plain_errors.py`, two scripts in `tools/`, tests and DECISIONS.md changed, but not the code that takes payments and not the page.
-- **Failed.** The cause of every failure is still in `64b7a73`. What is marked "Being fixed" was corrected later the same day, by 18:36. [STATUS.md](../STATUS.md#independent-check) names the commits. What is marked "Not fixed" is still open at `5a1222c`. Of NFR-6a, the causes of EXTRA-18 and EXTRA-30 are corrected, the rest is not. The failed tests are being run again, and the second result will be added.
+- **Two results in one row.** The test failed and was run again after a fix. The newest result comes first, each with its commit. [STATUS.md](../STATUS.md#independent-check) names the commits with the fixes.
+- **Run in both rounds:** the smoke test, FR-4a, FR-4b, FR-5a, FR-5c, FR-6b, FR-6c, FR-6e, FR-7a to FR-7e, FR-8a to FR-8e, FR-11a, FR-12a, FR-12b, FR-14a to FR-14g, FR-15a, FR-15b, FR-16a, FR-16b, FR-17a to FR-17c, FR-18a to FR-18c, L2-7, NFR-2a, NFR-3a to NFR-3d, NFR-5a to NFR-5c, NFR-6a, NFR-7a, NFR-8a, NFR-10a, A-BILL-13, A-STR-1, A-STR-3, A-STR-4, and of section 12 FIRST-CONTACT-L2, FINAL-TEST, FINAL-DEMO, ATTACK-15, EXTRA-7, EXTRA-10, EXTRA-12, EXTRA-13, EXTRA-17, EXTRA-18, EXTRA-24, EXTRA-25, EXTRA-30. All other results are from one round. The testers' lists have 367 rows together. A test that was run more than once is one row here.
+- **Commits.** What was run only in the first round was run at `a315eb0` by tester B and at `64b7a73` by tester A. The exceptions: the attacks, FR-15c-short and Layer 2 of NFR-5c at `a315eb0`, and A-PRE-6, A-PAY-12, A-PAY-13, EXTRA-14 and the rows that say so at `64b7a73`. In the second round, `demo.py`, `gateway/payments/allowance.py`, `tools/testnet.py` and tests changed between `654e8da` and `5a1222c`, and after that only documents. After `56c4412` the code changed again, to correct the open faults. Results for that are not in this file yet.
 - **No real passkey was used.** On the page, Chrome's virtual authenticator took its place: "simulated passkey". The scripted customer signed with a software key. The attacks used software keys too.
 - **Not run on 28 December:** an OpenAI or Claude model, the Varial extension, Windows, macOS, a new computer, a phone, or a browser other than Chrome. Where a row says "stand-in", the tester's own small program took the place of the AI companies, of Varial or of a mainnet server.
 - **Run earlier by the founders,** on their own Windows computer: Layer 1 from a fresh clone, and three questions to Claude Haiku 5.5, two of them paid in Circle's testnet USDC by a script, without Varial. [VERIFICATION.md](../VERIFICATION.md) has the details. Nobody has run the OpenAI model, Varial or a passkey on a real device so far ([STATUS.md](../STATUS.md)), and there is no record of a run on macOS.
 - **Rule 3, the explorer.** The test computer cannot reach it. The testers read each transaction from Stellar's RPC server (`getTransaction`) instead, and every transaction below was read there again for this log. The links were not opened.
-- **Changed wording.** FR-15a, FR-16a and FR-17b now name the command with `--smart-account`, which it needs for Layer 2. A-AUTH-7 named only 400. A signature that can be read but has the wrong length gets 401, like any other wrong signature, and the row now says so. Section 9 got a Result column, and section 12 is new.
+- **BUSY-4** was cut short on the page: another person on the same computer stopped that tester's gateway by mistake.
+- **Changed wording.** FR-15a, FR-16a and FR-17b now name the command with `--smart-account`, which it needs for Layer 2. A-AUTH-7 named only 400. A signature that can be read but has the wrong length gets 401, like any other wrong signature, and the row now says so. In the testers' lists, BREAK-1 to BREAK-4 stand for two different things. Those of tester D are called BREAK-CODE-1 to BREAK-CODE-4 here.
 
 **Failures in the planned tests**
 
@@ -489,75 +512,83 @@ awk '/^## / {s = $2}
 
 | Test | Commit | What was done | Expected | What happened | Request ID or transaction |
 |---|---|---|---|---|---|
-| FR-14a | Seen at `a315eb0` | Pressed **Create smart account** while testnet was busy | The page shows a `C...` address | "No smart account was created. The smart account could not be reached or changed. Check your connection and try again in a minute." The transaction never reached a ledger. The page offered the lowest network fee, 100 stroops. It also happened in the project's own browser check, and to two grants (FR-14b) | None, the page sends this directly to Stellar. The second try: [be6cf21c…](https://stellar.expert/explorer/testnet/tx/be6cf21c8dedcee938db6937d570e245fbc826810cf6c6cce3909995c8c792bb) |
-| NFR-6a, Layer 2 | Both | Asked with an empty smart account, while the wallet held 5 test dollars | A refusal that says what is wrong | "Your wallet holds 0.0000000 …". The wallet was not empty, the smart account was | None in the refusal. The 5 test dollars in the wallet: [438900a4…](https://stellar.expert/explorer/testnet/tx/438900a46dc830d7b351ea8df10186286795d10fb518aa565f29266877f210b5) |
-| NFR-6a, both layers | Both | Asked again after an unpaid answer | The refusal names the amount that is collected | It named the AI cost without the network fee. Layer 2: 0.0000221 named and 0.0118221 collected, and in L2-7 0.0000227 and 0.0116482. Layer 1: 0.0000221 and 0.0002007 | `req_c1ed923fa27c9e5db8341091` [a2c3e26e…](https://stellar.expert/explorer/testnet/tx/a2c3e26e03126a3286c5db636380a56e78643843d8ba5d500792c19f829cc8a9), `req_3ece902fa6ae92af2cf6c571` [a8301735…](https://stellar.expert/explorer/testnet/tx/a8301735ecede423e5ad5bfb147fbbd75299dd351bc8d3e98f9262f770ceefdc), `req_6f1815072da846afd5d76128` [52e5aa8d…](https://stellar.expert/explorer/testnet/tx/52e5aa8d4a80f4027035e0b26be245b62a0650edc5de490ef44348ca89ffd207) |
-| NFR-6a, both layers | Both | EXTRA-18, EXTRA-19 and EXTRA-30 in section 12 | A refusal that names the cause | "Stellar testnet cannot be reached" and "Make sure your wallet holds enough", when neither was the cause | None in the refusal |
-| A-BILL-13 | Both | Worked out the fee and the AI cost with floats, in a copy | The test fails | All tests passed. The test looked at 24 of the 277 lines of `billing.py` | |
-| A-STR-1 | Both | Used a payment class in `chat.py`, in a copy, after `from gateway.payments import smart_account` | The test fails | All tests passed | |
-| A-STR-4 | Both | Removed the next step from a message, and gave every error the same type, in a copy | The test fails | All tests passed | |
+| FR-14a | Failed at `a315eb0`, passed at `654e8da` | Pressed **Create smart account** while testnet was busy | The page shows a `C...` address | "No smart account was created. The smart account could not be reached or changed. Check your connection and try again in a minute." The transaction never reached a ledger. The page offered the lowest network fee, 100 stroops. In the second round it offered 10,000 | None, the page sends this directly to Stellar |
+| NFR-6a, both layers | Failed in both rounds | Asked again after an unpaid answer | The refusal names the amount that is collected | It names the AI cost without the network fee. Layer 2: 0.0000221 named and 0.0118221 collected, and 0.0000513 and 0.0107051. Layer 1: 0.0000227 and 0.0003075. A new allowance of exactly the named amount was refused again | `req_e38746b8de50e86aff332346` [f622ed4e…](https://stellar.expert/explorer/testnet/tx/f622ed4e440ffba58cecae3051c3c13a398151d02a43fc5975fb2698987af02b), `req_f670176ef08dfc5e5f571d2d` [01374645…](https://stellar.expert/explorer/testnet/tx/013746450b773b8840836ba24da7a5046654a9194f658c54c63ebeb39e17f910). Layer 1: [d8ebe3bd…](https://stellar.expert/explorer/testnet/tx/d8ebe3bdf25052d0563b8b9e20fb9736a4d204574b9b6bf0c4bff8ca4c93b813), and the allowance [26d05abd…](https://stellar.expert/explorer/testnet/tx/26d05abd8f228ef8d71c872e4c5e60e9ab25df706044675b69dda8bfb2162c1a) |
+| NFR-6a, Layer 2 | Failed in both rounds | Asked with an empty smart account, in the first round while the wallet held 5 test dollars | A refusal that says which account is empty | "Your wallet holds 0.0000000 …". The wallet was not empty, the smart account was | None in the refusal. The 5 test dollars in the wallet: [438900a4…](https://stellar.expert/explorer/testnet/tx/438900a46dc830d7b351ea8df10186286795d10fb518aa565f29266877f210b5) |
+| NFR-6a, both layers | Failed in both rounds | Asked while testnet took no transactions (BUSY-4), or while the gateway had no XLM (EXTRA-19) | A refusal that names the cause | "Make sure your wallet holds enough, grant permission again". Neither was the cause | None in the refusal. The answer that was owed in BUSY-4: `req_80b2c4f976820fd5d9bee0d7` |
+| NFR-6a, messages of `demo.py` | Failed in the second round | START-8, START-11, START-12, START-13 and START-30 in section 12, and a start without a network | A message that names the cause and helps | They name another cause, or a step that cannot help. Without a network: "Stellar testnet did not answer as expected. Wait a minute and run the same command again." | |
+| A-BILL-13 | Failed at `64b7a73`, passed at `654e8da` | Worked out the fee and the AI cost with floats, in a copy | The test fails | All tests passed. The test looked at 24 of the 277 lines of `billing.py` | |
+| A-STR-1 | Failed at `64b7a73`, passed at `654e8da` | Used a payment class in `chat.py`, in a copy, after `from gateway.payments import smart_account` | The test fails | All tests passed | |
+| A-STR-4 | Failed at `64b7a73`, passed at `654e8da` | Removed the next step from a message, and gave every error the same type, in a copy | The test fails | All tests passed | |
 
 **Transactions behind the Must tests**
 
-FR-16a is a Should, and FR-4d is blocked. Both were in this table from the start. Amounts are in DUSD, our own test dollar, except in FR-4d. All of these succeeded on Stellar, except the five that are marked as failed.
+Where a test was run in both rounds, these are the transactions of the second. FR-16a is a Should, and FR-4d is blocked. Both were in this table from the start. Amounts are in DUSD, our own test dollar, except in FR-4d. All of these succeeded on Stellar, except the five that are marked as failed.
 
 | Test | What it shows | Transactions | 28 Dec 2026, UTC |
 |---|---|---|---|
-| Smoke test, Layer 1 | Steps 3 to 7 on the page: `approve` 0.1000000, payment of 0.0002007, `approve` 0. Step 1 is FR-12a | [a8747d4d…](https://stellar.expert/explorer/testnet/tx/a8747d4db43bd3241a8fb5d3799b5eb2dfd2d914a4e5bad54849263709f3373f) [6846cbeb…](https://stellar.expert/explorer/testnet/tx/6846cbebf5623d082abd5516d31437304c006bddb3f083309c000befaffa89fb) [642ec9ed…](https://stellar.expert/explorer/testnet/tx/642ec9eddf5449d7565ee5aadccb7eb75acdd8e1dae7091d0f57106cf32bd583) | 15:57 |
-| Smoke test, Layer 2 | Step 1, `python3 demo.py --smart-account`: 5.0000000 to the smart account, the rule, payments of 0.0114152 and 0.0000225, one over the budget (**failed** as intended, error 3221), one to another address (**failed** as intended, error 3245), rule removed | [c9ad6d70…](https://stellar.expert/explorer/testnet/tx/c9ad6d70d5273388ea088d44478c8a333c62f0638378cf40dca9ea2a701b655d) [8e59d60a…](https://stellar.expert/explorer/testnet/tx/8e59d60a2eeff3e3c86e1e7bf9825207a2a5c3e5bc04128b821c14e7fa1a88db) [c8c13e64…](https://stellar.expert/explorer/testnet/tx/c8c13e646d218dd6bc807c882eb9ae3af132fd5377e0c0f62eb1132662574ea5) [d0b2275d…](https://stellar.expert/explorer/testnet/tx/d0b2275d4bb432e7a9ccb2796ee65a8b89fe8fe19da497cfb21f03fa9509ae5d) [02d2583f…](https://stellar.expert/explorer/testnet/tx/02d2583f3479830ffa2b0d1e074d1e3a80a4e36581987ded333387d1b43c1ac5) [2ce24f43…](https://stellar.expert/explorer/testnet/tx/2ce24f43df558c7ec7e0b58fa433441a735bdecb7a071e053af3ab4d97392d33) [a969892a…](https://stellar.expert/explorer/testnet/tx/a969892aebda48a5ac30b248f7381202d040b90f03bb2edcf0fe197f017da88d) | 16:48 to 16:49 |
-| Smoke test, Layer 2 | Steps 2 to 7 on the page: account created, 5.0000000 added, the rule, payment of 0.0118221, rule removed | [d759ee21…](https://stellar.expert/explorer/testnet/tx/d759ee2120bd5ab656ea2e302cdbaed7d8e0de08caa5ebd5b5dad4d05df463d8) [36619182…](https://stellar.expert/explorer/testnet/tx/366191821935544947f1f94720529dad8bf8f9f6ae218167f13785bbbe57545a) [bb479675…](https://stellar.expert/explorer/testnet/tx/bb479675c2111d8515d0f1eb7ed021f23bef0b9df0f21665794c8169bb216c3c) [18678613…](https://stellar.expert/explorer/testnet/tx/18678613d2dba9acca9578808e9a0aa08d38ca306dd16b963ff1904224b5dd6d) [1d25988b…](https://stellar.expert/explorer/testnet/tx/1d25988b39f76cf49a81a38c0e449bf2dad1f37b5e8475987e2e040cac705a61) | 16:51 to 16:52 |
+| Smoke test, Layer 1, and FR-18c | Step 1, `python3 demo.py`: `approve` 0.1000000, payments of 0.0000257 and 0.0001328, `approve` 0. Steps 3 to 7 on the page: `approve` 0.1000000, payment of 0.0003069, `approve` 0 | [2db7b1b0…](https://stellar.expert/explorer/testnet/tx/2db7b1b0bd05256231eb650c40b074c00edab221685683741601fd74e0f4f221) [c3abb89c…](https://stellar.expert/explorer/testnet/tx/c3abb89c3c83f8349c9beb7a71d59b71403355460ad6c0305a732f4c110f685c) [d0f1ff9d…](https://stellar.expert/explorer/testnet/tx/d0f1ff9d4e21310cc6149823fd9ea107fb56c22844008aa23d8931991676d838) [eb06b995…](https://stellar.expert/explorer/testnet/tx/eb06b995c119f56c734d73b5b0c979253339baf4234f57a3959291b616befc11) [fd8062da…](https://stellar.expert/explorer/testnet/tx/fd8062dabee05bac65ae8a9424c1c7d1ec674b1114bcfcdc609cb5804fd55ae2) [6f6dda1e…](https://stellar.expert/explorer/testnet/tx/6f6dda1ea25ef6e5406b7cbd5ea64799c187d83c76bd5582643acf490b3585f8) [1664b31f…](https://stellar.expert/explorer/testnet/tx/1664b31f2e35b430fccffecb05e34a909c344f3794ecfdabf332c04ebfde01f2) | 18:42 to 18:45 |
+| Smoke test, Layer 2 | Step 1, `python3 demo.py --smart-account`: 5.0000000 to the smart account, the rule, payments of 0.0116482 and 0.0000225, one over the budget (**failed** as intended, error 3221), one to another address (**failed** as intended, error 3245), rule removed | [2f23a142…](https://stellar.expert/explorer/testnet/tx/2f23a142964123e867b297229b6a7c1ba0811856b3fdd42f4e022bafada803e8) [3e785347…](https://stellar.expert/explorer/testnet/tx/3e785347022e6867dbcc7f96fd3a8f1a132cab0c8c18434c03a39a0dd8fdb9d6) [23c7e16b…](https://stellar.expert/explorer/testnet/tx/23c7e16b627c2360574a9aed88700e18b2a43e3346462bd8d26176a25fb792e2) [07504fd3…](https://stellar.expert/explorer/testnet/tx/07504fd3169b60188979796a6199bbe7e79822a6976a351b30aa2526eee3626f) [5d351ad1…](https://stellar.expert/explorer/testnet/tx/5d351ad1028d26b24e2a8c7615d0db90c39f53e0f8c1b42f0cb7aa0ee64564a7) [92db3acd…](https://stellar.expert/explorer/testnet/tx/92db3acdfe7882d2474fb4a00bf62457fa7f46948ffb42c99ea53ec400a4ec06) [78e285b0…](https://stellar.expert/explorer/testnet/tx/78e285b0fc280ff2c343ce1e9e8b90807e8de684739132cdf90200c7f9a36ec0) | 19:02 to 19:03 |
+| Smoke test, Layer 2 | Steps 2 to 7 on the page: account created, 5.0000000 added, the rule, payment of 0.0118221, rule removed | [737f97ff…](https://stellar.expert/explorer/testnet/tx/737f97ff77526af29bfcf8f7e55b1358c39ea309f78db4fbc4760f53504f0b26) [c75e7a50…](https://stellar.expert/explorer/testnet/tx/c75e7a504fc389a7f29564790a69e7d247fd97a356703fd32701e36c05b421b2) [f823f6ab…](https://stellar.expert/explorer/testnet/tx/f823f6aba7dbd0ae194a07f980425d3adefbb294d9ad5466af6cfe75acba4894) [c43be828…](https://stellar.expert/explorer/testnet/tx/c43be82866c23f9c29ce709707068e00f526b011a17d373cc3962aba3ced0842) [583b7f9a…](https://stellar.expert/explorer/testnet/tx/583b7f9aa632477a5c244f1ccd2ee6a058e52483565c16941f95c689e6f5367b) | 18:36 |
 | FR-1a | Payment of 0.0001324 for the answer of `examples/chat.py` | [84cdc8db…](https://stellar.expert/explorer/testnet/tx/84cdc8db2086a9e8b20264370c77e0cb7d0b9aa5d1f617430df5f4a5b8f187f1) | 15:58 |
-| FR-1b, FR-5c | Payment of 0.0002007 from the wallet to the receiving address, equal to the row's total | [0738d7f5…](https://stellar.expert/explorer/testnet/tx/0738d7f5ec74b8965bc929e877ba4f7b4e3855bc584ed7a1efe7baa39c54c69f) | 15:55 |
+| FR-1b, FR-5d | Three questions, three payments: 0.0002007, 0.0001430 and 0.0001324 | [0738d7f5…](https://stellar.expert/explorer/testnet/tx/0738d7f5ec74b8965bc929e877ba4f7b4e3855bc584ed7a1efe7baa39c54c69f) [9b6e15b6…](https://stellar.expert/explorer/testnet/tx/9b6e15b63957fcf1e5f704d23b1a8b2f2ae89cd26d4f173b60cea49b6f2715ac) [6b91e5ed…](https://stellar.expert/explorer/testnet/tx/6b91e5ed147d4184b99e65e1e688ce81f84d31b49e474507cddf06be9adcf4e8) | 15:55 |
 | FR-3d | Payment of 0.0001436, asked with a token from before the restart | [1982559c…](https://stellar.expert/explorer/testnet/tx/1982559c554c550a237062382c7a6c375ee8110942ffbc1a24c2129b72e581a9) | 16:06 |
-| FR-4a | `approve` 0.1000000 with the gateway as spender | [a8747d4d…](https://stellar.expert/explorer/testnet/tx/a8747d4db43bd3241a8fb5d3799b5eb2dfd2d914a4e5bad54849263709f3373f) | 15:57 |
-| FR-4b | `approve` 0.1000000, then `approve` 0.0500000 | [dcd07582…](https://stellar.expert/explorer/testnet/tx/dcd075828b80a4e35fa4e05e39edfd46321020dffe24ceddecdf575f3057b7e4) [70a22aaa…](https://stellar.expert/explorer/testnet/tx/70a22aaa0b669951278898b71a8440f8e361ed88dcb2b4ab70989176403969d8) | 16:01 |
+| FR-4a, FR-4b | On the page: `approve` 0.1000000 with the gateway as spender, then `approve` 0.0500000 | [f77efdc0…](https://stellar.expert/explorer/testnet/tx/f77efdc04a3b1ba753d7ed36421c8a196d042e35f0bf58e998e6d0d507195d23) [c56aa68a…](https://stellar.expert/explorer/testnet/tx/c56aa68aaa69b5980607c2ecb623c6ef1640568a2d01f4ca0ca4e8bcb34a7874) | 19:25 |
 | FR-4d, blocked | In part, with a stand-in for Varial. Circle's testnet USDC: `approve` 0.1000000, payment of 0.0002036, `approve` 0 | [87cdabbc…](https://stellar.expert/explorer/testnet/tx/87cdabbc7e4f3a856d52598e8450a72fcfd8f5d0976f041916f8462625a0b901) [6485939b…](https://stellar.expert/explorer/testnet/tx/6485939b8f24520192e5d12c6777daf0d0112da1b144b6655b1cbf8870602d9c) [e5222dd1…](https://stellar.expert/explorer/testnet/tx/e5222dd15514d0984d6ad2e5d996a6f9cfbbada85fce0158852d0850c5d135e9) | 16:06 to 16:07 |
-| FR-5d | Three questions, three payments: 0.0002007, 0.0001430 and 0.0001324 | [0738d7f5…](https://stellar.expert/explorer/testnet/tx/0738d7f5ec74b8965bc929e877ba4f7b4e3855bc584ed7a1efe7baa39c54c69f) [9b6e15b6…](https://stellar.expert/explorer/testnet/tx/9b6e15b63957fcf1e5f704d23b1a8b2f2ae89cd26d4f173b60cea49b6f2715ac) [6b91e5ed…](https://stellar.expert/explorer/testnet/tx/6b91e5ed147d4184b99e65e1e688ce81f84d31b49e474507cddf06be9adcf4e8) | 15:55 |
-| FR-6a, FR-6b | `approve` 0.0001000 and 0.0120644. The question was refused both times | [df97d0db…](https://stellar.expert/explorer/testnet/tx/df97d0dbcec3f4fd10b8cc3ad5f0d6d4bdc877fd38a74f5e73ba8d3213c3d40e) [d35b00df…](https://stellar.expert/explorer/testnet/tx/d35b00df2f2d63685f50b160349b114d28ec414febc3dbdac38639e3b4242a2e) | 15:56 |
-| FR-6c | `approve` 0.0120645, and the payment of 0.0002007 | [bfa6f3e0…](https://stellar.expert/explorer/testnet/tx/bfa6f3e08978fc56658840ea726910b912bffb97c4be96e50f90b23bc6f4be8b) [2051626e…](https://stellar.expert/explorer/testnet/tx/2051626e1490fb42c45cf991365983457202eb4809b3a76c4ab17b5e996d1575) | 15:56 |
+| FR-5a, FR-5c | Payments of 0.0003069 and 0.0001328 from the wallet to the receiving address, equal to the rows and to the cost worked out by hand | [a6619c05…](https://stellar.expert/explorer/testnet/tx/a6619c05bee717b18550a8d8597281cf6723c0ba6244f27399a6c4923e445243) [e4de3750…](https://stellar.expert/explorer/testnet/tx/e4de3750a06ccfb32b695201c4092c82d380daa0f7965d523054bf2c7d3957b1) | 18:37 |
+| FR-6a | `approve` 0.0001000. The question was refused | [df97d0db…](https://stellar.expert/explorer/testnet/tx/df97d0dbcec3f4fd10b8cc3ad5f0d6d4bdc877fd38a74f5e73ba8d3213c3d40e) | 15:56 |
+| FR-6b | `approve` 0.0120644. The question was refused | [6aad7830…](https://stellar.expert/explorer/testnet/tx/6aad783050cf0faffa7cfdae694c6e808fdce1da027263a7cd690fd6f4d27543) | 18:37 |
+| FR-6c | `approve` 0.0120645, and the payment of 0.0003069 | [b10f0a8f…](https://stellar.expert/explorer/testnet/tx/b10f0a8f73b824edc191422a00b5f5b842d40bd76986e959a757026f59efa70d) [9d181ec2…](https://stellar.expert/explorer/testnet/tx/9d181ec2ce62b42d1f0dce937eca9e181d3d1274c2eb51529dd141938ef336e2) | 18:37 |
 | FR-6d | `approve` 0.1000000 from two wallets that hold none of the asset | [def64e3f…](https://stellar.expert/explorer/testnet/tx/def64e3fd34e165882ce601a550a5f78f0f0b79559bd9a9e011f25e1979ff923) [23e8fa4c…](https://stellar.expert/explorer/testnet/tx/23e8fa4cfd598f53c8be3317ba721882e648262f17a15fb383a744b5d7e93bcd) | 15:56 |
-| FR-7a | `approve` 0.1000000, then `approve` 0 before the answer came | [9ad1920d…](https://stellar.expert/explorer/testnet/tx/9ad1920d72a875a6fea6e5733ec0e39ab6ca83a8cb9fe838e556494981c83d4e) [52afcea1…](https://stellar.expert/explorer/testnet/tx/52afcea1f9387fab697c27c96368064c0ce1152810ba717247bd2930bba9c07b) | 15:58 |
-| FR-7d | Another wallet: `approve` 0.1000000, and its payment of 0.0002007 | [dcf721f4…](https://stellar.expert/explorer/testnet/tx/dcf721f4c116448135a77c576772a5bf8587eaa6582c3992d5f7b5edca0c1287) [a2f6a224…](https://stellar.expert/explorer/testnet/tx/a2f6a224df384cb55f92a3eb17b543259dd21c63a9288fbe9412a20c45f35900) | 15:58 to 15:59 |
-| FR-7e | `approve` 0.1000000 again, then the old answer and the new one paid: 0.0002013 and 0.0001330 | [6dcee1fb…](https://stellar.expert/explorer/testnet/tx/6dcee1fb1d365a71bd448b37e195bda8a78f8b0a7bdb4a33a47be0c2716c75c8) [b6e474c4…](https://stellar.expert/explorer/testnet/tx/b6e474c4de685556914f680151569bd9386e1886531e9555eed41c8c5daeb3c0) [01fb7e86…](https://stellar.expert/explorer/testnet/tx/01fb7e86e031b8c8e52de2106259c40ab932a80d3c2df713358d6d7b1fa633b8) | 15:59 to 16:00 |
-| FR-8a | `approve` 0 from the page | [642ec9ed…](https://stellar.expert/explorer/testnet/tx/642ec9eddf5449d7565ee5aadccb7eb75acdd8e1dae7091d0f57106cf32bd583) | 15:57 |
-| FR-8b | `approve` 0.1000000 and two payments, then `approve` 0 while the gateway was off | [ceba98b1…](https://stellar.expert/explorer/testnet/tx/ceba98b1f7b5013d65b6f02f9c0e16fa26ec6949d0e86185a1f0c288e42cc971) [beff5bac…](https://stellar.expert/explorer/testnet/tx/beff5bac50ae2f7476444f2f2439b973e51e4ef7f7f5bfff1278c6f1d5587da2) [d132af8f…](https://stellar.expert/explorer/testnet/tx/d132af8f858ee1f16080d5bee634517d29149f2bcbab1b479050d1f540751396) [ebdc043b…](https://stellar.expert/explorer/testnet/tx/ebdc043b19f0a6b96c21130faebb63028832f3fdd082c6750b9d76dbe252e7ac) | 16:03 to 16:04 |
-| FR-8d | `approve` 0 by the README's Stellar CLI command | [536f97b8…](https://stellar.expert/explorer/testnet/tx/536f97b87b9bd59f9a72049da5fec278fa70dfa7776346de914b41947ff3bf36) | 16:05 |
+| FR-7a | `approve` 0.1000000, then `approve` 0 before the answer came | [89e4ff9e…](https://stellar.expert/explorer/testnet/tx/89e4ff9eac48d6fa8995f6232133649e7b78e53857b388b75ee7aea47ff6c0b5) [fb0d4475…](https://stellar.expert/explorer/testnet/tx/fb0d44752f3d9acf03c40dee611ebffcb8065989211b8f98c38355ffa75a9147) | 18:39 |
+| FR-7d | Another wallet: `approve` 0.1000000, and its payment of 0.0003075 | [e086699d…](https://stellar.expert/explorer/testnet/tx/e086699d88d3c18079f5628c0fad796ee9672d4c0f77c70bc8d3e874ae9f159a) [666cf47c…](https://stellar.expert/explorer/testnet/tx/666cf47cc7e9c47030705ca986750f3543e0b7ee25f13a5a73317e2ebe690511) | 18:40 |
+| FR-7e | `approve` 0.1000000 again, then the old answer and the new one paid: 0.0003075 and 0.0001330 | [c60c3fd8…](https://stellar.expert/explorer/testnet/tx/c60c3fd8ccb92e56b8ae28b1ec4e6796986978761a6c4a365cccbca6e5cbd455) [d8ebe3bd…](https://stellar.expert/explorer/testnet/tx/d8ebe3bdf25052d0563b8b9e20fb9736a4d204574b9b6bf0c4bff8ca4c93b813) [2bedf0f6…](https://stellar.expert/explorer/testnet/tx/2bedf0f6bbbc85ac250749325a4bc45624332c3cb2a3ee266bba77ffee37b060) | 18:40 to 18:41 |
+| FR-8a | Payment of 0.0003075, then `approve` 0 from the page | [addda765…](https://stellar.expert/explorer/testnet/tx/addda765b57e935f768a1e7e62ac1a3037c67ffbc03e3f779a6653e308a48767) [d788e4c3…](https://stellar.expert/explorer/testnet/tx/d788e4c3fe39bfb36b1d3ba26080aa1c8132b0ed0f5602100a68363cd549c7d6) | 19:25 |
+| FR-8b | `approve` 0.1000000 and two payments, then `approve` 0 while the gateway was off | [bba4c889…](https://stellar.expert/explorer/testnet/tx/bba4c8891a3bd618cfd3a0730c1544aadf190689d737822ae36bdc8be0f51525) [0232530c…](https://stellar.expert/explorer/testnet/tx/0232530c80ee14da468aa08bcafc7c2187b8ef139a5c9dd79ebb3235093b4582) [575df04a…](https://stellar.expert/explorer/testnet/tx/575df04a31543f8ca53df90cfca1a75b1bbb516c78fb33098d6fd2ab387debaa) [434ea6aa…](https://stellar.expert/explorer/testnet/tx/434ea6aafeb493d73b3de206eb4c1399fa0dd5e198cf3867bc22777f69b69da1) | 18:39 to 18:42 |
+| FR-8d | `approve` 0.1000000, then `approve` 0 by the README's Stellar CLI command | [1df92fdd…](https://stellar.expert/explorer/testnet/tx/1df92fdd42cb6f43d1a688c576b998316d8639a5c0c95d0752eee3b45186705e) [0db63ef6…](https://stellar.expert/explorer/testnet/tx/0db63ef60375dbb65f28cc0300cfc46e79fbd0bec72046df1dcd42c2793d306b) | 19:02 |
 | FR-9a | Payment of 0.0002011, linked in the row on the page | [e14cb82a…](https://stellar.expert/explorer/testnet/tx/e14cb82a86cdf941576212541a0c0187ec3a497462e3dbec4a1a304b4479e231) | 16:01 |
 | FR-9b | The two payments whose rows were still there after the restart: 0.0002008 and 0.0001325 | [22cf614e…](https://stellar.expert/explorer/testnet/tx/22cf614ebc2ed8bb474cfdf2611e21123367a81167dc05e30f6e18bd36e38e31) [6f6b0064…](https://stellar.expert/explorer/testnet/tx/6f6b0064deb23d85404321d32b5b993db958d28805a4dc67e51fdef31d853806) | 16:06 |
 | FR-9c | `approve` 0 from the open page while the gateway was off | [95a51426…](https://stellar.expert/explorer/testnet/tx/95a514265b73384eac10ed6833722e078df4b1374f684794c95c9c7e21dde7ba) | 16:02 |
-| FR-12a, NFR-7a | `python3 demo.py`: `approve` 0.1000000, payments of 0.0002013 and 0.0001328, `approve` 0 | [44b79813…](https://stellar.expert/explorer/testnet/tx/44b79813bc9b3ca4c677178e08d542c597617649e19df238ddb384f1fb8f8dc3) [1870a7cf…](https://stellar.expert/explorer/testnet/tx/1870a7cfad9df19c307ed36eb330e9bcce654983306a7dc4860e782db823eff7) [2750df6e…](https://stellar.expert/explorer/testnet/tx/2750df6ec60e70800c9e632e34d1bf517bad2c555323b309f076d86599b1970b) [6dd82879…](https://stellar.expert/explorer/testnet/tx/6dd828790f77af3e8a7cf80010e68ecd782e2127f7d905aca3a9ec7c90ba9676) | 15:50 |
-| FR-12b | The second run: `approve` 0.1000000, payments of 0.0001330 and 0.0001328, `approve` 0 | [8b72cadb…](https://stellar.expert/explorer/testnet/tx/8b72cadbd947989ef940b7d79a1101c8d26bbe6b2a78679e5bde8ccd8964b649) [7b40c29b…](https://stellar.expert/explorer/testnet/tx/7b40c29be9cfbb46c28f32416754265b78ec390f8bbce54bba2776a427de60b8) [7a5526e7…](https://stellar.expert/explorer/testnet/tx/7a5526e7196ee24f81abf710af1c6f4a865c2a38d4f6b3a608b76fd7688fa246) [758a8fe4…](https://stellar.expert/explorer/testnet/tx/758a8fe4fafd09b7d3fac84b4d5ae1e9651538aeb1cd3021728e3e7d7c63e3b1) | 15:51 |
-| FR-14a | Four smart accounts created on the page. The first is the second try after the failure | [be6cf21c…](https://stellar.expert/explorer/testnet/tx/be6cf21c8dedcee938db6937d570e245fbc826810cf6c6cce3909995c8c792bb) [d759ee21…](https://stellar.expert/explorer/testnet/tx/d759ee2120bd5ab656ea2e302cdbaed7d8e0de08caa5ebd5b5dad4d05df463d8) [0f11cf73…](https://stellar.expert/explorer/testnet/tx/0f11cf7362b4764349f0424804e34a75603c2c98aa378caedb703259cf8ce083) [cebe64e8…](https://stellar.expert/explorer/testnet/tx/cebe64e8593dd95697642a691d1d2307f979af8d8bc1881582b75a081fd15bde) | 15:55 to 16:58 |
-| FR-14b | On two accounts: 5.0000000 added, and the rule with 0.1000000 a day for this one token | [9923fbed…](https://stellar.expert/explorer/testnet/tx/9923fbed14734e39f108e2c1d85b28b207188270ab6ed9c32f078ffb319df55e) [f85559c5…](https://stellar.expert/explorer/testnet/tx/f85559c5d229216820fdc0a4869bf40e4a47c5cfb96e0d50480143879ffe469c) [36619182…](https://stellar.expert/explorer/testnet/tx/366191821935544947f1f94720529dad8bf8f9f6ae218167f13785bbbe57545a) [bb479675…](https://stellar.expert/explorer/testnet/tx/bb479675c2111d8515d0f1eb7ed021f23bef0b9df0f21665794c8169bb216c3c) | 15:55 to 16:52 |
-| FR-14c | `transfer` of 0.0118221 and of 0.0118221, each from a smart account to the receiving address | [abd34407…](https://stellar.expert/explorer/testnet/tx/abd34407ea29605ec5a56f22a9eba30af24f945330a1cc7e08ebb9937febba92) [18678613…](https://stellar.expert/explorer/testnet/tx/18678613d2dba9acca9578808e9a0aa08d38ca306dd16b963ff1904224b5dd6d) | 16:00 to 16:52 |
-| FR-15a, NFR-2b | **Failed** as intended, error 3221: `transfer` of 0.0884381, one unit more than was left | [2c0e4022…](https://stellar.expert/explorer/testnet/tx/2c0e4022485aa31cccf15d376ecdd0c0cbe9ba077a74a7f258638e6737749750) | 16:50 |
-| FR-15b | The rule with 0.0121000 a day, and the one payment that fitted: 0.0113760 | [dbd9af21…](https://stellar.expert/explorer/testnet/tx/dbd9af2188350b933441a1baea4745e38e53ffea89e3969ae0f8e0b9b6e8dda7) [f6dff73a…](https://stellar.expert/explorer/testnet/tx/f6dff73af9847eb13fb761b1b89bcdb441e79863b21b983e1c561b24641561d2) | 16:01 |
-| FR-16a | **Failed** as intended, error 3245: `transfer` of 0.0005000 to the gateway's own address. Then an ordinary payment of 0.0007881 | [7cc39bb9…](https://stellar.expert/explorer/testnet/tx/7cc39bb9a3c4655822264c72e0f78f0a976c460ec0f4ee8299f809b6c815a09b) [4cc7cbb9…](https://stellar.expert/explorer/testnet/tx/4cc7cbb952b3c015661c8d5a8e69cdd8f40d4a11d0aae32323875215aef71c60) | 16:51 |
-| FR-17a | The rule removed on the page, on two accounts | [03924625…](https://stellar.expert/explorer/testnet/tx/0392462524d0c4c59b41837de2069219921fadf86c2570ea98450ffa4949fc6a) [1d25988b…](https://stellar.expert/explorer/testnet/tx/1d25988b39f76cf49a81a38c0e449bf2dad1f37b5e8475987e2e040cac705a61) | 16:00 to 16:52 |
-| FR-17b | The rule removed by `--cancel`. The refusal afterwards is a simulation | [3c6f41d5…](https://stellar.expert/explorer/testnet/tx/3c6f41d55020cb81bee712ed33affe1fb886505ca8bef66587435dbf7af6b79b) | 16:51 |
-| FR-17c | The rule added, then removed on the page while the gateway was off | [355594c4…](https://stellar.expert/explorer/testnet/tx/355594c4341e4a9435d3c275ce1ad0cef1a6f34478d78571ad9d1cacaf2b45f5) [465383da…](https://stellar.expert/explorer/testnet/tx/465383da5ad2115609e5e3fca14e65723e290ec32fcce023d153be64d2d832e2) | 16:06 to 16:21 |
-| FR-18a | `examples/chat.py` paid from a smart account, 0.0007901, and from an allowance, 0.0001324 | [848cbf9c…](https://stellar.expert/explorer/testnet/tx/848cbf9c137b684dfdb9018d25cc15fe0c2445a75f74ee8c46286771fb19c3c1) [0a90b0ee…](https://stellar.expert/explorer/testnet/tx/0a90b0ee52ef73e8cafa0fa8e7695dc051b7ad88d83a30049db86a66a5c0c28b) | 16:54 to 16:58 |
-| FR-18c | Smoke test with the allowance. `demo.py`: `approve` 0.1000000, payments of 0.0000256 and 0.0001328, `approve` 0. On the page: `approve` 0.1000000, payment of 0.0002007, `approve` 0 | [7c81a1cb…](https://stellar.expert/explorer/testnet/tx/7c81a1cb0794528d293b54a2c97394043e93feace23242c7687f87a10fa4c5cb) [82071189…](https://stellar.expert/explorer/testnet/tx/82071189a3051c31dc152679e6cb3450b5e2794ef683cab453cb28a110cd5d3e) [dd5cbdb4…](https://stellar.expert/explorer/testnet/tx/dd5cbdb41df9b4378ebf1e447a0bc719d082c4140f2fbf9db24cdffcd35f7e0b) [29f92b5b…](https://stellar.expert/explorer/testnet/tx/29f92b5bd6651d2916745ae1e85b11503bbd061e52f69277bbf7f297cfba64c3) [5bf977ee…](https://stellar.expert/explorer/testnet/tx/5bf977ee3795f2aa55abb1f87ae42a01a3f4220c69db73a417625622c1d9c042) [8a8a9df7…](https://stellar.expert/explorer/testnet/tx/8a8a9df703487c0389fb8edb164285b7cef0035a407ccc01e8e276fc70710089) [f6119cdc…](https://stellar.expert/explorer/testnet/tx/f6119cdc4756967703b218be29fbb1a9543cce96c8a00eff60d58bd63b727eb0) | 16:53 to 16:54 |
-| L2-7 | The rule added, and removed before the answer came. Another wallet's payment of 0.0105039. The rule added again, then the old answer and the new one paid: 0.0116482 and 0.0000224 | [a00f2c9f…](https://stellar.expert/explorer/testnet/tx/a00f2c9faadb8f8403a4fcad20ff878036ce3208479efc389c382909c980f2df) [7cf0c1fd…](https://stellar.expert/explorer/testnet/tx/7cf0c1fd8aa0a4a40cf8012df5719c359586e0ebc7d2438153ede196f1fcb53a) [54253e60…](https://stellar.expert/explorer/testnet/tx/54253e60aed5d65d06fe6eb8615ec70d5c54e75aa402f3e3680dffb1e012fd4d) [bf410308…](https://stellar.expert/explorer/testnet/tx/bf410308ed39286e78557e0fd4f3ebcd1404b571e686939d62edf6d56981eedc) [a8301735…](https://stellar.expert/explorer/testnet/tx/a8301735ecede423e5ad5bfb147fbbd75299dd351bc8d3e98f9262f770ceefdc) [9169cb24…](https://stellar.expert/explorer/testnet/tx/9169cb24452182386071ea0487cd3635311d9861e2213914ab6bd95c1b83605e) | 16:32 to 16:35 |
-| NFR-2a | **Failed** as intended, error 9: `transfer_from` of 0.0997237, one unit more than the cap that was left. Before it `approve` 0.1000000 and two payments, after it `approve` 0 | [96908e2c…](https://stellar.expert/explorer/testnet/tx/96908e2c982a85757be17ad4e86980d7a381436ccaa47625dd904e0ee75dbe6f) [fd95e760…](https://stellar.expert/explorer/testnet/tx/fd95e760dfaf638719020f4e95470ad5114e4eee197fa30cb7f68f237fd2da6e) [7e2a54fd…](https://stellar.expert/explorer/testnet/tx/7e2a54fde15b12a176e57d39f741138e219decd96c0beb0866e4654f37198f8b) [133d1820…](https://stellar.expert/explorer/testnet/tx/133d1820d1417bc21aeeea9cbdf5412d907ac0245f6068501b56eac3c4e18d73) [5321b00b…](https://stellar.expert/explorer/testnet/tx/5321b00b90c41703fb7ff73ff999e43f908c56c0ba5f475ac6aba59ebfa17c5a) | 16:34 to 16:35 |
-| NFR-3b | Payment of 0.0001439 for the question that contained `zebra-4417` | [486374b0…](https://stellar.expert/explorer/testnet/tx/486374b0920b162439d257cb2f440140f88fb9e27cfd04920107517f2275f4b0) | 16:10 |
-| NFR-5a, Layer 1 | Sixteen answers, sixteen payments, together 0.0022121 | [7e0093db…](https://stellar.expert/explorer/testnet/tx/7e0093dbe2f9823d5116965a7eb7ded9f68d24e7ede1a5db8c32b382b7837d32) [df0e51d0…](https://stellar.expert/explorer/testnet/tx/df0e51d0f0906588f9fa4db9e2c713ab1ad5ec9fd6d6f9f2f0c8a02cae9a2fd3) [58595e4b…](https://stellar.expert/explorer/testnet/tx/58595e4bd99080291d99ddc3bfb4608e3fdb30e5c2e399912030f0e7257a5b71) [9351a4cf…](https://stellar.expert/explorer/testnet/tx/9351a4cf55104892bb112e8cb20b431acd622600bdc3057501973291effc361c) [7e110d2a…](https://stellar.expert/explorer/testnet/tx/7e110d2a315caf56451d0484dd132001e3ee4480f87268276b83eed01ac68766) [509127c1…](https://stellar.expert/explorer/testnet/tx/509127c149d76f6a034ca0ef97ed50809e2e41251a552b9216f67fbad4298613) [e41981d0…](https://stellar.expert/explorer/testnet/tx/e41981d091ec56d142707b4dfde99bdd5e5e1128d683e9670e83603eca7e4bee) [6747ccd3…](https://stellar.expert/explorer/testnet/tx/6747ccd331fac55ecf01655a6470399596eb8f8ecdc09473de81e2e08d5036b9) [da7a36ad…](https://stellar.expert/explorer/testnet/tx/da7a36ad17ee63079e4c772284b3fcb64985ba4942d1be5d90216df115c6ec96) [b4269874…](https://stellar.expert/explorer/testnet/tx/b4269874f7a6d11853425a6cbd88351a4f4bbd37f662e26f7378aedc795fcf79) [774c529c…](https://stellar.expert/explorer/testnet/tx/774c529c402c3f4c8a89addeccc576b32051f1b5c5cd3d014d2ce0d72af8c0b0) [2d8bf20f…](https://stellar.expert/explorer/testnet/tx/2d8bf20f0d2c0a7e3e701f61ed6734ea68eccc59f9c52dcc0ecf8118695a4b18) [dc82ed7a…](https://stellar.expert/explorer/testnet/tx/dc82ed7adc27225472f39fd9729bfc8387ca9b616f7161e9a1b5cf2f609d57ae) [91d6d091…](https://stellar.expert/explorer/testnet/tx/91d6d0911501380fef7d139df0f8d9dc901ee06996c566caab98a7ce7e64ce59) [4fac2e23…](https://stellar.expert/explorer/testnet/tx/4fac2e238661b482231664c06c470793b3cfd06000c309a8f954613a14e879e0) [56c4e6e3…](https://stellar.expert/explorer/testnet/tx/56c4e6e35f703e5cf033b8af3c6301d055e6f283eec387ab31ae4879b21085d9) | 16:14 to 16:22 |
-| NFR-5a, Layer 2 | Fourteen answers, fourteen payments, together 0.0114338 | [31ef0d1d…](https://stellar.expert/explorer/testnet/tx/31ef0d1dd3702ed63ee3c0f18555bd582477638ccc775a586fe13c3b34c1d675) [9f9c6656…](https://stellar.expert/explorer/testnet/tx/9f9c6656b570ad7ae59eb9a6c81b8371e35b4479052ef1edb4bf4b6fc1095110) [b446591f…](https://stellar.expert/explorer/testnet/tx/b446591f7e2a4730ce49c8235da7ec4e24337a11085aeedf33cd67a01922aa18) [ed08dd60…](https://stellar.expert/explorer/testnet/tx/ed08dd60d0e362f81992500c693dc893ed10368b4fd9736cc98996e8feec27b3) [ea812205…](https://stellar.expert/explorer/testnet/tx/ea812205290267838be012e11638469daa90e354386ad2062c7071ed170e03cc) [79a1ae21…](https://stellar.expert/explorer/testnet/tx/79a1ae21847814705adcc90baaf2a19b7bd54ef583c3d2231630b436637abf96) [eecd7156…](https://stellar.expert/explorer/testnet/tx/eecd71560ed2ab6c80cbf8e240cb6eee64e159b10b8ac26217b5b83d740ac571) [385cfd90…](https://stellar.expert/explorer/testnet/tx/385cfd90e027e3c7ae5972188b612e3dc044b124761f7e730630ca377a91d08a) [51acec39…](https://stellar.expert/explorer/testnet/tx/51acec39227cae6688e80f9b735401cddb9afb082478639c09c03176b92325e8) [8f287d75…](https://stellar.expert/explorer/testnet/tx/8f287d756fb9363b45815e8a999ae30a1870ced0e88fdb88c6d51410673d4909) [f9efdd17…](https://stellar.expert/explorer/testnet/tx/f9efdd1759c8480efd994fc9d14752abc9b3c2cb13811822ae48347cc52b745b) [593f4785…](https://stellar.expert/explorer/testnet/tx/593f47859294faa182b352265161f63008da7402a0d4c87fd4c4a643b3a19aa8) [bc346012…](https://stellar.expert/explorer/testnet/tx/bc346012b0f8f4725312121e6c3085d9a0c4738149ee9d427046ae51ace942eb) [d1cafc44…](https://stellar.expert/explorer/testnet/tx/d1cafc44dc4a2ec6e54595e15e511f09d24ffd4fecb4fe0e916aba7c5e4f4ae3) | 16:38 to 16:46 |
-| NFR-5b, Layer 1 | Two questions at once: both paid, 0.0001430 and 0.0001324 | [7f2b6bb0…](https://stellar.expert/explorer/testnet/tx/7f2b6bb0cd5fc62af23cd71f65005472f8e58b3303d90db3a8b7e03ec7595c97) [11d4bc00…](https://stellar.expert/explorer/testnet/tx/11d4bc002657ed1bfc6c56eaee5d860a5124e40409c1a60d3446eadbe6b7fa86) | 16:13 |
-| NFR-5b, Layer 2 | Two at once, one answered: 0.0074525. Five at once, three answered: 0.0000513, 0.0008857 and 0.0008967 | [748755f8…](https://stellar.expert/explorer/testnet/tx/748755f87c2aef3f64db2e84c0f4440e902954569d6f03132a1ccee690618b8c) [6169d9f2…](https://stellar.expert/explorer/testnet/tx/6169d9f242d1d965b7cf057d4a10764d6c53141854550c513cafb0b184fdb413) [2777a659…](https://stellar.expert/explorer/testnet/tx/2777a659ac66f0388601e6145d7bc3a4d278ff85b53f991469e147072e15901d) [35c9bfd9…](https://stellar.expert/explorer/testnet/tx/35c9bfd975dcb68437861f580f87087d60da3248af051e7bbff65d5303e2c2c4) | 16:07 to 16:08 |
-| NFR-5c, Layer 1 | Two wallets at once: 0.0001325 and 0.0002008 | [f6dd0a6a…](https://stellar.expert/explorer/testnet/tx/f6dd0a6a5f3be31685a484a3b87124e5c6d2680794db3925d8a32b95e4567353) [bd4a8ea6…](https://stellar.expert/explorer/testnet/tx/bd4a8ea657ebf66455da88a43b344d20f85776b80fcffdd35230e5811043a18e) | 16:14 |
+| FR-12a, NFR-7a | `python3 demo.py`: `approve` 0.1000000, payments of 0.0003075 and 0.0001328, `approve` 0 | [99404d15…](https://stellar.expert/explorer/testnet/tx/99404d155ff69301c6d2ce05386d22cb569acd25b03938831a2b51f15ca89272) [1325ba3a…](https://stellar.expert/explorer/testnet/tx/1325ba3a5118036b18492e9aa2b47fbc79213a9b928eadf08ae38076f3b21731) [1f682d03…](https://stellar.expert/explorer/testnet/tx/1f682d03396e7dd542880e1daff71d0af2a46110b329c5484290457a8fca669d) [e9a24d7a…](https://stellar.expert/explorer/testnet/tx/e9a24d7ad4233a6544fc9ed76d8917527df2b13ee25e8431ffeb56f5c6226ff4) | 18:34 |
+| FR-12b | The second run: `approve` 0.1000000, payments of 0.0001330 and 0.0001328, `approve` 0 | [5c2cf219…](https://stellar.expert/explorer/testnet/tx/5c2cf21975033d04147e39112dea37c1dbc0010aefac7e1831be7aeb0714adca) [65dfd012…](https://stellar.expert/explorer/testnet/tx/65dfd0125062d5b3c84fb2d6bfa511217254258a65adb5acd578e3d6bbab48a5) [01167302…](https://stellar.expert/explorer/testnet/tx/01167302e51bb1b0558145fc9d75b500a83bd4cb317cd17707a3c68f5bddf08d) [02a1fc7f…](https://stellar.expert/explorer/testnet/tx/02a1fc7fc6269aa81f564147fef4f4223382f4c30976fcf2da43905fdee2ffac) | 18:37 to 18:38 |
+| FR-14a | Five smart accounts created on the page, each at the first try | [80bf5857…](https://stellar.expert/explorer/testnet/tx/80bf585758f37066019db6ff421d5e9223ae6657e0228eaf124571250c4c8df8) [29737836…](https://stellar.expert/explorer/testnet/tx/29737836e17a1e8561f4acd71b59728e7e11d6a7c76f20056672bd6acf0610eb) [22fd7b43…](https://stellar.expert/explorer/testnet/tx/22fd7b434ba3e847d99c58cf330222fea029c37a69f3c2176041acb9d8f00012) [317c8c26…](https://stellar.expert/explorer/testnet/tx/317c8c266a54748c865e6b21658ce2ffc73e08d956701ca5c5c995ba0f8e497f) [e7035d82…](https://stellar.expert/explorer/testnet/tx/e7035d820e04a42117351a901726e598450930105ac68da4299c45cfc3d14385) | 18:36 to 18:37 |
+| FR-14b | 5.0000000 added, and the rule with 0.1000000 a day for this one token | [c75e7a50…](https://stellar.expert/explorer/testnet/tx/c75e7a504fc389a7f29564790a69e7d247fd97a356703fd32701e36c05b421b2) [f823f6ab…](https://stellar.expert/explorer/testnet/tx/f823f6aba7dbd0ae194a07f980425d3adefbb294d9ad5466af6cfe75acba4894) | 18:36 |
+| FR-14c | `transfer` of 0.0118221 and of 0.0000532 from the smart account to the receiving address | [c43be828…](https://stellar.expert/explorer/testnet/tx/c43be82866c23f9c29ce709707068e00f526b011a17d373cc3962aba3ced0842) [6e64dcb5…](https://stellar.expert/explorer/testnet/tx/6e64dcb5c11e0697d973aa50826428787516e40c82b87af62528c52b51eebf7d) | 18:36 |
+| FR-15a, NFR-2b | **Failed** as intended, error 3221: `transfer` of 0.0884371, one unit more than was left | [8b139fc2…](https://stellar.expert/explorer/testnet/tx/8b139fc24fbac4c424db7ee7e4f39d43e408e5e03677266e787dccdcdf75cb8b) | 18:43 |
+| FR-15b | The rule with 0.0121000 a day, and the one payment that fitted: 0.0115399 | [6b1d3fbb…](https://stellar.expert/explorer/testnet/tx/6b1d3fbb6985d72944b2f39ef5147bd56a6754da2882f02d47e34c745d8b72e7) [878592ad…](https://stellar.expert/explorer/testnet/tx/878592adc5136b891f9d89b74de940282772930dc1b9a09aac86ad0dec16f98c) | 18:36 to 18:37 |
+| FR-16a | **Failed** as intended, error 3245: `transfer` of 0.0005000 to the gateway's own address. Then an ordinary payment of 0.0008800 | [68dbd997…](https://stellar.expert/explorer/testnet/tx/68dbd9972a3adff0274c20b34b6f78dd875b885bc67f4764437e68814db21fcd) [33ddb77f…](https://stellar.expert/explorer/testnet/tx/33ddb77fc4e1fa13ccfd5b4ff15a2816950edb096e83e5903565ccf7137af476) | 18:43 |
+| FR-17a | The rule removed on the page | [583b7f9a…](https://stellar.expert/explorer/testnet/tx/583b7f9aa632477a5c244f1ccd2ee6a058e52483565c16941f95c689e6f5367b) | 18:36 |
+| FR-17b | The rule removed by `--cancel`. The refusal afterwards is a simulation | [027091df…](https://stellar.expert/explorer/testnet/tx/027091df7cfeb703b1342f0c519ec2352d5e7e6e46cb930dff96efc670c8a74e) | 18:43 |
+| FR-17c | The rule added, then removed on the page while the gateway was off | [b893add1…](https://stellar.expert/explorer/testnet/tx/b893add1f6a1278f8f4444273f3efce1bfda261172144acb37e671eaa1835ffa) [16100a5e…](https://stellar.expert/explorer/testnet/tx/16100a5e968778ac67a17457032cfda69092648b2cfcf689d268f5ea7d67f574) | 18:39 |
+| FR-18a | `examples/chat.py` paid from a smart account, 0.0008800, and from an allowance, 0.0001324 | [33ddb77f…](https://stellar.expert/explorer/testnet/tx/33ddb77fc4e1fa13ccfd5b4ff15a2816950edb096e83e5903565ccf7137af476) [74435bac…](https://stellar.expert/explorer/testnet/tx/74435bac0a12b49413e3a86a83f2973df5299dc1fe7b156cb910fe2af8fdc5a4) | 18:43 to 18:45 |
+| L2-7 | The rule removed before the answer came. Another wallet's payment of 0.0118221. The rule added again, then the old answer and the new one paid: 0.0118221 and 0.0000221 | [4ece241f…](https://stellar.expert/explorer/testnet/tx/4ece241fe4e1de4901d7edae90756b34e9fd7770e73d3a430cd18c7c9cadbbf3) [24746400…](https://stellar.expert/explorer/testnet/tx/247464004f53bcacaf1fcac6c0a0b71ebf0cec5727eaa7506a6b08d4d9ff94b4) [9fccc202…](https://stellar.expert/explorer/testnet/tx/9fccc202503344e64baead3b85114182d05d848202904344482260cbf85ea44f) [f622ed4e…](https://stellar.expert/explorer/testnet/tx/f622ed4e440ffba58cecae3051c3c13a398151d02a43fc5975fb2698987af02b) [8acc10ec…](https://stellar.expert/explorer/testnet/tx/8acc10ecf77c8c5c696f1deb704088d5b3dc561784cdf94b3ca657d70b9aaef4) | 18:39 to 18:41 |
+| NFR-2a | **Failed** as intended, error 9: `transfer_from` of 0.0997343, one unit more than the cap that was left | [27e4bd24…](https://stellar.expert/explorer/testnet/tx/27e4bd245c2a57001b057a9f2e7cd646adb253c25938e39370c45eb836e70523) | 19:24 |
+| NFR-3b | Payment of 0.0003072 for the question that contained `zebra-4417` | [c813776c…](https://stellar.expert/explorer/testnet/tx/c813776cb77c7ef810d52a2180bfb4feb6a386f4c01839579c75cbec097a8b6c) | 19:01 |
+| NFR-5a, Layer 1 | `kill -9` eight times: twenty answers, twenty payments, together 0.0029970 | [cf7a08f2…](https://stellar.expert/explorer/testnet/tx/cf7a08f2addc85fe10497329181eac9a528a49d2bdbf43266bd588cb2d1d1e13) [7dedb10e…](https://stellar.expert/explorer/testnet/tx/7dedb10e83b1ac623fea3219e649f1f5ebc86d6083d3e93c116843a96316296b) [3bcaa001…](https://stellar.expert/explorer/testnet/tx/3bcaa0012a503f29de4c419a9724a4f3a97203ce38d44e00bd43f0d57b19c522) [53dfc0b4…](https://stellar.expert/explorer/testnet/tx/53dfc0b445446e48d30deb7f4ef9c3836211cad314ca43e01239d1b7c219cef6) [310c6312…](https://stellar.expert/explorer/testnet/tx/310c6312d4574842a3a5a9564e873facc49f94429ed21038dfc587ca2189cc77) [5d70ec04…](https://stellar.expert/explorer/testnet/tx/5d70ec043bc7a5f0a69eee77077e39229729351f3ab0858fa2cfdc9e19a9fee0) [2fdf5acc…](https://stellar.expert/explorer/testnet/tx/2fdf5accd8a5a93dedc9f507b3d8d49fab3d6a4637a0514a0d80c31ff4f260bf) [6e58f0ff…](https://stellar.expert/explorer/testnet/tx/6e58f0ff0a43f29ea07188bb037fa8ee3fc7ffb5f4f1e12f94253c49a58bd08c) [0b98e1b4…](https://stellar.expert/explorer/testnet/tx/0b98e1b48cb9775af370e8de4149339dd5be72adfdb3ff9a4ae4f03fddf84117) [032a4420…](https://stellar.expert/explorer/testnet/tx/032a4420e6524107cd909c5b02d126881dc501879f96f9e00414ee212c32e8db) [63071710…](https://stellar.expert/explorer/testnet/tx/63071710527f63bb7a66c2c52f82727efd51a283306dc8f642e7c7003c9e4f0a) [a4e32956…](https://stellar.expert/explorer/testnet/tx/a4e3295693ae958623e94a129b020e0530b4ae2812a0779ac44cc415c0bf9ad3) [c5d8ab82…](https://stellar.expert/explorer/testnet/tx/c5d8ab827d7f19f5c8a74e92c1146aa2dd75aa7f7cc0578f0300fd318a7e98a8) [4f95974c…](https://stellar.expert/explorer/testnet/tx/4f95974cad1b3f0e94d0e6ce95feb13dd65e7decc6d4b60fecf282c2722eba66) [2a5132ed…](https://stellar.expert/explorer/testnet/tx/2a5132ed81db5119efd4a9c1132a13ed31a4fe5fcbef4bf76e43f2ec958719f8) [da870127…](https://stellar.expert/explorer/testnet/tx/da87012777bed9b38b9916b59750f62fca750e2cb86a458d9eb3a5d9f3f8c719) [59b21344…](https://stellar.expert/explorer/testnet/tx/59b21344082c4ef1a989f9eafbb3c44dff218202cda59e40b8f0ad5c78b2a652) [189b7016…](https://stellar.expert/explorer/testnet/tx/189b7016194f925d1eab0b69f10c0d60fd838ef6aaec369ad48ed35e86722e06) [85589125…](https://stellar.expert/explorer/testnet/tx/855891251336f69afe1f8fc75bec196a224edebf83fd0221f521d642f0b1464b) [cbe495c8…](https://stellar.expert/explorer/testnet/tx/cbe495c836c0e5357c74972295436d5e8455941b2b4c5943f36884ccdbe8307d) | 18:43 to 19:03 |
+| NFR-5a, Layer 2 | `kill -9` five times: ten answers, ten payments, together 0.0089328 | [061b769e…](https://stellar.expert/explorer/testnet/tx/061b769ecbaf240585fdf2a734f5ff2078a0905a9076dfcf901b620ba0ae90a9) [ce07ed8c…](https://stellar.expert/explorer/testnet/tx/ce07ed8c5fb7258972876da7bfaed9e3ca00d8697c11ada4d01b98b9e93ec5a1) [0ffcddd7…](https://stellar.expert/explorer/testnet/tx/0ffcddd793186aa5a43c33f6103a8b4c6bd1acb0c8029d0549ba7f3910a132b8) [39f24e00…](https://stellar.expert/explorer/testnet/tx/39f24e0020de45c973549506d1bf1c6533ec3ecc08c84589a00291dfa57fcb59) [5377fec9…](https://stellar.expert/explorer/testnet/tx/5377fec9f783967c4aeaf0e14f54fa7506b3ab4de1d658ec492872399b4dfc98) [2ab7fbdb…](https://stellar.expert/explorer/testnet/tx/2ab7fbdbd349d3a9238738fadf94125d99e62cea182303b4f2a1a47e6f5cda44) [e7f9ab00…](https://stellar.expert/explorer/testnet/tx/e7f9ab00c025174c6ec50643e42f17a995863019065916822753118e42283fa1) [494ca2fe…](https://stellar.expert/explorer/testnet/tx/494ca2fe2db92d70ebe170c4e6937035d5a598fc882ef473c5f3846bcc702a6a) [d200ba7f…](https://stellar.expert/explorer/testnet/tx/d200ba7fb77e87f4ae18e1b4b0c6e6b7ec241be12d4a7c1cf23178bffe303aa8) [64ade800…](https://stellar.expert/explorer/testnet/tx/64ade80000364acbcdee9c442f3516a7b50d86185a30de13d45718d7e59f5487) | 18:44 to 18:47 |
+| NFR-5b, Layer 1 | Two questions at once: both paid, 0.0003069 and 0.0001324 | [cb7a7d7d…](https://stellar.expert/explorer/testnet/tx/cb7a7d7de6c6f8960bb311fee7e737a74fa970a2d388b65c5a88d3e8be730d48) [5ee0c925…](https://stellar.expert/explorer/testnet/tx/5ee0c925ace6fdc5d3b06bafca413923b2810ba4ce85070de63b7574c7f8c290) | 18:37 |
+| NFR-5b, Layer 2 | Two questions at once, three times: six payments, together 0.0053806 | [e93e0988…](https://stellar.expert/explorer/testnet/tx/e93e0988cc2e951ec46a2c2f883d516e6522799feea615b37cc8f2b92bd811ab) [8d544f5b…](https://stellar.expert/explorer/testnet/tx/8d544f5b313e32fe2ebfe9ec1a6185819c895714eff717242d2842e9063d7ddb) [995d56eb…](https://stellar.expert/explorer/testnet/tx/995d56ebf6963619a53807c8e7ecf2ba475954706ff0ab0ad28d5843a5dc688e) [d5f04c15…](https://stellar.expert/explorer/testnet/tx/d5f04c152e2ba5f4c60173690e400087f5ddf1ce7388ac8d63be50e55b9e389d) [1d37ad1e…](https://stellar.expert/explorer/testnet/tx/1d37ad1e808350515c3e48df5b1a70edae6c666a951756a8b286189f09780f43) [4261d2ff…](https://stellar.expert/explorer/testnet/tx/4261d2ff021f2740395724016aab1127e184a3cccb60c7db2b3c7f3e175f4c36) | 18:47 |
+| NFR-5c, Layer 1 | Two wallets at once: 0.0003069 and 0.0003073 | [fee68d9f…](https://stellar.expert/explorer/testnet/tx/fee68d9f90b3d68588471a23f2ccf25cbcf74b0d3f37316d126c7bd491bc6f35) [5b850cf3…](https://stellar.expert/explorer/testnet/tx/5b850cf3021f27d40e3a9c17cd86bc68bbfca0719b5111503ddefe5326e47f02) | 18:37 |
 | NFR-5c, Layer 2 | Two smart accounts at once: 0.0118225 and 0.0008972 | [cf05ee80…](https://stellar.expert/explorer/testnet/tx/cf05ee80678c7dde57abac88ec00d52ca9b332bf276476ecfd324c5bafd22fa9) [f52e67c4…](https://stellar.expert/explorer/testnet/tx/f52e67c4b4b3392b64467c2e3fd98fa9e19a1ebe026ab21753cc38fa644bddaf) | 16:08 |
 
 ---
 
 ## 12. Checks that are not in the plan
 
-The testers also tried 56 things that no row above asks for: attacks on the link between a wallet and a smart account (ATTACK), the contracts we use (CONTRACT), and what else a stranger might meet (EXTRA).
+The testers also tried 114 things that no row above asks for. ATTACK, CONTRACT and EXTRA are from the first round, and what failed there was run again in the second, except EXTRA-5, EXTRA-19 and EXTRA-27. BUSY, BREAK and START are from the second round.
+
+### The first and the last runs
 
 | ID | What was tried | Result |
 |---|---|---|
 | FIRST-CONTACT-L2 | A new clone with only the README to go by: `python3 demo.py --smart-account` | Pass, 137 seconds. Each of the seven transactions does what the printed line says |
-| FR-15c-short | A budget that renews every 24 ledgers, about two minutes: used up, then asked again | Pass: refused, and two minutes later paid without a new grant |
+| FINAL-TEST | `python3 demo.py --test` at the end of each round | Pass: 197 tests at `56c4412`, 138 at `64b7a73` |
+| FINAL-DEMO | `python3 demo.py --smart-account` at the end of each round, and `python3 demo.py` at the end of the second | Pass: 62 seconds at `750c075`, and 28.5 at `56c4412`. In the first round, an answer left open by an interrupted demonstration was paid once |
+
+### Attacks on the link between a wallet and a smart account, and the contracts
+
+| ID | What was tried | Result |
+|---|---|---|
 | ATTACK-1 | Another user links the first user's account and rule | Pass: refused |
 | ATTACK-2 | Another user is the first to link a new rule, whose code everyone can read on Stellar | Pass: refused |
 | ATTACK-3 | The same rule linked again after its code was used | Pass: refused, for both users |
@@ -572,48 +603,136 @@ The testers also tried 56 things that no row above asks for: attacks on the link
 | ATTACK-12 | The owner changes a rule after linking it, in five ways | Pass. Nobody can take another user's money. But the gateway can lose one answer, and it does not notice when the owner removes the recipient limit |
 | ATTACK-13 | A thief has the only key of a rule like the gateway's | Pass. An ordinary payment to our receiving address went through. The contracts refused everything else |
 | ATTACK-14 | A user who owes for an answer links another smart account | Pass. The debt was collected from the new account before the next answer |
-| ATTACK-15 | A rule whose budget renews every two minutes, not every 24 hours | Fail: accepted, and shown as a daily budget. Being fixed |
+| ATTACK-15 | A rule whose budget renews every two minutes, not every 24 hours | Pass at `654e8da`: refused, like every other period that is not a day. Fail at `a315eb0`: accepted, and shown as a daily budget |
+| FR-15c-short | A budget that renews every 24 ledgers, about two minutes: used up, then asked again | Pass: refused, and two minutes later paid without a new grant |
 | CONTRACT-1 | The smart account's program is on testnet, with the hash in DEV 6.3 | Pass |
 | CONTRACT-2 | The passkey verifier runs the program named in the kit's deployment record | Pass |
 | CONTRACT-3 | The verifier for the gateway's key does too | Pass |
 | CONTRACT-4 | The daily budget policy does too, and has no admin or upgrade function | Pass |
 | CONTRACT-5 | The recipient policy runs the program named in DECISIONS.md, and has no admin or upgrade function | Pass. It was not built again from its source |
 | CONTRACT-6 | The issuer of Circle's testnet USDC is an ordinary account, used only when `DEMO_MODE` is `false` | Pass |
-| FINAL-TEST | `python3 demo.py --test` at the end, at `64b7a73` | Pass: 138 tests |
-| FINAL-DEMO | `python3 demo.py --smart-account` at the end, at `64b7a73` | Pass, 57 seconds. An answer left open by an interrupted demonstration was paid once |
+
+### A busy or broken testnet
+
+A program of the tester stood between the product and Stellar's server. Each case ran with both demonstrations and on the page of Layer 2.
+
+| ID | What was tried | Result |
+|---|---|---|
+| BUSY-1 | The first two sends of every transaction are refused with "try again later" | Pass: everything worked at the first try |
+| BUSY-2 | The first two sends are accepted, but the transaction gets lost | Pass: everything worked at the first try |
+| BUSY-3 | Every transaction arrives, but the reply to its sender is lost | Fail at `5a1222c`: both demonstrations stop and call a transaction missing that is on the ledger. On the page, three presses made three smart accounts and showed none. The gateway's own payments were right. Being fixed |
+| BUSY-4 | No transaction arrives for some minutes | Fail at `5a1222c`: the refusal blames the wallet and the permission, and both were fine. The open answer was paid once when the network was back. Fixed on another branch |
+| BUSY-5 | Every transaction arrives 70 seconds late | Fail at `5a1222c`: the wrong refusal of BUSY-4, and "Cancelled" too early, see BREAK-14. Nothing was paid twice, and the next try always worked. Fixed on another branch |
+| BUSY-6 | Stellar's server has no room for a third of all simulations | Fail at `5a1222c`: on the page, **Remove access** worked in 4 of 90 presses and **Allow** in 4 of 33. The page said so each time. Both demonstrations finished. Being fixed |
+
+### Attempts to break the payments and the page
+
+BREAK-1 to BREAK-6 happen while a payment is being sent again, because its first sends got lost.
+
+| ID | What was tried | Result |
+|---|---|---|
+| BREAK-1 | The owner of the smart account removes the gateway's access | Pass: the payment failed on Stellar and took nothing. After a new budget it was paid once |
+| BREAK-2 | The owner replaces the budget by 0.05 | Pass: the payment failed on Stellar, and was paid once under the new budget |
+| BREAK-3 | The gateway is stopped, or killed with `kill -9` | Pass: six questions, six payments |
+| BREAK-4 | Two questions arrive at once | Pass: one was answered and paid, the other got 429 after 15 seconds and was not charged |
+| BREAK-5 | The wallet links another smart account | Pass: each account lost exactly its own payments |
+| BREAK-6 | Layer 1: the user cancels, or lowers the cap to 0.00001 | Pass: both payments failed on Stellar and took nothing. After a new approval each was paid once |
+| BREAK-7 | Layer 1: payments with every reply lost, with every send lost, and 70 seconds late | Pass: seven questions, seven payments |
+| BREAK-8 | The page in two tabs: a smart account with a budget in the first, then **Create smart account** and **Remove access** in the second | Fail at `654e8da`: "Cancelled. The gateway can take nothing more." But the budget of the first account was still open, and the next question was paid from it. Being fixed |
+| BREAK-9 | The same with one wallet in two browsers | Fail at `56c4412`: as in BREAK-8. Being fixed |
+| BREAK-10 | The same button pressed in two tabs while testnet is busy | Fail at `654e8da`: the second tab says that its transaction may still go through, although it never can. Nothing was done twice |
+| BREAK-11 | The page reloaded while a step was waiting for Stellar | Pass: each step could be done again, and only one budget stayed open. But the page does not show what arrived in the meantime |
+| BREAK-12 | All data of the site cleared after the account was made | Pass: the page says that this browser has no smart account for the wallet. The account and its test money are out of reach |
+| BREAK-13 | Only the site's database in the browser (IndexedDB) cleared | Fail at `654e8da`: **Allow** and **Remove access** fail for good, with a message from inside a library. Being fixed |
+| BREAK-14 | **Remove access** pressed while the budget's own transaction is still on its way, on a slow testnet | Fail at `5a1222c`: "Cancelled. The gateway can take nothing more." Nine seconds later the budget opened on Stellar. Being fixed |
+| BREAK-15 | A payment still open when Stellar's server no longer keeps that time, as after seven days (imitated) | Pass: it was not charged again. When the old ledgers could be read, it was collected once |
+| BREAK-16 | Two gateways started in one folder, four times at the same instant | Pass: exactly one ran, and the other stopped with a plain message |
+| BREAK-17 | The page of Layer 1 in the cases BUSY-2, BUSY-3 and BUSY-5 | Pass: it never claimed to have cancelled when it had not. With every reply lost it calls an allowance unconfirmed that is on the ledger, as in BUSY-3 |
+
+### The code broken on purpose
+
+One change at a time in a copy of the code, then `python3 demo.py --test`. Pass means that a test noticed it.
+
+| ID | What was tried | Result |
+|---|---|---|
+| BREAK-CODE-1 | A payment that failed on Stellar counts as paid | Pass: noticed |
+| BREAK-CODE-2 | Open payments are not finished after a restart | Pass: noticed |
+| BREAK-CODE-3 | The fee credit is given twice | Pass: noticed |
+| BREAK-CODE-4 | An unpaid answer no longer blocks its wallet when Stellar was away | Pass: noticed |
+| BREAK-OWN | 76 other changes | Fail at `5a1222c`: 30 were not noticed, and 31 at `654e8da`. With the worst of them one answer would be paid twice. Being fixed |
+
+### Start and stop
+
+| ID | What was tried | Result |
+|---|---|---|
+| START-1 | The first run as a background job that writes to a file, then one `kill` | Pass: the lines appear as they happen, and `kill` also ends the gateway |
+| START-2 | Ctrl+C at nine moments of the first run | Pass: every next run went on |
+| START-3 | `kill` at nine moments of the first run | Pass: every next run went on |
+| START-4 | `kill -9` at nine moments of the first run | Pass: the last run served the page. pip or npm can go on working in the folder for a while |
+| START-5 | Ctrl+C at 13 moments of the demonstration with new keys | Pass: every next run went on |
+| START-6 | `kill -9` at 13 moments of the demonstration with new keys | Fail at `654e8da`: one next run ended in a traceback, because the set-up of the killed run was still working. The run after it worked. Being fixed |
+| START-7 | Ctrl+C, `kill`, or the window closed during an answer that takes 30 seconds | Pass: the answer was lost and not charged, or it was paid once |
+| START-8 | `kill -9` of `demo.py` while it serves the page | Fail at `56c4412`: its gateway stays, and the next run says to press Ctrl+C in a window that no longer exists. Being fixed |
+| START-9 | `kill -9` of the gateway alone | Pass: `demo.py` ends, but without a word. The next run works |
+| START-10 | The window closed while the page is served | Pass: nothing stays behind, and the next run works |
+| START-11 | Two starts at the same instant in a new folder, ten tries | Fail at `56c4412`: a traceback in one try, a message that does not name the cause in seven, and in two both said that they serve the page. The next run always worked. Being fixed |
+| START-12 | Two starts at the same instant in a finished folder | Fail at `5a1222c`: one gateway runs, but both windows say that they serve the page. Being fixed |
+| START-13 | Another program takes the port just before the gateway does | Fail at `56c4412`: the other program's page is announced as ours, or the message says to wait a minute. Being fixed |
+| START-14 | `data/` belongs to another user, as after a first run with `sudo`, or cannot be written | Fail at `56c4412`: a traceback, and no word on what to do. Being fixed |
+| START-15 | The same for `.venv`, `.env` or the whole folder | Fail at `56c4412`: a traceback. After the repair the next run works. Being fixed |
+| START-16 | The database cannot be written, or the disk is full, while the gateway runs | Pass: the question gets 500 and is not charged, and the gateway goes on when it can write again. The message does not name the cause |
+| START-17 | A folder with spaces, Arabic letters, brackets and an apostrophe in its name | Pass |
+| START-18 | `.env` with Windows line ends, quotes, spaces, empty lines, or `PORT` twice | Pass: all read correctly |
+| START-19 | `export PORT=...` in `.env` | Fail at `56c4412`: ignored without a word. Being fixed |
+| START-20 | A `.venv` made by hand with Python 3.13: with pip, without pip, and by uv | Pass |
+| START-21 | A `.venv` made by hand with Python 3.10 or 3.9, or a file with that name | Fail at `56c4412`: an error from pip, or a traceback. Nothing says to delete `.venv`. Being fixed |
+| START-22 | The Python that made `.venv` is gone, as after an upgrade (simulated) | Fail at `56c4412`: every run ends in a fatal error of Python. Nothing says to delete `.venv`. Being fixed |
+| START-23 | Another user of the computer opens the finished files | Pass: the files with keys are closed. The database can be read: wallets, amounts and times, but no questions and no tokens |
+| START-24 | Another user of the computer reads the keys while they are being made | Fail at `5a1222c`: in three first runs that user got a testnet key from 8 of 9 files. Being fixed |
+| START-25 | The finished folder renamed, and `demo.py` started from another folder | Pass |
+| START-26 | No network in the first two runs | Pass: each stops with the reason. With the network back, the same command works |
+| START-27 | The disk full during the first run | Pass: it stops with the reason, once at the end of a traceback. With enough room the same command works |
+| START-28 | `HOST` empty, `localhost`, `0.0.0.0`, or an address that does not exist | Pass: it serves the page, or stops with a message |
+| START-29 | `data/`, `.env`, `web/dist` or `node_modules` deleted | Pass: made again, or a plain message says what to do |
+| START-30 | `PORT` changed in `.env.example` before the first run | Fail at `56c4412`: the gateway uses the new port, but `demo.py` waits at port 8000. The next run works. Being fixed |
+
+### What else a stranger might meet
+
+| ID | What was tried | Result |
+|---|---|---|
 | EXTRA-1 | 31 requests with wrong, missing or odd JSON | Pass: 400 each time |
 | EXTRA-2 | Very long tokens, and tokens with odd characters | Pass: 401 |
 | EXTRA-3 | 22 unknown paths, wrong methods and path tricks | Pass: 404 or 405, and no file of the project |
 | EXTRA-4 | The same question ten times at once from one wallet | Pass: three answered and paid once each, seven got 429 |
-| EXTRA-5 | 45 or 90 questions at once from one wallet | Fail: the gateway stood still for everybody, for 14 to 30 seconds. The payments were right. Not fixed |
+| EXTRA-5 | 45 or 90 questions at once from one wallet | Fail: the gateway stood still for everybody, for 14 to 30 seconds. The payments were right. Fixed on another branch |
 | EXTRA-6 | The gateway or the demonstration started twice on one port | Pass: a plain message, and nothing disturbed |
-| EXTRA-7 | Two gateways started from one folder, on two ports | Fail: one answer was paid twice, in three tries out of three. Being fixed |
+| EXTRA-7 | Two gateways started from one folder, on two ports | Pass at `654e8da`: the second one stops with a plain message. Fail at `64b7a73`: one answer was paid twice, in three tries out of three |
 | EXTRA-8 | `.env` with Windows line endings, in a folder with a space in its name | Pass |
 | EXTRA-9 | A folder with an Arabic name | Pass |
-| EXTRA-10 | `.env` with a byte-order mark, or in UTF-16 | Fail: a setting on the first line is ignored without a word, or a traceback. Being fixed |
+| EXTRA-10 | `.env` with a byte-order mark, or in UTF-16 | Pass at `654e8da`: the mark does no harm, and UTF-16 gets a plain message. Fail at `a315eb0`: a setting on the first line was ignored without a word, or a traceback |
 | EXTRA-11 | A system without the `python3-venv` package | Pass at `64b7a73`: a plain message. At `a315eb0` a traceback |
-| EXTRA-12 | Ctrl+C in the first two seconds of the very first run | Fail: every later run stops until `.venv` is deleted by hand. Being fixed |
-| EXTRA-13 | Python 3.9 | Fail: a traceback instead of "Python 3.11 or later is needed". Being fixed |
+| EXTRA-12 | Ctrl+C in the first two seconds of the very first run | Pass at `654e8da`: the same command goes on. Fail at `64b7a73`: every later run stopped until `.venv` was deleted by hand |
+| EXTRA-13 | Python 3.9 | Pass at `654e8da`: it says "Python 3.11 or later is needed". Fail at `64b7a73`: a traceback |
 | EXTRA-14 | Python 3.11.15, 3.12.3 and 3.14.6, and Node 22.12.0 | Pass: the full demonstration with 3.11.15, only the automated tests with the other two, and only the build of the page with this Node |
 | EXTRA-15 | `--prove-cap`, `--prove-cancelled` and `--cancel` before the first demonstration | Pass at `64b7a73`: a plain message. At `a315eb0` a traceback |
 | EXTRA-16 | A mistyped `GATEWAY_SECRET` | Pass at `64b7a73`: the value is not shown. At `a315eb0` it was printed in full |
-| EXTRA-17 | Wrong values in `.env`, such as `PORT=abc` | Fail: tracebacks, and one does not name the setting. Being fixed |
-| EXTRA-18 | Three people ask for a throwaway test wallet at the same moment | Fail: two were told that Stellar cannot be reached. A second try signed them in without money and did not say so. Being fixed |
-| EXTRA-19 | The gateway's account has no XLM left for fees | Fail: nothing was lost or paid twice, but customers waited 69 seconds and were told to check their own wallet. Not fixed |
+| EXTRA-17 | Wrong values in `.env`, such as `PORT=abc` | Pass at `654e8da`: a plain message each time. But a wrong `PAYMENT_METHOD` is noticed only after the accounts are checked. Fail at `64b7a73`: tracebacks, and one did not name the setting |
+| EXTRA-18 | Three people ask for a throwaway test wallet at the same moment | Pass at `654e8da`: in three tries, each of the nine wallets got its test money. Fail at `a315eb0`: two were told that Stellar cannot be reached. A second try signed them in without money and did not say so |
+| EXTRA-19 | The gateway's account has no XLM left for fees | Fail: nothing was lost or paid twice, but customers waited 69 seconds and were told to check their own wallet. Fixed on another branch |
 | EXTRA-20 | A faulty server between us and Stellar: lost replies, silence, outages | Pass: seven answers, seven payments |
 | EXTRA-21 | Stellar away before and during the demonstration | Pass: a plain message. The next run paid the open answer once |
 | EXTRA-22 | An app that hangs up right after asking | Pass: one row, one payment |
 | EXTRA-23 | A real grant that ran out | Pass: the cap reads 0, and the question gets 402 |
-| EXTRA-24 | Another program on the port that does not speak HTTP | Fail: a traceback. Being fixed |
-| EXTRA-25 | `http_proxy` is set, without an exception for localhost | Fail: "Something is already running", although nothing was. Being fixed |
+| EXTRA-24 | Another program on the port that does not speak HTTP | Pass at `56c4412`: a plain message. Fail at `a315eb0`: a traceback |
+| EXTRA-25 | `http_proxy` is set, without an exception for localhost | Pass at `654e8da`: the full demonstration works. Fail at `a315eb0`: "Something is already running", although nothing was |
 | EXTRA-26 | Odd input on the page, and the width of a phone | Pass |
-| EXTRA-27 | An AI company answers 200 with something that is not JSON | Fail: 500 instead of 502, and no failed row. Nothing was charged. Not fixed |
+| EXTRA-27 | An AI company answers 200 with something that is not JSON | Fail: 500 instead of 502, and no failed row. Nothing was charged. Fixed on another branch |
 | EXTRA-28 | 103 paid rows of five gateways compared with Stellar, and their costs worked out again | Pass: no difference, except the double payments of EXTRA-7 |
-| EXTRA-29 | The automated tests and the demonstration at the end, at `64b7a73` | Pass: 138 tests |
-| EXTRA-30 | A computer clock that is two minutes slow | Fail: no payment succeeds, and the messages name other causes. With the right clock, the open answer was paid once. Being fixed |
+| EXTRA-29 | The automated tests and the demonstration at the end of the first round, at `64b7a73` | Pass: 138 tests |
+| EXTRA-30 | A computer clock that is two minutes slow | Pass at `654e8da`: it stops before anything is sent, and names the clock. Fail at `64b7a73`: no payment succeeded, and the messages named other causes. With the right clock, the open answer was paid once |
 | EXTRA-31 | The branch `main`, which a plain `git clone` gives | Pass: the demonstration finished. `main` has only Layer 1 until `layer2` is merged |
 
-EXTRA-7 is the only failure in which somebody paid too much. These are the three answers that were paid twice:
+EXTRA-7 is the only failure in which somebody paid too much. These are the three answers that were paid twice in the first round:
 
 | Request ID | First payment | Second payment |
 |---|---|---|
