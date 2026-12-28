@@ -68,7 +68,7 @@ State: started. Always runs. Complete by **29 Dec 12:00**.
 
 | Step | Task | Owner | Proof | Done |
 |---|---|---|---|---|
-| C1 | README, AGENTS.md, STATUS.md, SUBMISSION.md, `L2_PASSKEY_TEST.md` | Release | TEST_CASES section 8 | 15:42, and again after each round, last at 23:20, after the fifth round. SUBMISSION.md: open |
+| C1 | README, AGENTS.md, STATUS.md, SUBMISSION.md, `L2_PASSKEY_TEST.md` | Release | TEST_CASES section 8 | 15:42, and again after each round, last at 23:20, after the fifth round. SUBMISSION.md: a first draft at 23:25, with the places that Layer 3 changes marked. README does not link to it yet |
 | C2 | Bring REQUIREMENTS, DEV and ARCHITECTURE into line with what shipped | Release | Read against the code | Layers 1 and 2: 22:42. Layer 3: open |
 | C3 | Secret scan, fresh-clone run, every hash looked up | Quality | Commands and output | Fresh clone and hashes: 21:16. Secret scan: 19:26. All due again after the last commit |
 | C4 | Final run by the reviewer, fixes, second run | Reviewer, engineering | Both sets of scores | Open |
