@@ -35,6 +35,13 @@ def test_a_transaction_that_does_not_arrive_is_sent_again(transaction):
     assert len(rpc.pulls) == 1
 
 
+def test_a_transaction_is_found_although_every_answer_to_it_is_lost(transaction):
+    rpc = FakeRpc()
+    rpc.reply_is_lost = True
+    assert send(rpc, transaction).status == GetTransactionStatus.SUCCESS
+    assert len(rpc.sent) == 1  # found at once, so there was no need to send it again
+
+
 def test_after_a_minute_we_give_up_and_say_so(transaction):
     rpc = FakeRpc()
     rpc.lost_sends = [BUSY] * 100

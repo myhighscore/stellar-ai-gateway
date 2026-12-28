@@ -18,6 +18,15 @@ const NO_ACCOUNT = 'This wallet has no testnet account yet. It needs some test X
 /** Something changed on Stellar, or may still change, so "nothing was granted" would be wrong. */
 export class PartlyDone extends Error {}
 
+function pause(seconds) {
+  return new Promise((resolve) => { setTimeout(resolve, seconds * 1000); });
+}
+
+/** The transaction's hash as text, the form in which Stellar's server knows it. */
+function hashOf(transaction) {
+  return [...transaction.hash()].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
 /** An answer such as status 429 or 503 means that the server has no room now. */
 function busyOrUnreachable(error) {
   return error.response || error.code === SERVER_BUSY ? BUSY : UNREACHABLE;
@@ -197,6 +206,7 @@ export class Stellar {
    * so it can enter the ledger only once.
    */
   async deliver(transaction) {
+    const hash = hashOf(transaction);
     const deadline = Date.now() + WAIT_SECONDS * 1000;
     let problem;
     for (let isFirst = true; Date.now() < deadline; isFirst = false) {
@@ -204,12 +214,17 @@ export class Stellar {
         const sent = await this.server.sendTransaction(transaction);
         // Later, an error can also mean that it has just entered the ledger.
         if (isFirst && sent.status === 'ERROR') return sent;
-        const result = await this.server.pollTransaction(sent.hash, { attempts: SEND_AGAIN_SECONDS });
-        if (result.status !== 'NOT_FOUND') return result;
         problem = BUSY;
       } catch (error) {
-        problem = busyOrUnreachable(error); // it may have arrived all the same, so look again
-        await new Promise((resolve) => { setTimeout(resolve, SEND_AGAIN_SECONDS * 1000); });
+        problem = busyOrUnreachable(error);
+      }
+      // After an error too we look for it: it may have arrived, and only the answer was lost.
+      try {
+        const result = await this.server.pollTransaction(hash, { attempts: SEND_AGAIN_SECONDS });
+        if (result.status !== 'NOT_FOUND') return result;
+      } catch (error) {
+        problem = busyOrUnreachable(error);
+        await pause(SEND_AGAIN_SECONDS);
       }
     }
     return { problem };

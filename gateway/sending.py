@@ -5,6 +5,7 @@ which also has to find them again after a crash.
 """
 
 import time
+from contextlib import suppress
 
 from stellar_sdk import SorobanServer, TransactionEnvelope, xdr
 from stellar_sdk.contract import AssembledTransaction
@@ -24,13 +25,15 @@ def send(server: SorobanServer, transaction: TransactionEnvelope) -> GetTransact
     Returns None if it is still not there after a minute.
     """
     for _ in range(WAIT_SECONDS // SEND_AGAIN_SECONDS):
-        try:
+        # After an error too we look for it: it may have arrived, and only the answer was lost.
+        with suppress(SdkError):
             server.send_transaction(transaction)
+        try:
             # The SDK looks this many times, one second apart.
             found = server.poll_transaction(transaction.hash_hex(), SEND_AGAIN_SECONDS + 1)
         except SdkError:
             time.sleep(SEND_AGAIN_SECONDS)
-            continue  # it may have arrived all the same, so look again
+            continue
         if found.status != GetTransactionStatus.NOT_FOUND:
             return found
     return None
