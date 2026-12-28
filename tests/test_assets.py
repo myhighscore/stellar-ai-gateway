@@ -8,7 +8,8 @@ import pytest
 from fastapi.testclient import TestClient
 from stellar_sdk import Keypair
 
-from gateway.main import build_app
+from gateway.main import build_app, build_rates
+from gateway.patient_client import PatientClient
 from gateway.payments.allowance import AllowancePayment
 from gateway.rates import OracleRates
 from tests.conftest import ASSET
@@ -299,6 +300,16 @@ def test_the_maximum_age_comes_from_the_settings(gateway, start, wallet):  # FR-
     assert error_of(gateway.ask(token, asset="XLM")) == (503, "price_unavailable")
     start(RpcWithFeeds(), price_max_age_seconds=200)
     assert gateway.ask(token, asset="XLM").status_code != 503
+
+
+def test_a_slow_answer_about_a_price_does_not_keep_the_user_waiting(monkeypatch):
+    """With the other settings for Stellar a dollar request could wait 15 seconds and more."""
+    clients = []
+    monkeypatch.setattr("gateway.main.SorobanServer", lambda url, client: clients.append(client))
+    build_rates(CONTRACTS, RpcWithFeeds(), Decimal("0.118"))
+    [client] = clients
+    assert (client.post_timeout, client.num_retries) == (2, 0)
+    assert not isinstance(client, PatientClient)
 
 
 def refusal_in(gateway, wallet, asset):

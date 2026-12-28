@@ -380,6 +380,7 @@ def test_other_proxy_settings_stay_as_they_are(proxies, before):
         ("PORT=99999", "a whole number from 1 to 65535"),
         ("DEMO_DELAY_SECONDS=x", "a whole number from 0 to 45"),
         ("DEMO_DELAY_SECONDS=60", "a whole number from 0 to 45"),
+        ("PRICE_MAX_AGE_SECONDS=0", "a whole number from 1 to 3600"),
         ("DEMO_MODE=yes", "true or false"),
         ("PAYMENT_METHOD=smart-account", "allowance or smart_account"),
     ],
