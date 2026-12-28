@@ -15,6 +15,7 @@ from gateway.plain_errors import plain_errors
 from tests.fake_rpc import GATEWAY_KEY, LATEST_LEDGER, PASSPHRASE, TOKEN
 
 TX_HASH = "ab" * 32
+NOT_CANCELLED = "Not cancelled now. The gateway's permission may still be open. Try again.\n"
 
 
 @pytest.fixture
@@ -70,7 +71,7 @@ def test_a_cancel_that_worked_shows_its_transaction(cancel, capsys):
 def test_a_cancel_that_failed_on_stellar_is_never_called_cancelled(cancel, capsys):
     with pytest.raises(SystemExit, match=f"the transaction failed: {TX_HASH}"):
         cancel(GetTransactionStatus.FAILED, None)
-    assert capsys.readouterr().out == "Not cancelled. The gateway's permission is still open.\n"
+    assert capsys.readouterr().out == NOT_CANCELLED
 
 
 def test_a_cancel_that_is_not_confirmed_says_so(cancel, capsys):
@@ -80,7 +81,7 @@ def test_a_cancel_that_is_not_confirmed_says_so(cancel, capsys):
     assert capsys.readouterr().out == said
 
 
-def test_removing_a_rule_that_failed_says_that_it_is_still_open(monkeypatch, tmp_path, capsys):
+def test_removing_a_rule_that_failed_says_that_it_may_still_be_open(monkeypatch, tmp_path, capsys):
     def refuse(account, rule_id):
         raise StellarNotReached("offline")
 
@@ -91,7 +92,7 @@ def test_removing_a_rule_that_failed_says_that_it_is_still_open(monkeypatch, tmp
     monkeypatch.setattr(customer.smart_account.SmartAccount, "remove_rule", refuse)
     with pytest.raises(StellarNotReached):
         customer.smart_account.cancel()
-    assert capsys.readouterr().out == "Not cancelled. The gateway's permission is still open.\n"
+    assert capsys.readouterr().out == NOT_CANCELLED
 
 
 @pytest.mark.parametrize(

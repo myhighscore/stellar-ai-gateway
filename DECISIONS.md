@@ -8,7 +8,7 @@ ARCH won each time.
 
 | Topic | Other document | What we built, from ARCH |
 |---|---|---|
-| Who receives payments | DEV 6.2 and 9: the gateway's own address, one key for everything | A separate address. Its secret is in `data/receiver.json`, which gateway code never opens |
+| Who receives payments | DEV 6.2 and 9 (until 28 December): the gateway's own address, one key for everything | A separate address. Its secret is in `data/receiver.json`, which gateway code never opens |
 | Highest network fee | DEV leaves the number open | 0.1 XLM. We absorb the rest |
 | Where price code lives | DEV 13: `payments/prices.py` | `gateway/rates.py`, beside billing |
 | Payment interface | DEV 3 has no way to say "this would fail" | `PaymentRefused` added |
@@ -16,7 +16,7 @@ ARCH won each time.
 | Known "no permission" errors (6 and 13) | DEV: only says `status` returns zeros | Read as zero. Any other error means "cannot read", so the request is refused |
 | Archived contract data | DEV does not say | No separate repair transaction. Stellar does it inside the payment |
 
-DEV 6.2 also says the gateway account needs a trustline. A testnet run showed it does not, because it only moves money between two others. Only the user and the receiving account get one.
+DEV 6.2 also said that the gateway account needs a trustline. A testnet run showed it does not, because it only moves money between two others. Only the user and the receiving account get one.
 
 ## Choices made while building
 
@@ -70,7 +70,7 @@ Made on 28 December 2026. [PLAN.md](PLAN.md) has the steps and the times.
 
 | Decision | Reason |
 |---|---|
-| The lead briefs each engineer, the quality manager, the release manager and the judge directly. The plan had managers with their own workers | In this session an agent cannot start another agent. The roles and the checks are the same |
+| The lead briefs each engineer, the quality manager, the release manager and the independent reviewer directly. The plan had managers with their own workers | In this session an agent cannot start another agent. The roles and the checks are the same |
 | The verified Layer 1 is marked by the branch `layer1-verified`, not by a tag | This session's access to GitHub accepts branches and refuses tags |
 | `python3 demo.py` still shows Layer 1. `--smart-account` shows Layer 2 | Layer 1 works with any wallet and is the fallback (ARCH 10). An `.env` made before Layer 2 keeps working |
 | Transactions were looked up through Stellar's RPC server (`getTransaction`) | This session cannot reach stellar.expert or Horizon. The RPC server keeps transactions for about seven days |
@@ -94,7 +94,7 @@ Made on 28 December 2026. "The account" is the user's smart account.
 | The code in the rule's name is used up in the same database step that saves the link | It can only work once. Linking again replaces the earlier link, so a user can recover after removing a rule |
 | Refused links use the code `invalid_request`, and the message names the field | DEV 4.5 lists no other code for it |
 | `demo.py --smart-account` starts the gateway with `--payment-method smart_account` | `.env` stays the source of settings, and the demonstration does not rewrite it |
-| The scripted demonstration signs as the account's owner with a software key in place of a passkey | A script cannot press a fingerprint reader. The page uses a real passkey. DEV 10.4 planned no Layer 2 script; the founders changed that |
+| The scripted demonstration signs as the account's owner with a software key in place of a passkey | A script cannot press a fingerprint reader. The page uses a real passkey. DEV 10.4 planned no Layer 2 script at first; the founders changed that |
 | The demonstration makes a new smart account each time | Every run starts from the same state and shows every step |
 | `--prove-cap` and `--prove-recipient` borrow the resource settings and the approval's one-time number from an allowed payment | A payment that the account refuses would stop at simulation. This way it reaches the network and fails there, where anyone can look it up |
 | `--prove-cancelled` accepts only "no such rule" and "expired, or for another token" as proof. The account gives the last two the same number, 3002 | A used-up budget also refuses payments, but access would still be open |
@@ -134,9 +134,9 @@ The build prints the hash of the file it made. The last command prints the hash 
 
 | Decision | Reason |
 |---|---|
-| The rule allows `RECEIVER_ADDRESS`, not the gateway's address as DEV 6.3 says | Whoever steals the gateway's key could otherwise pay the money to the gateway and send it on (ARCH 7) |
+| The rule allows `RECEIVER_ADDRESS`, not the gateway's address as DEV 6.3 first said | Whoever steals the gateway's key could otherwise pay the money to the gateway and send it on (ARCH 7) |
 | One contract serves everyone | Nobody controls it and nobody can change it. It keeps a separate list for each account and rule. A fresh clone needs neither Rust nor the Stellar CLI |
-| There is no setting to switch the limit off, so `/config` always names the contract. DEV 4.3 allows null | Nobody needs one. Layer 1 does not use the contract, and an empty `RECIPIENT_POLICY=` in an older `.env` means ours |
+| There is no setting to switch the limit off, so `/config` always names the contract. DEV 4.3 allowed null at first | Nobody needs one. Layer 1 does not use the contract, and an empty `RECIPIENT_POLICY=` in an older `.env` means ours |
 | Linking also reads the rule's list of recipients | The contract's address does not say whom the rule may pay |
 | `--prove-recipient` accepts only the policy's own error, 3245 | The gateway's account cannot hold the test dollar, so this payment would fail without the limit too, with another error |
 
@@ -176,7 +176,7 @@ Made on 28 December 2026. "The kit" is smart-account-kit 0.11.1.
 | The passkey's approval of a change is valid for 36 ledgers (180 seconds), like the transaction that carries it. The kit's default is an hour | Whoever has seen a transaction that never arrived could use the approval in one of their own. That could open a budget after the page had said that there is none |
 | Until an account is linked, the page reads its balance from Stellar and shows a budget of 0. After signing in and after each step it looks on Stellar for the gateway's rules on our account. If one is open that the number leaves out, the page says so | The gateway knows only the rule it is linked to. A rule can be open without a link, for example after a reload in the middle of "Allow". We do not look every five seconds, because it takes several simulations |
 | A browser keeps one smart account for each wallet and never replaces it. The page looks for it when the button is pressed, and again just before it saves a new one | Only the browser that made an account can remove the gateway's access to it. A second tab once replaced the first tab's account. Nobody could close that budget any more |
-| "Cancelled" is said only after a rule or an allowance was removed, and only about the account or wallet that was used. If the gateway is linked to an account of another browser, the page names it | The page once said "The gateway can take nothing more" while the gateway was paid from the other account |
+| "Cancelled" is said only after Stellar confirmed the removal, and only about the account or wallet that was used. In Layer 2 a rule was then removed. In Layer 1 the allowance was set to 0, and Stellar confirms that also for a wallet that never had one: "Cancelled" then means that nothing is open now, not that something was. If the gateway is linked to an account of another browser, the page names it | The page once said "The gateway can take nothing more" while the gateway was paid from the other account |
 | With a smart account, the throwaway wallet gets no money | It only signs in. The money goes to the smart account |
 | In both layers, "cannot be reached" stands beside the numbers, not in the notice | In the notice it covered the message that access was removed, which works without the gateway |
 | Signing out loads the page again | A step that was still running showed its result to the next wallet, and the question and the answer stayed on the page |
@@ -202,7 +202,7 @@ Made on 28 December 2026. "The kit" is smart-account-kit 0.11.1.
 ## Proposed, not built
 
 - **Refuse the `X-Payment-Asset` header until Layer 3.** Layer 1 ignores it, so a user who sends `XLM` is still charged in the default asset.
-- **Combine several small charges into one payment.** On short answers the network fee is larger than the AI cost.
+- **Pay for several answers in one payment.** On short answers the network fee is larger than the AI cost, and several answers would share one fee. We have not measured how much that saves. It is a non-goal today ([REQUIREMENTS](requirements/REQUIREMENTS.md#out-of-scope-argued-for)): several answers could then be unpaid at once, and an answer would no longer have a transaction of its own.
 - **A limit on `/demo/fund` and on sign-in attempts.** Needed before the gateway is reachable from outside this computer.
 - **Show when the permission expires on the page.** It needs a direct read of the contract's stored data.
 - **A command that lists wallets stuck because of the seven-day rule above.**

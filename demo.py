@@ -268,12 +268,21 @@ def serve(port: int, gateway_options: list[str], demo: list[str] | None) -> None
             "Ctrl+C in its window, or restart the computer if that window is gone. If it is "
             "another program, choose another PORT in .env."
         )
+    from gateway.settings import load_settings  # read now: the set-up has just made the accounts
+
+    receiver = load_settings().receiver_address
     gateway = start(PYTHON, "-m", "gateway.main", *gateway_options)
     try:
         give_up_at = time.monotonic() + START_SECONDS
-        while not our_gateway_answers(port):
+        while not our_gateway_answers(port, receiver):
             if gateway.poll() is not None:
-                sys.exit("The gateway did not start. The reason is above.")
+                reason = "The gateway did not start. The reason is above."
+                if is_in_use(port):  # taken after we looked, as when two folders start at once
+                    reason += (
+                        f" Another program took port {port} in the meantime, perhaps this "
+                        "gateway in another folder. Stop it, or choose another PORT in .env."
+                    )
+                sys.exit(reason)
             if time.monotonic() > give_up_at:
                 sys.exit(
                     f"After {START_SECONDS} seconds the gateway does not answer at {address}. "
@@ -305,12 +314,17 @@ def is_in_use(port: int) -> bool:
         return False
 
 
-def our_gateway_answers(port: int) -> bool:
-    """Another program can take the port after we looked, so listening is not enough."""
+def our_gateway_answers(port: int, receiver: str) -> bool:
+    """Another program can take the port after we looked, so listening is not enough.
+
+    It can be the gateway of another folder. That one is paid at another address, and the
+    customer of this folder would ask it, while our own gateway could not start.
+    """
     connection = http.client.HTTPConnection("localhost", port, timeout=2)  # never uses a proxy
     try:
-        connection.request("GET", "/healthz")
-        return json.loads(connection.getresponse().read(100)) == {"status": "ok"}
+        connection.request("GET", "/config")
+        config = json.loads(connection.getresponse().read())
+        return isinstance(config, dict) and config.get("receiver_address") == receiver
     except (OSError, http.client.HTTPException, ValueError):
         return False
     finally:

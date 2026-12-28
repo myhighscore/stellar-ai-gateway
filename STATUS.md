@@ -1,33 +1,43 @@
 # Status
 
-Written 28 December 2026 for commit `4c082d8`, with the corrections up to `57820be`. Everything is on Stellar testnet.
+Written 28 December 2026. Everything is on Stellar testnet.
+
+| Branch | What it has, on 28 December |
+|---|---|
+| `main` | Layers 1 and 2 |
+| `after-layer2` | The same, with later corrections to the gateway, the simulated customers, the proofs and the page. Not on `main` yet |
+| `documents` | `after-layer2`, with these documents. Not on `main` yet |
+| `layer1-verified`, `layer2-verified` | The states to go back to. They do not change |
 
 **Both layers work end to end with the demo model and DUSD, our own test dollar.** Layer 1 is the allowance. It has also worked with Claude Haiku 5.5 paid in Circle's testnet USDC. Layer 2 is the smart account with a daily budget. It has run only on Linux, and only with a software key or Chrome's simulated passkey device.
 
 **Never run:** the OpenAI model, the Varial extension, a passkey on a real device, a smart account that pays for a real model or in Circle's USDC, Layer 2 on Windows, and anything on macOS.
 
-**Automated tests:** 284 passed with `python3 demo.py --test`, in 19 seconds.
+**Automated tests:** 284 passed with `python3 demo.py --test`, on the branch `documents`.
 
 ## Independent check
 
-Five testers, all AI agents who wrote none of the code, tested in three rounds on 28 December. The project also has AI agents as engineers and as release manager, who wrote this file ([PLAN.md](PLAN.md)). [TEST_CASES.md](requirements/TEST_CASES.md#11-run-log) has every result, with its commit.
+The testers were six AI agents, not people. None of them had written the code. They tested in four rounds on 28 December, each in clones of its own, all on one cloud Linux computer. The engineers and the release manager, who wrote this file, are AI agents too ([PLAN.md](PLAN.md)). The only runs by people that we have on record are the founders' own, of Layer 1 ([VERIFICATION.md](VERIFICATION.md)). [TEST_CASES.md](requirements/TEST_CASES.md#11-run-log) has every result, with its commit.
 
 | | Pass | Fail | Blocked | Cut |
 |---|---|---|---|---|
 | The 176 tests of the plan | 142 | 1 | 15 | 18 |
-| 146 more checks | 109 | 37 | 0 | 0 |
+| 168 more checks | 134 | 34 | 0 | 0 |
 
-A test that was run again counts once, with its newest result. In the second and third round no answer was paid twice, and no payment was lost.
+A test that was run again counts once, with its newest result. From the second round on, no answer was paid twice, and no payment was lost.
 
 ### Open faults
 
-These 38 rows are the open faults of that count. [The list with every test](requirements/TEST_CASES.md#11-run-log) is in the run log.
+These 35 rows are the open faults of that count. A fault that was corrected stays here until a tester has repeated it. [The list with every test](requirements/TEST_CASES.md#11-run-log) is in the run log.
 
 | Fault | State |
 |---|---|
 | The page can say something false about a budget, for example "0.00" while 0.10 is open, or another amount than the one that was allowed. It happens after a reload, a sign-out or a change of the form in the middle of a step, or when a transaction arrives late. No money was taken without an open permission | Corrected after `4590991`. Not tested again yet by a tester |
-| `demo.py` gave a traceback or useless advice after `kill -9`, with an old `.venv`, with files of another user, or when started twice at once. Another user of the computer could read a new key for a moment | Corrected up to `2cbbe33`. Being tested again |
-| The automated tests missed 30 of 76 mistakes that a tester built into the code | Tests added up to `2cbbe33`. Being tested again |
+| `demo.py` emptied the folder that a linked `.venv` leads to (START-F6), and gave a traceback for a file named `.venv` (START-21) | Corrected in `1d43721`, with an automated test. Not tested again yet by a tester |
+| With Python 3.14, `--cancel` said that there is nothing to cancel while a permission was open, if `data/` belonged to another user (START-F4) | Corrected in `bd1710e`, with an automated test. Not tested again yet by a tester |
+| `demo.py` ends in a traceback when only the database belongs to another user, or when a lock file was damaged by hand, and in an error of npm when it is started right after a `kill -9` during npm (START-F5, START-F10, START-F12) | Open. For the last one, the next run works |
+| After an update from Layer 1, a second gateway can start beside the old one, and `data/` keeps its old rights (START-F2, START-F3) | Known limits. [docs/DETAILS.md](docs/DETAILS.md#if-something-goes-wrong) says what to do |
+| The automated tests missed 11 of 63 mistakes that a tester built into the code: 2 of 30 old ones, 9 of 33 new ones | Tests for three of them, the worst among them, added in `7d6621e`. Eight are open |
 | 45 or 90 questions at once from one wallet stop the gateway for everybody, for 14 to 30 seconds (EXTRA-5) | Corrected in `0b9d48a`: three may wait, and the next gets 429. Tested again by the engineer, not yet by a tester |
 | Some refusals name the wrong cause or amount: after an unpaid answer, with an empty smart account, or when the gateway has no XLM (NFR-6a, BUSY-4, EXTRA-19) | Corrected in `7fed9c0`. Tested again by the engineer, not yet by a tester |
 | If an AI company answers with something that is not JSON, the error is 500 and not 502 (EXTRA-27). Nothing is charged | Corrected in `1e500a0`. Tested again by the engineer, not yet by a tester |
@@ -39,6 +49,7 @@ Each of these failed in one round and passed in a later one.
 
 | Fault | Corrected in | Passed at |
 |---|---|---|
+| `demo.py` gave a traceback or useless advice after `kill -9`, with an old `.venv`, with files of another user, or when started twice at once (ten of the START rows). Another user of the computer could read a new key for a moment (START-24) | Commits up to `2cbbe33` | `2cbbe33` |
 | Two gateways started in one folder collected one answer twice (EXTRA-7) | `bc6a71e` | `654e8da` |
 | On a busy testnet, the page's transactions were lost (FR-14a) | `3b8f411` | `654e8da` |
 | A budget that renews every two minutes was accepted as a daily one (ATTACK-15) | `71f3050` | `654e8da` |
@@ -64,7 +75,8 @@ The release manager ran these on one cloud Linux computer (Python 3.13.18, Node 
 | `python3 demo.py --test`, after the Python in `.venv` had been taken away | `1185c89` | Pass. `.venv` was made again, and 251 tests passed |
 | [L2_PASSKEY_TEST.md](L2_PASSKEY_TEST.md), steps 4 to 21, with the simulated device | `4c082d8` | Pass. Every quoted sentence is what the page shows |
 | [WALLET_TEST.md](WALLET_TEST.md), steps 8 to 18. A small program of ours took the place of Varial, so this says nothing about Varial itself | `4c082d8` in DUSD, `5a1222c` in Circle's testnet USDC | Pass. Every quoted text is what the page shows |
-| Every `demo.py` command in the README, in a fresh clone with empty package caches. The first `python3 demo.py` took 2 minutes 45 seconds, the first `--smart-account` 59 seconds | `5a1222c` | Pass. The transactions are [below](#28-december-both-layers) |
+| Every `demo.py` command that the README then had, in a fresh clone with empty package caches. The first `python3 demo.py` took 2 minutes 45 seconds, the first `--smart-account` 59 seconds | `5a1222c` | Pass. The transactions are [below](#28-december-both-layers) |
+| The page with a smart account and the simulated device: sign in, create the account, add 5 test dollars, allow 0.10, ask. The picture in [README.md](README.md) is from this run | `69a8ece` | Pass. The payment of 0.0116656 is [081be1d5…](https://stellar.expert/explorer/testnet/tx/081be1d570e2af17a43c0f3ac454ef3994d131ca096c107d50b1f12820caa6c0) |
 | Ctrl+C in the first run while it made `.venv`, installed, built the page and checked the accounts, and right after an answer | `654e8da`, and with `--smart-account` after an answer `5a1222c` | Pass. The same command went on each time, and the open answer was paid first |
 | Stellar away at the start, and all transactions lost during a payment | `5a1222c` | Pass. The demo stopped and said so. The next run paid the open answer first and finished |
 

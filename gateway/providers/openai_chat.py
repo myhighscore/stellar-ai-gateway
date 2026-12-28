@@ -29,14 +29,21 @@ class OpenAIProvider:
             raise ProviderError("the reply is not an answer in JSON")
         if reply.usage is None or not reply.choices:
             raise ProviderError("no usage or no choices in the reply")
-        choice = reply.choices[0]
-        details = reply.usage.prompt_tokens_details
-        return Completion(
-            text=choice.message.content or choice.message.refusal or "",
-            finish_reason=FINISH_REASONS.get(choice.finish_reason, "stop"),
-            usage=Usage(
-                input_tokens=reply.usage.prompt_tokens,  # already includes cached tokens
-                cached_input_tokens=(details.cached_tokens or 0) if details else 0,
-                output_tokens=reply.usage.completion_tokens,
-            ),
-        )
+        try:
+            return _completion(reply)
+        except (AttributeError, TypeError) as error:  # JSON with holes, such as "usage": {}
+            raise ProviderError("a part of the answer is missing in the reply") from error
+
+
+def _completion(reply: ChatCompletion) -> Completion:
+    choice = reply.choices[0]
+    details = reply.usage.prompt_tokens_details
+    return Completion(
+        text=choice.message.content or choice.message.refusal or "",
+        finish_reason=FINISH_REASONS.get(choice.finish_reason, "stop"),
+        usage=Usage(
+            input_tokens=reply.usage.prompt_tokens,  # already includes cached tokens
+            cached_input_tokens=(details.cached_tokens or 0) if details else 0,
+            output_tokens=reply.usage.completion_tokens,
+        ),
+    )

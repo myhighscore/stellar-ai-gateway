@@ -73,8 +73,8 @@ def say_if_still_open() -> Iterator[None]:
     except TransactionStillPendingError:  # it was sent, and can still enter a ledger
         print("The cancel is not confirmed. The gateway's permission may still be open.")
         raise
-    except SdkError:
-        print("Not cancelled. The gateway's permission is still open.")
+    except SdkError:  # it may have been closed before, which we cannot see without Stellar
+        print("Not cancelled now. The gateway's permission may still be open. Try again.")
         raise
 
 
