@@ -9,6 +9,7 @@ from typing import Any
 
 from stellar_sdk import (
     Account,
+    Address,
     Keypair,
     SorobanServer,
     TransactionBuilder,
@@ -31,8 +32,8 @@ from gateway.store import Store
 # A signature outlives its 60-second transaction: 20 ledgers are about 100 seconds.
 SIGNATURE_LIFETIME_LEDGERS = 20
 
-# The account and the policy answer with these when the rule does not exist.
-RULE_NOT_FOUND = ("contract_error_3000", "contract_error_3220")
+# The account and its two policies answer with these when they do not know the rule.
+RULE_NOT_FOUND = ("contract_error_3000", "contract_error_3220", "contract_error_3240")
 
 
 class SmartAccountPayment(AllowancePayment):
@@ -74,6 +75,12 @@ class SmartAccountPayment(AllowancePayment):
     def read_rule(self, account: str, rule_id: int) -> tuple[dict | None, int]:
         """Return the rule, or None if there is no such rule, and the latest ledger."""
         return self._read_contract(account, "get_context_rule", [scval.to_uint32(rule_id)])
+
+    def read_recipients(self, policy: str, account: str, rule_id: int) -> list[Address] | None:
+        """Who a recipient policy lets this rule pay. None if it does not know the rule."""
+        args = [scval.to_uint32(rule_id), scval.to_address(account)]
+        recipients, _ = self._read_contract(policy, "get_recipients", args)
+        return recipients
 
     def program_hash(self, contract: str) -> str | None:
         """Which program a contract runs. None if it does not exist or has no program hash."""

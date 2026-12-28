@@ -40,10 +40,12 @@ def test_example_settings_match_the_defaults():
 
 
 def test_an_env_file_from_before_layer_2_still_works(tmp_path):
-    settings = load_settings(tmp_path / "missing.env")
+    env = tmp_path / ".env"
+    env.write_text("RECIPIENT_POLICY=\n")  # .env.example had it empty for a while
+    settings = load_settings(env)
     assert settings.payment_method == "allowance"
     assert settings.spending_limit_policy == DEFAULTS["SPENDING_LIMIT_POLICY"]
-    assert settings.recipient_policy == ""
+    assert settings.recipient_policy == DEFAULTS["RECIPIENT_POLICY"]
 
 
 def test_settings_do_not_print_secrets(tmp_path):

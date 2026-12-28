@@ -31,6 +31,7 @@ TOKEN = contract_address("token")
 ACCOUNT = contract_address("smart account")
 RULE_ID = 1
 GATEWAY_KEY = Keypair.random()
+RECEIVER = Keypair.random().public_key
 CONTRACTS = load_settings(Path("no such file"))  # the default addresses of the Layer 2 programs
 
 
@@ -106,13 +107,14 @@ class SmartAccountRpc(FakeRpc):
     def __init__(self):
         super().__init__()
         self.spending_history = []  # (units, ledger)
+        self.recipients = [RECEIVER]  # None: the recipient policy does not know the rule
         self.removed = False
         self.program_hash = CONTRACTS.account_wasm_hash
         self.rule = {
             "context_type": scval.to_enum("CallContract", scval.to_address(TOKEN)),
             "id": scval.to_uint32(RULE_ID),
             "name": scval.to_string("gw-0123456789abcdef"),
-            "policies": scval.to_vec([scval.to_address(CONTRACTS.spending_limit_policy)]),
+            "policies": addresses(CONTRACTS.spending_limit_policy, CONTRACTS.recipient_policy),
             "signers": scval.to_vec([ed25519_signer(CONTRACTS.ed25519_verifier, GATEWAY_KEY)]),
             "valid_until": scval.to_uint32(LATEST_LEDGER + 1000),
         }
@@ -129,6 +131,9 @@ class SmartAccountRpc(FakeRpc):
         elif function == "get_spending_limit_data":
             error = "HostError: Error(Contract, #3220)" if self.removed else None
             answer = self._limits()
+        elif function == "get_recipients":
+            error = "HostError: Error(Contract, #3240)" if self.recipients is None else None
+            answer = addresses(*self.recipients or [])
         elif args[-1] > self.balance:
             error = "HostError: Error(Contract, #10)"
         else:
@@ -182,6 +187,10 @@ class SmartAccountRpc(FakeRpc):
                 "spending_limit": scval.to_int128(self.allowance),
             }
         )
+
+
+def addresses(*each: str) -> xdr.SCVal:
+    return scval.to_vec([scval.to_address(address) for address in each])
 
 
 def unsigned_entry(envelope) -> str:

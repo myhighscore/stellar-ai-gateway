@@ -65,7 +65,7 @@ class SmartAccount:
         return cls(config, address, owner)
 
     def add_gateway_rule(self, name: str) -> tuple[int, str]:
-        """Let the gateway spend 0.10 a day of one token, for seven days."""
+        """Let the gateway take 0.10 a day of one token, for seven days, to one address only."""
         latest = SorobanServer(self._config["rpc_url"]).get_latest_ledger().sequence
         gateway = Keypair.from_public_key(self._config["gateway_address"])
         daily_budget = scval.to_struct(
@@ -74,7 +74,13 @@ class SmartAccount:
                 "spending_limit": scval.to_int128(GRANT_UNITS),
             }
         )
-        policy = scval.to_address(self._config["spending_limit_policy"])
+        receiver = scval.to_address(self._config["receiver_address"])
+        policies = {
+            scval.to_address(self._config["spending_limit_policy"]): daily_budget,
+            scval.to_address(self._config["recipient_policy"]): scval.to_struct(
+                {"recipients": scval.to_vec([receiver])}
+            ),
+        }
         token = scval.to_address(self._config["assets"][0]["contract"])
         rule, link = self._call_as_owner(
             "add_context_rule",
@@ -83,7 +89,7 @@ class SmartAccount:
                 scval.to_string(name),
                 scval.to_uint32(latest + SEVEN_DAYS_IN_LEDGERS),
                 scval.to_vec([ed25519_signer(self._config["ed25519_verifier"], gateway)]),
-                scval.to_map({policy: daily_budget}),
+                scval.to_map(policies),
             ],
         )
         return rule["id"], link
@@ -143,7 +149,8 @@ def run_demo(gateway: str, keep_grant: bool) -> None:
     code = post(f"{gateway}/v1/permission/code", {}, token)
     rule_id, link = account.add_gateway_rule(code["rule_name"])
     account.save(rule_id)
-    print(f"4. Added a rule: the gateway may spend up to 0.10 {asset} a day for seven days")
+    print(f"4. Added a rule: the gateway may take up to 0.10 {asset} a day for seven days,")
+    print(f"   and only to its receiving address {config['receiver_address']}")
     print(f"   {link}")
 
     post(f"{gateway}/v1/permission/link", {"account": account.address, "rule_id": rule_id}, token)

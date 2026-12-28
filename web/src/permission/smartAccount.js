@@ -146,20 +146,14 @@ function gatewaySigner(config) {
   return createEd25519Signer(config.ed25519_verifier, key);
 }
 
-/** What Stellar checks on every payment: the daily budget and, if set up, who is paid. */
+/** What Stellar checks on every payment: the daily budget, and that only we are paid. */
 function policies(kit, config, units) {
   const budget = createSpendingLimitParams(units, LEDGERS_PER_DAY);
-  const rules = new Map([
+  const recipients = [Address.fromString(config.receiver_address)];
+  return new Map([
     [config.spending_limit_policy, kit.convertPolicyParams('spending_limit', budget)],
+    [config.recipient_policy, nativeToScVal({ recipients }, { type: { recipients: ['symbol'] } })],
   ]);
-  if (config.recipient_policy) {
-    const recipients = [Address.fromString(config.receiver_address)];
-    rules.set(
-      config.recipient_policy,
-      nativeToScVal({ recipients }, { type: { recipients: ['symbol'] } }),
-    );
-  }
-  return rules;
 }
 
 /** Ask for the passkey, send the change, and wait until it is on the ledger. */

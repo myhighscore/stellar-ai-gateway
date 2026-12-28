@@ -24,13 +24,17 @@ from tests.fake_rpc import (
     GATEWAY_KEY,
     LATEST_LEDGER,
     PASSPHRASE,
+    RECEIVER,
     RULE_ID,
     TOKEN,
     SmartAccountRpc,
+    addresses,
     contract_address,
 )
 
-SETTINGS = dataclasses.replace(CONTRACTS, gateway_secret=GATEWAY_KEY.secret)
+SETTINGS = dataclasses.replace(
+    CONTRACTS, gateway_secret=GATEWAY_KEY.secret, receiver_address=RECEIVER
+)
 
 
 @pytest.fixture
@@ -42,12 +46,11 @@ def rpc():
 def layer2(gateway, rpc):
     """The test gateway, paying from smart accounts."""
     store = Store(gateway.db_path)
-    receiver = Keypair.random().public_key
     gateway.payment = SmartAccountPayment(
         rpc,
         PASSPHRASE,
         GATEWAY_KEY,
-        receiver,
+        RECEIVER,
         {ASSET: TOKEN},
         store,
         SETTINGS.ed25519_verifier,
@@ -121,15 +124,15 @@ def test_every_wrong_field_is_refused_by_name(layer2, rpc, token):  # A-L2-2
     name_rule(layer2, rpc, token)
     gateway_signer = ed25519_signer(SETTINGS.ed25519_verifier, GATEWAY_KEY)
     other_signer = ed25519_signer(SETTINGS.ed25519_verifier, Keypair.random())
-    limit = scval.to_address(SETTINGS.spending_limit_policy)
-    unknown = scval.to_address(contract_address("unknown policy"))
+    limit, recipient = SETTINGS.spending_limit_policy, SETTINGS.recipient_policy
     other_token = scval.to_address(contract_address("another token"))
     wrong = [
         ("signers", scval.to_vec([gateway_signer, other_signer])),
         ("signers", scval.to_vec([other_signer])),
-        ("policies", scval.to_vec([])),
-        ("policies", scval.to_vec([unknown])),
-        ("policies", scval.to_vec([limit, unknown])),
+        ("policies", addresses()),
+        ("policies", addresses(limit)),
+        ("policies", addresses(recipient)),
+        ("policies", addresses(limit, recipient, contract_address("unknown policy"))),
         ("context_type", scval.to_enum("CallContract", other_token)),
         ("context_type", scval.to_enum("Default", None)),
         ("valid_until", scval.to_uint32(LATEST_LEDGER - 1)),
@@ -153,15 +156,13 @@ def test_every_wrong_field_is_refused_by_name(layer2, rpc, token):  # A-L2-2
     assert link(layer2, token).status_code == 200
 
 
-def test_the_recipient_policy_is_required_when_it_is_set(layer2, rpc, token):
-    recipient_policy = contract_address("recipient policy")
-    settings = dataclasses.replace(SETTINGS, recipient_policy=recipient_policy)
-    layer2.linking = Linking(layer2.payment, layer2.store, settings, ASSET, TOKEN)
-    layer2.start()
+def test_a_rule_may_pay_only_our_receiving_address(layer2, rpc, token):  # FR-16b
     name_rule(layer2, rpc, token)
-    assert "because of its policies." in refusal(link(layer2, token))
-    both = [recipient_policy, SETTINGS.spending_limit_policy]
-    rpc.rule["policies"] = scval.to_vec([scval.to_address(policy) for policy in both])
+    thief = Keypair.random().public_key
+    for recipients in (None, [], [thief], [GATEWAY_KEY.public_key], [RECEIVER, thief]):
+        rpc.recipients = recipients
+        assert "because of its recipients." in refusal(link(layer2, token))
+    rpc.recipients = [RECEIVER]
     assert link(layer2, token).status_code == 200
 
 
@@ -255,6 +256,5 @@ def test_config_names_the_layer_2_programs_only_in_layer_2():
     assert not names & set(public_config(SETTINGS, asset, TOKEN))
     layer_2 = dataclasses.replace(SETTINGS, payment_method="smart_account")
     config = public_config(layer_2, asset, TOKEN)
-    assert names <= set(config)
-    assert config["recipient_policy"] is None
+    assert all(config[name] == getattr(SETTINGS, name) for name in names)
     assert GATEWAY_KEY.secret not in str(config)

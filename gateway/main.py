@@ -279,7 +279,7 @@ def public_config(settings: Settings, asset: Asset, contract: str) -> dict:
             "webauthn_verifier": settings.webauthn_verifier,
             "ed25519_verifier": settings.ed25519_verifier,
             "spending_limit_policy": settings.spending_limit_policy,
-            "recipient_policy": settings.recipient_policy or None,
+            "recipient_policy": settings.recipient_policy,
         }
     return config
 

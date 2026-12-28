@@ -37,10 +37,9 @@ class Linking:
         self._context = ["CallContract", Address(token_contract)]
         gateway_key = Keypair.from_secret(settings.gateway_secret).raw_public_key()
         self._signers = [["External", Address(settings.ed25519_verifier), gateway_key]]
-        policies = [settings.spending_limit_policy]
-        if settings.recipient_policy:
-            policies.append(settings.recipient_policy)
-        self._policies = sorted(policies)
+        self._policies = sorted([settings.spending_limit_policy, settings.recipient_policy])
+        self._recipient_policy = settings.recipient_policy
+        self._recipients = [Address(settings.receiver_address)]
 
     def router(self, signed_in_wallet: Callable, json_body: Callable) -> APIRouter:
         router = APIRouter()
@@ -89,6 +88,9 @@ class Linking:
             raise _wrong("signers", "The gateway's key must be the only signer of the rule.")
         if sorted(policy.address for policy in rule["policies"]) != self._policies:
             raise _wrong("policies", "The rule must have exactly the policies in /config.")
+        recipients = self._payment.read_recipients(self._recipient_policy, account, rule_id)
+        if recipients != self._recipients:
+            raise _wrong("recipients", "The rule must pay only the receiver_address in /config.")
         if is_expired(rule, latest_ledger):
             raise _wrong("valid_until", "The rule has expired.")
         return rule["name"]

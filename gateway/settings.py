@@ -21,6 +21,8 @@ DEFAULTS = {
     "WEBAUTHN_VERIFIER": "CC7EKIHQP3TN4CARQDND6CEOY2UXLWWC2X5GHTD5NLAT7BG5GPZIOM3F",
     "ED25519_VERIFIER": "CAAVTMCBXEIBPR64EAASKFXERVPYFZA2JYP5A3BG6PESWEFUJX5IHKN4",
     "SPENDING_LIMIT_POLICY": "CC3CEYQAP6NPNFIYSWL5MVZRCPJZGWX4XO7WDEJOUVGO2FZX5OONYPA5",
+    # OpenZeppelin's program, deployed unchanged by us. DECISIONS.md says how to build it again.
+    "RECIPIENT_POLICY": "CDG4KCV4A7WEV4RKGJMYCCBCGX7WMQN3H5VOT5UV4IMYJBPYYQE2SKIS",
 }
 
 
@@ -86,7 +88,7 @@ def load_settings(path: Path = ENV_FILE) -> Settings:
         webauthn_verifier=env["WEBAUTHN_VERIFIER"],
         ed25519_verifier=env["ED25519_VERIFIER"],
         spending_limit_policy=env["SPENDING_LIMIT_POLICY"],
-        recipient_policy=env.get("RECIPIENT_POLICY", ""),
+        recipient_policy=env["RECIPIENT_POLICY"],
         gateway_secret=env.get("GATEWAY_SECRET", ""),
         demo_issuer_secret=env.get("DEMO_ISSUER_SECRET", ""),
         openai_api_key=env.get("OPENAI_API_KEY", ""),
