@@ -171,6 +171,8 @@ async function gatewayRules(stellar, kit, known = [OWNER_RULE]) {
       if (rule) seen += 1;
       if (rule?.signers.some((signer) => signersEqual(signer, gateway))) found.push(id);
     }
+    // Never say that there is no rule when we have not seen them all.
+    if (seen < count) throw new Error('not every rule of this smart account was found.');
     return found;
   });
 }
