@@ -21,7 +21,7 @@ SAVED_CONFIG = ROOT / "data" / "demo_config.json"
 EXPLORER = "https://stellar.expert/explorer/testnet/tx/"
 GRANT_UNITS = 1_000_000  # 0.10
 SEVEN_DAYS_IN_LEDGERS = 120_960  # one ledger takes about five seconds
-QUESTIONS = ["What is a Stellar allowance?", "Who can cancel it?"]
+QUESTIONS = ["How do I pay for this answer?", "Who can stop the payments?"]
 
 
 class Customer:
@@ -104,6 +104,9 @@ def run_demo(gateway: str, keep_grant: bool) -> None:
     print("5. Cancelled the permission directly on Stellar")
     print(f"   {customer.cancel()}")
     show_refusal(gateway, token, step=6)
+    print(
+        "\nTo see a daily budget in the user's own smart account, run: python3 demo.py --smart-account"
+    )
 
 
 def show_paid_answers(gateway: str, token: str, asset: str, first_step: int) -> None:
