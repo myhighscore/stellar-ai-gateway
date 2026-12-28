@@ -32,9 +32,12 @@ WRONG_RECIPIENT = 3245
 class SmartAccountProver(Prover):
     def __init__(self):
         super().__init__()
-        if not ACCOUNT_FILE.exists():
-            raise SystemExit("There is no smart account yet. Run: python3 demo.py --smart-account")
-        saved = json.loads(ACCOUNT_FILE.read_text())
+        try:  # not exists(): Python 3.14 answers False for a file of another user
+            saved = json.loads(ACCOUNT_FILE.read_text())
+        except FileNotFoundError:
+            raise SystemExit(
+                "There is no smart account yet. Run: python3 demo.py --smart-account"
+            ) from None
         self.account, self.rule_id = saved["account"], saved["rule_id"]
         self.signer = smart_account_signer(
             self.account, self.rule_id, self.gateway, self.settings.ed25519_verifier

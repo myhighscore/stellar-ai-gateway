@@ -201,9 +201,12 @@ def run_check(option: str) -> None:
 
 
 def cancel() -> None:
-    if not ACCOUNT_FILE.exists():
-        raise SystemExit("There is nothing to cancel. Run python3 demo.py --smart-account first.")
-    saved = json.loads(ACCOUNT_FILE.read_text())
+    try:  # not exists(): Python 3.14 answers False for a file of another user
+        saved = json.loads(ACCOUNT_FILE.read_text())
+    except FileNotFoundError:
+        raise SystemExit(
+            "There is nothing to cancel. Run python3 demo.py --smart-account first."
+        ) from None
     owner = Keypair.from_secret(saved["owner_secret"])
     account = SmartAccount(saved["config"], saved["account"], owner)
     try:

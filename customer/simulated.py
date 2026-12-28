@@ -167,9 +167,11 @@ def main() -> None:
     options = parser.parse_args()
 
     if options.cancel:
-        if not SAVED_CONFIG.exists():
-            raise SystemExit("There is nothing to cancel yet. Run python3 demo.py first.")
-        link = Customer(json.loads(SAVED_CONFIG.read_text())).cancel()
+        try:  # not exists(): Python 3.14 answers False for a file of another user
+            saved = SAVED_CONFIG.read_text()
+        except FileNotFoundError:
+            raise SystemExit("There is nothing to cancel yet. Run python3 demo.py first.") from None
+        link = Customer(json.loads(saved)).cancel()
         print(f"Cancelled directly on Stellar, without the gateway:\n{link}")
     else:
         run_demo(f"http://localhost:{load_settings().port}", options.keep_grant)

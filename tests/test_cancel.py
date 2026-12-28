@@ -8,6 +8,8 @@ from stellar_sdk import Keypair, scval, xdr
 from stellar_sdk.soroban_rpc import GetTransactionStatus
 
 import customer.simulated
+import customer.smart_account
+import tools.prove_smart_account
 from gateway.plain_errors import plain_errors
 from tests.fake_rpc import GATEWAY_KEY, LATEST_LEDGER, PASSPHRASE, TOKEN
 
@@ -68,3 +70,28 @@ def test_a_cancel_that_failed_on_stellar_is_never_called_cancelled(cancel, capsy
     with pytest.raises(SystemExit, match=f"the transaction failed: {TX_HASH}"):
         cancel(GetTransactionStatus.FAILED, None)
     assert "Cancelled" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("program", "file", "options"),
+    [
+        (customer.simulated, "SAVED_CONFIG", ["--cancel"]),
+        (customer.smart_account, "ACCOUNT_FILE", ["--cancel"]),
+        (tools.prove_smart_account, "ACCOUNT_FILE", ["--cancelled"]),
+    ],
+)
+def test_only_a_missing_file_means_that_nothing_is_open(
+    monkeypatch, tmp_path, program, file, options
+):
+    def refuse():
+        raise PermissionError(13, "Permission denied", "/project/data/saved.json")
+
+    monkeypatch.setattr("tools.prove.Prover.__init__", lambda self: None)
+    monkeypatch.setattr("sys.argv", ["program", *options])
+    monkeypatch.setattr(program, file, tmp_path / "missing.json")
+    with pytest.raises(SystemExit, match="There is no"), plain_errors():
+        program.main()
+    # A file of another user, as Python 3.14 shows it.
+    monkeypatch.setattr(program, file, SimpleNamespace(exists=lambda: False, read_text=refuse))
+    with pytest.raises(SystemExit, match="may not read or write /project/data"), plain_errors():
+        program.main()
