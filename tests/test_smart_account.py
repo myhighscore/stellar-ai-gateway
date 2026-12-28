@@ -156,6 +156,15 @@ def test_every_wrong_field_is_refused_by_name(layer2, rpc, token):  # A-L2-2
     assert link(layer2, token).status_code == 200
 
 
+def test_a_daily_budget_must_be_for_a_day(layer2, rpc, token):
+    name_rule(layer2, rpc, token)
+    for period in (24, 17_279, 17_281):  # 24 ledgers are two minutes
+        rpc.period_ledgers = period
+        assert "because of its budget period." in refusal(link(layer2, token))
+    rpc.period_ledgers = 17_280
+    assert link(layer2, token).status_code == 200
+
+
 def test_a_rule_may_pay_only_our_receiving_address(layer2, rpc, token):  # FR-16b
     name_rule(layer2, rpc, token)
     thief = Keypair.random().public_key

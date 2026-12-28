@@ -71,6 +71,7 @@ Made on 28 December 2026. "The account" is the user's smart account.
 | A wallet with no linked account has balance 0 and cap 0 | The user gets a 402 that says what to do, not a server error |
 | The program hash is checked before anything else when linking | Another program could give any answer to the other questions |
 | A rule must have exactly the two policies in `/config`: the daily budget and the recipient limit | An unknown policy could block a payment we already earned. Without one of ours, a limit we promise the user would be missing |
+| A rule is linked only if its budget counts 17,280 ledgers, about 24 hours | We call it a daily budget. A rule with 24 ledgers would allow the whole budget again every two minutes |
 | The code in the rule's name is used up in the same database step that saves the link | It can only work once. Linking again replaces the earlier link, so a user can recover after removing a rule |
 | Refused links use the code `invalid_request`, and the message names the field | DEV 4.5 lists no other code for it |
 | `demo.py --smart-account` starts the gateway with `--payment-method smart_account` | `.env` stays the source of settings, and the demonstration does not rewrite it |

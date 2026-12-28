@@ -121,6 +121,7 @@ class SmartAccountRpc(FakeRpc):
 
     def __init__(self):
         super().__init__()
+        self.period_ledgers = 17_280
         self.spending_history = []  # (units, ledger)
         self.recipients = [RECEIVER]  # None: the recipient policy does not know the rule
         self.removed = False
@@ -201,7 +202,7 @@ class SmartAccountRpc(FakeRpc):
         return scval.to_struct(
             {
                 "cached_total_spent": scval.to_int128(0),
-                "period_ledgers": scval.to_uint32(17_280),
+                "period_ledgers": scval.to_uint32(self.period_ledgers),
                 "spending_history": scval.to_vec(history),
                 "spending_limit": scval.to_int128(self.allowance),
             }

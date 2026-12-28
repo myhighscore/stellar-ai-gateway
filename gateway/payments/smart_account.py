@@ -60,12 +60,9 @@ class SmartAccountPayment(AllowancePayment):
         if link is None:
             return PermissionStatus(user, balance=0, cap_remaining=0, expires_ledger=None)
 
-        account = scval.to_address(link["payer"])
-        balance = self._read_amount(asset, "balance", [account])
+        balance = self._read_amount(asset, "balance", [scval.to_address(link["payer"])])
         rule, _ = self.read_rule(link["payer"], link["rule_id"])
-        limits, latest_ledger = self._read_contract(
-            self._policy, "get_spending_limit_data", [scval.to_uint32(link["rule_id"]), account]
-        )
+        limits, latest_ledger = self.read_limits(link["payer"], link["rule_id"])
         if rule is None or limits is None:
             return PermissionStatus(link["payer"], balance, 0, None)
         expired = is_expired(rule, latest_ledger)
@@ -75,6 +72,11 @@ class SmartAccountPayment(AllowancePayment):
     def read_rule(self, account: str, rule_id: int) -> tuple[dict | None, int]:
         """Return the rule, or None if there is no such rule, and the latest ledger."""
         return self._read_contract(account, "get_context_rule", [scval.to_uint32(rule_id)])
+
+    def read_limits(self, account: str, rule_id: int) -> tuple[dict | None, int]:
+        """Return the rule's budget with its payments, or None, and the latest ledger."""
+        args = [scval.to_uint32(rule_id), scval.to_address(account)]
+        return self._read_contract(self._policy, "get_spending_limit_data", args)
 
     def read_recipients(self, policy: str, account: str, rule_id: int) -> list[Address] | None:
         """Who a recipient policy lets this rule pay. None if it does not know the rule."""

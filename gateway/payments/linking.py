@@ -19,6 +19,7 @@ from gateway.store import Store
 
 CODE_LIFETIME_SECONDS = 10 * 60
 LARGEST_RULE_ID = 2**32 - 1
+ONE_DAY_IN_LEDGERS = 17_280  # one ledger takes about five seconds
 
 
 class Linking:
@@ -88,6 +89,9 @@ class Linking:
             raise _wrong("signers", "The gateway's key must be the only signer of the rule.")
         if sorted(policy.address for policy in rule["policies"]) != self._policies:
             raise _wrong("policies", "The rule must have exactly the policies in /config.")
+        limits, _ = self._payment.read_limits(account, rule_id)
+        if limits is None or limits["period_ledgers"] != ONE_DAY_IN_LEDGERS:
+            raise _wrong("budget period", "It must be 17280 ledgers, which is about 24 hours.")
         recipients = self._payment.read_recipients(self._recipient_policy, account, rule_id)
         if recipients != self._recipients:
             raise _wrong("recipients", "The rule must pay only the receiver_address in /config.")
