@@ -50,16 +50,39 @@ class Settings:
     anthropic_api_key: str = field(repr=False)
 
 
+def env_file_lines(path: Path = ENV_FILE) -> list[str]:
+    """Windows programs may put an invisible mark before the first line. utf-8-sig skips it."""
+    try:
+        return path.read_text(encoding="utf-8-sig").splitlines()
+    except UnicodeDecodeError:  # such as UTF-16, which ">" writes in Windows PowerShell
+        raise SystemExit(
+            "The file .env is not saved as UTF-8 text, so it cannot be read. Open it in an editor, "
+            "such as Notepad, choose Save As, and select the encoding UTF-8."
+        ) from None
+
+
 def read_env_file(path: Path = ENV_FILE) -> dict[str, str]:
     """Return the NAME=value lines of an .env file, without surrounding quotes."""
     values: dict[str, str] = {}
     if not path.exists():
         return values
-    for line in path.read_text(encoding="utf-8").splitlines():
+    for line in env_file_lines(path):
         name, separator, value = line.partition("=")
         if separator and not line.lstrip().startswith("#"):
             values[name.strip()] = value.strip().strip("\"'")
     return values
+
+
+def whole_number(env: dict[str, str], name: str, lowest: int, highest: int) -> int:
+    value = env[name]
+    if not value.isdecimal() or not lowest <= int(value) <= highest:
+        raise not_allowed(name, value, f"a whole number from {lowest} to {highest}")
+    return int(value)
+
+
+def not_allowed(name: str, value: str, allowed: str) -> SystemExit:
+    """Raise what this returns. Python then prints the text and ends with exit code 1."""
+    return SystemExit(f"{name}={value} in .env is not allowed. It must be {allowed}.")
 
 
 def load_settings(path: Path = ENV_FILE) -> Settings:
@@ -67,23 +90,21 @@ def load_settings(path: Path = ENV_FILE) -> Settings:
     # An empty value means "not set", so the default applies.
     env = DEFAULTS | {name: value for name, value in env.items() if value}
 
-    delay = int(env["DEMO_DELAY_SECONDS"])
-    if not 0 <= delay <= 45:
-        raise ValueError("DEMO_DELAY_SECONDS must be between 0 and 45.")
-    if env["DEMO_MODE"] not in ("true", "false"):
-        raise ValueError("DEMO_MODE must be true or false.")
+    demo_mode = env["DEMO_MODE"].lower()
+    if demo_mode not in ("true", "false"):
+        raise not_allowed("DEMO_MODE", env["DEMO_MODE"], "true or false")
 
     return Settings(
         network_passphrase=env["NETWORK_PASSPHRASE"],
         rpc_url=env["RPC_URL"],
         friendbot_url=env["FRIENDBOT_URL"],
-        demo_mode=env["DEMO_MODE"] == "true",
-        demo_delay_seconds=delay,
+        demo_mode=demo_mode == "true",
+        demo_delay_seconds=whole_number(env, "DEMO_DELAY_SECONDS", 0, 45),
         payment_method=env["PAYMENT_METHOD"],
         receiver_address=env.get("RECEIVER_ADDRESS", ""),
         usdc_issuer=env["USDC_ISSUER"],
         host=env["HOST"],
-        port=int(env["PORT"]),
+        port=whole_number(env, "PORT", 1, 65535),
         account_wasm_hash=env["ACCOUNT_WASM_HASH"],
         webauthn_verifier=env["WEBAUTHN_VERIFIER"],
         ed25519_verifier=env["ED25519_VERIFIER"],

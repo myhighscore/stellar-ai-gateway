@@ -24,7 +24,14 @@ from gateway.main import require_testnet
 from gateway.patient_client import PatientClient
 from gateway.payments.allowance import INCLUSION_FEE_STROOPS
 from gateway.plain_errors import no_answer, plain_errors
-from gateway.settings import ENV_FILE, ROOT, Settings, load_settings, read_env_file
+from gateway.settings import (
+    ENV_FILE,
+    ROOT,
+    Settings,
+    env_file_lines,
+    load_settings,
+    read_env_file,
+)
 
 RECEIVER_FILE = ROOT / "data" / "receiver.json"
 CUSTOMER_FILE = ROOT / "data" / "demo_customer.json"
@@ -49,7 +56,11 @@ def main() -> None:
     )
     settings = load_settings()
     if settings.receiver_address != receiver.public_key:
-        raise SystemExit("RECEIVER_ADDRESS in .env does not match data/receiver.json.")
+        raise SystemExit(
+            "RECEIVER_ADDRESS in .env does not match data/receiver.json. To be paid at the address "
+            "in that file, delete the value of RECEIVER_ADDRESS in .env and run the same command "
+            "again. To keep the address in .env, put back the data/receiver.json that belongs to it."
+        )
     gateway = Keypair.from_secret(settings.gateway_secret)
     issuer = Keypair.from_secret(settings.demo_issuer_secret)
 
@@ -86,7 +97,7 @@ def load_or_create_key(path: Path) -> Keypair:
 def fill_env_file(values: dict[str, str]) -> None:
     """Write each value to .env, unless .env already has one for that name."""
     current = read_env_file()
-    lines = ENV_FILE.read_text(encoding="utf-8").splitlines()
+    lines = env_file_lines()
     for name, value in values.items():
         if current.get(name):
             continue
