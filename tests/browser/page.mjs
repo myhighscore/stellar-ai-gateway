@@ -4,6 +4,7 @@
 //   cd tests/browser && npm ci
 //   node page.mjs                 needs: python3 demo.py --serve --smart-account
 //   node page.mjs remove-midway   needs the same with DEMO_DELAY_SECONDS=30 in .env
+//   node page.mjs late-budget     needs: python3 demo.py --serve --smart-account. Four minutes
 //   node page.mjs allowance       needs: python3 demo.py --serve
 //
 // Optional variables: CHROME (path of the browser), CHROME_FLAGS (extra flags, separated by
@@ -274,6 +275,55 @@ async function twoBrowsers() {
   });
 }
 
+/** Allow a budget, but keep the transaction. Returns a function that lets it reach Stellar. */
+async function allowLate(page) {
+  let kept;
+  await page.route(STELLAR, async (route) => {
+    const body = route.request().postData();
+    if (!body?.includes('"sendTransaction"')) return route.continue();
+    kept = body;
+    return route.abort();
+  });
+  await page.click('#grant button:not([type])');
+  while (!kept) await page.waitForTimeout(100);
+  return async () => {
+    await page.unroute(STELLAR);
+    const headers = { 'content-type': 'application/json' };
+    const reply = await fetch(config.rpc_url, { method: 'POST', headers, body: kept });
+    return (await reply.json()).result.status;
+  };
+}
+
+async function lateBudget() {
+  const page = await openPage();
+  let account;
+
+  await test('L2-9a', 'A budget that arrives after a reload, while we remove access', async () => {
+    await signIn(page);
+    const hashes = await createAccount(page);
+    ({ account } = await savedAccount(page));
+    const arrive = await allowLate(page);
+    await page.reload();
+    await page.click('#cancel');
+    await notice(page, 'An earlier step may still reach Stellar');
+    check(!(await gatewayHasAccess(account)), 'the budget was not late');
+    check((await arrive()) === 'PENDING', 'Stellar did not take the late transaction');
+    hashes.push(await notice(page, REMOVED));
+    check(!(await gatewayHasAccess(account)), 'the gateway still has access');
+    return hashes;
+  });
+
+  await test('L2-9b', 'A budget that never arrives: the page waits until it no longer can', async () => {
+    const arrive = await allowLate(page);
+    await notice(page, 'This step is not confirmed');
+    await page.click('#cancel');
+    await notice(page, 'An earlier step may still reach Stellar');
+    await page.locator('#notice', { hasText: NOTHING }).waitFor({ timeout: 200_000 });
+    check((await arrive()) === 'ERROR', 'Stellar took the transaction after all');
+    check(!(await gatewayHasAccess(account)), 'the gateway has access');
+  });
+}
+
 async function removeMidway() {
   const [page, other] = [await openPage(), await openPage()];
 
@@ -354,6 +404,7 @@ async function allowance() {
 const suites = {
   'smart-account': async () => { await smartAccount(); await twoTabs(); await twoBrowsers(); },
   'remove-midway': removeMidway,
+  'late-budget': lateBudget,
   allowance,
 };
 const chosen = process.argv[2] ?? 'smart-account';

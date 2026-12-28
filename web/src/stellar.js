@@ -10,6 +10,8 @@ const INCLUSION_FEE_STROOPS = '10000';
 const LIFETIME_SECONDS = 180; // it takes time to read a wallet's window and type a password
 const WAIT_SECONDS = 60;
 const SEND_AGAIN_SECONDS = 5;
+const EXPIRY_MARGIN_SECONDS = 5; // as in gateway/payments/allowance.py
+const UNCONFIRMED = 'unconfirmed-transaction-of-'; // then the address that pays its fee
 const UNREACHABLE = 'Stellar testnet cannot be reached';
 const BUSY = 'Stellar testnet is busy';
 const SERVER_BUSY = -32004; // Stellar's server has no room for one more simulation
@@ -58,6 +60,20 @@ export function formatUnits(units) {
 /** Enough of an address to recognise it: "GBTH…S5P2". */
 export function shortAddress(address) {
   return `${address.slice(0, 4)}…${address.slice(-4)}`;
+}
+
+/** The last transaction sent from this address, if we have not seen it on the ledger. */
+function unconfirmed(address) {
+  return JSON.parse(localStorage.getItem(UNCONFIRMED + address) ?? 'null');
+}
+
+/**
+ * It is on the ledger, or can no longer enter one. The same is then true for any that we sent
+ * before it: they have the same sequence number, and would have expired earlier.
+ */
+function forget(address, hash) {
+  // Another tab may have sent a newer one in the meantime.
+  if (unconfirmed(address)?.hash === hash) localStorage.removeItem(UNCONFIRMED + address);
 }
 
 export class Stellar {
@@ -187,7 +203,13 @@ export class Stellar {
       transaction = await this.ask((server) => server.prepareTransaction(transaction));
     }
     const signedXdr = await wallet.signTransaction(transaction.toXDR(), networkPassphrase);
-    const result = await this.deliver(TransactionBuilder.fromXDR(signedXdr, networkPassphrase));
+    const signed = TransactionBuilder.fromXDR(signedXdr, networkPassphrase);
+    const hash = hashOf(signed);
+    const validUntil = Number(transaction.timeBounds.maxTime);
+    // From now on it can arrive, whatever happens to this page. So it is written down first.
+    localStorage.setItem(UNCONFIRMED + wallet.address, JSON.stringify({ hash, validUntil }));
+    const result = await this.deliver(signed, hash);
+    if (['SUCCESS', 'FAILED'].includes(result.status)) forget(wallet.address, hash);
     if (result.status === 'SUCCESS') return result;
     if (result.status === 'FAILED') {
       throw new Error(`The transaction did not succeed: ${result.txHash}`);
@@ -205,8 +227,7 @@ export class Stellar {
    * server can refuse it or lose it. It is the same transaction with the same sequence number,
    * so it can enter the ledger only once.
    */
-  async deliver(transaction) {
-    const hash = hashOf(transaction);
+  async deliver(transaction, hash) {
     const deadline = Date.now() + WAIT_SECONDS * 1000;
     let problem;
     for (let isFirst = true; Date.now() < deadline; isFirst = false) {
@@ -228,5 +249,27 @@ export class Stellar {
       }
     }
     return { problem };
+  }
+
+  /**
+   * Wait until nothing that was sent from this address can still arrive. Calls `onWait` while it
+   * waits. Returns false if there was nothing to wait for.
+   */
+  async settle(address, onWait) {
+    const sent = unconfirmed(address);
+    if (!sent) return false;
+    while (await this.canStillArrive(sent)) {
+      onWait();
+      await pause(SEND_AGAIN_SECONDS);
+    }
+    forget(address, sent.hash);
+    return true;
+  }
+
+  /** Decided by the ledger's clock, as AllowancePayment.resolve does. This computer's may be wrong. */
+  async canStillArrive({ hash, validUntil }) {
+    const found = await this.ask((server) => server.getTransaction(hash));
+    const isOver = Number(found.latestLedgerCloseTime) > validUntil + EXPIRY_MARGIN_SECONDS;
+    return found.status === 'NOT_FOUND' && !isOver;
   }
 }

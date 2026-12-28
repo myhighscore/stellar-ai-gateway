@@ -76,7 +76,6 @@ export async function createAccount({ stellar, wallet, say }) {
 export async function grant({ stellar, wallet, units, days, token, say }) {
   const { config } = stellar;
   const kit = await connect(stellar, wallet);
-  const olderRules = await gatewayRules(stellar, kit);
   const validUntil = (await stellar.latestLedger()) + days * LEDGERS_PER_DAY;
   // Only the owner can add a rule, so this name proves to the gateway whose account it is.
   const { rule_name: name } = await call('/v1/permission/code', { token, body: {} });
@@ -101,10 +100,12 @@ export async function grant({ stellar, wallet, units, days, token, say }) {
     );
   }
 
-  // Last, so that declining the first approval leaves the earlier budget as it was.
+  // Last, so that declining the first approval leaves the earlier budget as it was. And only now
+  // can no lost budget arrive any more: ours has used up its sequence number.
   try {
-    if (olderRules.length > 0) say('The new budget works. Approve once more to remove the earlier one.');
-    for (const id of olderRules) await removeRule(stellar, kit, id);
+    const earlierRules = (await gatewayRules(stellar, kit)).filter((id) => id !== ruleId);
+    if (earlierRules.length > 0) say('The new budget works. Approve once more to remove the earlier one.');
+    for (const id of earlierRules) await removeRule(stellar, kit, id);
   } catch (error) {
     throw new PartlyDone(
       `The new budget works, but the earlier one may still be open too. ${error.message} To close it, allow the budget again, or remove access.`,
@@ -122,11 +123,23 @@ export async function cancel({ stellar, wallet, say }) {
     return { result: 'There was nothing to remove: this browser has no smart account for your wallet.' };
   }
   const kit = await connect(stellar, wallet);
+  const feeAddress = savedKey(FEE_KEY).publicKey();
+  const waiting = () => say(
+    'An earlier step may still reach Stellar and give the gateway access. The page waits until it has arrived or no longer can. This can take up to three minutes.',
+  );
   let txHash;
-  for (const id of await gatewayRules(stellar, kit)) {
-    say('Approve with your passkey to remove the gateway’s access, then wait for Stellar.');
-    ({ txHash } = await removeRule(stellar, kit, id));
-  }
+  let rules;
+  // A budget whose confirmation we never saw may still arrive. If it came before our removal, we
+  // see it when we look again. After our removal it cannot come: the same key pays for both, so
+  // they have the same sequence number, and only one of them can enter the ledger. So we wait
+  // only if there was nothing to remove.
+  do {
+    rules = await gatewayRules(stellar, kit);
+    for (const id of rules) {
+      say('Approve with your passkey to remove the gateway’s access, then wait for Stellar.');
+      ({ txHash } = await removeRule(stellar, kit, id));
+    }
+  } while (rules.length > 0 || await stellar.settle(feeAddress, waiting));
   save(wallet.address, { ruleId: null });
   if (!txHash) {
     return { result: 'There was nothing to remove: the gateway has no access to this smart account.' };
