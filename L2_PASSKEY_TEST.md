@@ -22,11 +22,13 @@ The words of our page and terminal are quoted exactly. Your browser and Windows 
 
 ## Test
 
+**Testnet can be busy.** Then a step takes longer, up to about a minute. If Stellar has still not confirmed it, the page says `Stellar testnet is busy. This step is not confirmed, and it may still go through. Wait three minutes, look at the numbers on this page, and then try again.` Adding test money has other words for the same: `The test money could not be sent, because Stellar testnet did not answer as expected. Try again in a minute.` Do what the message says. It is not a fault of your device. If it happens in step 6, the second try makes a second passkey and a second account. Use that one: the first stays empty.
+
 5. Press **Use a throwaway test wallet**.
    **You should see** `Signed in with a test wallet that lives in this browser. Next, create a smart account.` The balance and the daily budget are both `0.00`.
    *This wallet only signs you in. It never holds the money.*
 6. Press **Create smart account**, and confirm with your fingerprint, face, PIN or phone.
-   **You should see** `Your smart account is ready. Next, add money to it.` and an address that starts with `C`. **Save the link.**
+   **You should see** first `The passkey is ready. Waiting for Stellar to create the account.`, then `Your smart account is ready. Next, add money to it.` and an address that starts with `C`. **Save the link.**
    *Your passkey made an account on Stellar.*
 7. Press **Add 5 test dollars**.
    **You should see** `Added 5 test dollars. Next, set a daily budget.` and a balance of `5.00`. No passkey is asked for.
@@ -39,7 +41,7 @@ The words of our page and terminal are quoted exactly. Your browser and Windows 
 10. Press **Allow** again and confirm.
     **You should see** `Allowed up to 0.10 in any 24 hours.` and a daily budget of `0.10`. **Save the link.**
 11. Under **Ask**, press **Send**.
-    **You should see** an answer that starts with `[Simulated answer]`, and a new row under **Usage** that says `paying…`, then `paid` within about 15 seconds. No passkey is asked for. **Save the link behind** `paid`**.**
+    **You should see** first `Waiting for the answer.`, for a moment only. Then an answer that starts with `[Simulated answer]`, and a new row under **Usage** that says `paying…`, then `paid` within about 15 seconds. No passkey is asked for. **Save the link behind** `paid`**.**
     *The gateway takes this payment with its own key, inside your budget.*
 12. Open that link, and <http://localhost:8000/config> beside it.
     **You should see** a successful `transfer`, from the `C` address of step 6 to the `receiver_address` in `/config`. The amount equals **Total** in the row.
@@ -71,7 +73,14 @@ The words of our page and terminal are quoted exactly. Your browser and Windows 
     **You should see** `Passkeys need an address with a name, not a number. Open this page here instead: http://localhost:8000`
     *A passkey belongs to a name. The same page at another address cannot use it.*
 
+## Optional: a real model
+
+A smart account has never paid for a real model's answer. This step costs a fraction of a cent, which Anthropic bills to the owner of the key.
+
+22. If `.env` has a key after `ANTHROPIC_API_KEY=`, go back to <http://localhost:8000>. Press **Allow** and confirm. Under **Ask**, choose the model that starts with `claude-haiku-5-5`, type one short question and press **Send**.
+    **You should see** a real answer, and a new row that becomes `paid`. Open its link: the amount equals **Total** in the row. **Save the link**, and press **Remove access** again.
+
 ## Afterwards
 
-22. Write down the date, the device and its operating system, the browser and its version, and how you confirmed (fingerprint, face, PIN or phone). Add which steps passed, and the links from steps 6, 10, 11, 14 and 19. For a step that failed, note its number and the message, but never a key, PIN or token.
-23. Put this in `STATUS.md`. Then correct "Not tested" in `README.md`.
+23. Write down the date, the device and its operating system, the browser and its version, and how you confirmed (fingerprint, face, PIN or phone). Add which steps passed, and the links from steps 6, 10, 11, 14, 19 and 22. For a step that failed, note its number and the message, but never a key, PIN or token.
+24. Put this in `STATUS.md`. Then correct "Not tested" in `README.md`.
