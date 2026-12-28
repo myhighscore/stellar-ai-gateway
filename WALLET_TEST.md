@@ -45,7 +45,7 @@ If testnet is busy, a step takes longer, up to about a minute. If the page then 
 14. Compare the numbers.
     **You should see** that the balance and the cap both went down by exactly **Total**.
 15. Press **Cancel permission** and confirm in Varial.
-    **You should see** `Cancelled. The gateway can take nothing more.` with a link, and a cap of `0.00 USDC`. **Save this link.**
+    **You should see** `Cancelled. The gateway can take nothing more from this wallet.` with a link, and a cap of `0.00 USDC`. **Save this link.**
 16. Ask one more question.
     **You should see** the same refusal as in step 10, and no payment.
 

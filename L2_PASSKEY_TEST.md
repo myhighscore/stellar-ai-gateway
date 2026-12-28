@@ -49,7 +49,7 @@ The words of our page and terminal are quoted exactly. Your browser and Windows 
 13. Wait five seconds, then compare the numbers at the top of the page.
     **You should see** that the balance and the daily budget both went down by exactly **Total**.
 14. Press **Remove access** and confirm.
-    **You should see** `Cancelled. The gateway can take nothing more.` and a daily budget of `0.00`. **Save the link.**
+    **You should see** `Cancelled. The gateway can take nothing more from this smart account.` and a daily budget of `0.00`. **Save the link.**
 15. Press **Send** again.
     **You should see** the refusal of step 8, and no new row.
     *The gateway's key no longer works on your account.*
@@ -65,7 +65,7 @@ The words of our page and terminal are quoted exactly. Your browser and Windows 
 18. Open <http://localhost:8000> again in the same browser.
     **You should see** `The gateway is not running. You do not need it for this: your passkey tells Stellar directly.` and your smart account in the list.
 19. Press **Remove access** and confirm.
-    **You should see** `Cancelled. The gateway can take nothing more.` **Save the link.**
+    **You should see** `Cancelled. The gateway can take nothing more from this smart account.` **Save the link.**
     *You can take the key away without us.*
 20. Stop the file server with Ctrl+C, start the gateway as in step 3, and reload the page. Press **Send**.
     **You should see** a daily budget of `0.00` and the refusal of step 8.
