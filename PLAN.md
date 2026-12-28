@@ -1,6 +1,6 @@
 # Plan: from Layer 1 to submission
 
-Written 28 December 2026, 12:35 UTC. All times are UTC. Layer 1 is on `main` and tagged `layer1-verified`.
+Written 28 December 2026, 12:35 UTC. All times are UTC. Layer 1 is on `main`. The branch `layer1-verified` marks the same commit, so we can always return to it (this session can push branches but not tags).
 The task numbers are from `requirements/DEVELOPER_REQUIREMENTS.md` section 12 (DEV), the test numbers from `requirements/TEST_CASES.md`.
 
 ## Roles
