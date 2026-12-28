@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from stellar_sdk import Account, Address, Keypair, Network, StrKey, scval, xdr
 from stellar_sdk.exceptions import ConnectionError as StellarConnectionError
 from stellar_sdk.exceptions import PrepareTransactionException
-from stellar_sdk.soroban_rpc import GetTransactionStatus
+from stellar_sdk.soroban_rpc import GetTransactionStatus, SendTransactionStatus
 from stellar_sdk.utils import sha256
 
 from gateway.payments.smart_account import ed25519_signer
@@ -45,12 +45,16 @@ class FakeRpc:
         self.allowance = 1_000_000
         self.read_error: str | None = None
         self.reachable = True
-        self.loses_transactions = False
         self.reply_is_lost = False
+        self.gateway_has_xlm = True
         self.now = int(time.time())
         self.oldest = self.now - 7 * 24 * 3600
         self.results = {}  # hash -> succeeded?
         self.pulls = []  # arguments of each successful payment
+
+    def expire(self):
+        """The token contract counts an allowance that has expired as 0."""
+        self.allowance = 0
 
     def simulate_transaction(self, envelope):
         self._require_reachable()
@@ -73,8 +77,8 @@ class FakeRpc:
         return envelope
 
     def send_transaction(self, envelope):
-        if self.loses_transactions:
-            raise StellarConnectionError("lost")
+        if not self.gateway_has_xlm:  # nobody can pay the fee, so it never enters a ledger
+            return SimpleNamespace(status=SendTransactionStatus.ERROR)
         _, args = read_call(envelope)
         succeeded = args[-1] <= min(self.allowance, self.balance)
         self.results[envelope.hash_hex()] = succeeded
@@ -118,6 +122,10 @@ class SmartAccountRpc(FakeRpc):
             "signers": scval.to_vec([ed25519_signer(CONTRACTS.ed25519_verifier, GATEWAY_KEY)]),
             "valid_until": scval.to_uint32(LATEST_LEDGER + 1000),
         }
+
+    def expire(self):
+        """An expired rule can still be read, and its budget looks unused."""
+        self.rule["valid_until"] = scval.to_uint32(LATEST_LEDGER - 1)
 
     def simulate_transaction(self, envelope):
         self._require_reachable()

@@ -4,6 +4,7 @@ import threading
 import time
 
 import pytest
+from fastapi.testclient import TestClient
 from stellar_sdk import Keypair
 
 from gateway.payments.fake import SimulatedCrash
@@ -195,6 +196,27 @@ def test_two_requests_at_once_from_one_wallet(gateway, wallet, token, monkeypatc
         thread.join()
     gateway.wait_for_state(wallet, "paid")
     assert max(most_at_once) == 1
+    assert len(gateway.payment.payments) == 2
+
+
+def test_the_app_disconnects_before_it_has_the_answer(gateway, wallet, token):  # A-PAY-13
+    app = gateway.http.app
+
+    async def app_without_a_reader(scope, receive, send):
+        async def fail(message):
+            raise OSError("the other side is gone")
+
+        await app(scope, receive, fail)
+
+    connected = gateway.http
+    gateway.http = TestClient(app_without_a_reader, raise_server_exceptions=False)
+    gateway.ask(token)
+    owed = gateway.wait_for_state(wallet, "paid")
+    assert gateway.payment.payments == {owed.tx_hash: owed.total_units}
+
+    gateway.http = connected
+    assert gateway.ask(token).status_code == 200  # the wallet is not blocked
+    gateway.wait_for_state(wallet, "paid")
     assert len(gateway.payment.payments) == 2
 
 

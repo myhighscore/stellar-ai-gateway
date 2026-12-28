@@ -9,7 +9,7 @@ from gateway.payments.allowance import AllowancePayment
 from gateway.payments.base import PaymentRefused, PaymentUnavailable
 from gateway.payments.smart_account import SmartAccountPayment
 from gateway.store import Store
-from tests.conftest import ASSET, Gateway
+from tests.conftest import ASSET
 from tests.fake_rpc import (
     ACCOUNT,
     CONTRACTS,
@@ -52,6 +52,18 @@ def payment(rpc, receiver, tmp_path, wallet):
     )
 
 
+@pytest.fixture
+def paying_gateway(gateway, payment):
+    """The test gateway, with the real payment class."""
+    gateway.payment = payment
+    gateway.start()
+    return gateway
+
+
+def error_of(reply):
+    return reply.status_code, reply.json()["error"]["code"]
+
+
 def test_status_reads_balance_and_cap(payment, wallet, payer):
     status = payment.status(wallet.public_key, ASSET)
     assert (status.payer, status.balance, status.cap_remaining) == (payer, 50_000_000, 1_000_000)
@@ -63,6 +75,14 @@ def test_missing_account_or_trustline_reads_as_zero(payment, rpc, wallet, code):
     rpc.read_error = f"HostError: Error(Contract, #{code})"
     status = payment.status(wallet.public_key, ASSET)
     assert (status.balance, status.cap_remaining) == (0, 0)
+
+
+def test_an_expired_grant_reads_as_zero(paying_gateway, payment, rpc, wallet):  # A-PRE-6
+    rpc.expire()
+    assert payment.status(wallet.public_key, ASSET).cap_remaining == 0
+    reply = paying_gateway.ask(paying_gateway.sign_in(wallet))
+    assert error_of(reply) == (402, "insufficient_permission")
+    assert paying_gateway.provider.calls == 0
 
 
 def test_other_read_problems_are_not_taken_for_zero(payment, rpc, wallet):
@@ -119,12 +139,26 @@ def test_never_call_a_payment_expired_when_stellar_forgot_that_time(payment, rpc
     assert payment.resolve("ab" * 32, valid_until).status == "pending"
 
 
-def test_billing_works_the_same_with_the_real_payment_class(payment, rpc, tmp_path, wallet):
+def test_without_xlm_for_the_fee_the_answer_stays_owed(paying_gateway, rpc, wallet):  # A-PAY-12
+    gateway, token = paying_gateway, paying_gateway.sign_in(wallet)
+    rpc.gateway_has_xlm = False
+    rpc.now += 100  # Stellar's clock: a payment that was not accepted has expired at once
+    assert gateway.ask(token).status_code == 200
+    gateway.wait_for_state(wallet, "unpaid")
+    assert error_of(gateway.ask(token)) == (402, "unpaid_balance")
+    assert gateway.provider.calls == 1
+    assert rpc.pulls == []
+
+    rpc.gateway_has_xlm = True
+    assert gateway.ask(token).status_code == 200
+    gateway.wait_for_state(wallet, "paid")
+    assert [record.state for record in gateway.records(wallet)] == ["paid", "paid"]
+    assert len(rpc.pulls) == 2  # one for each answer
+
+
+def test_billing_works_the_same_with_the_real_payment_class(paying_gateway, rpc, wallet):
     """A-STR-2"""
-    gateway = Gateway(tmp_path / "gateway.db")
-    gateway.payment = payment
-    gateway.start()
-    token = gateway.sign_in(wallet)
+    gateway, token = paying_gateway, paying_gateway.sign_in(wallet)
 
     assert gateway.ask(token).status_code == 200
     paid = gateway.wait_for_state(wallet, "paid")
@@ -136,7 +170,7 @@ def test_billing_works_the_same_with_the_real_payment_class(payment, rpc, tmp_pa
     gateway.provider.before_answer = cancel
     assert gateway.ask(token).status_code == 200
     gateway.wait_for_state(wallet, "unpaid")
-    assert gateway.ask(token).json()["error"]["code"] == "unpaid_balance"
+    assert error_of(gateway.ask(token)) == (402, "unpaid_balance")
 
     gateway.provider.before_answer = lambda: None
     rpc.allowance = 1_000_000
