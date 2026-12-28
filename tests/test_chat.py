@@ -154,6 +154,17 @@ def test_payment_failed_on_chain(gateway, wallet, token):  # A-PAY-8
     assert len(gateway.payment.payments) == 2
 
 
+def test_usage_names_the_amount_that_is_still_unpaid(gateway, wallet, token):
+    gateway.payment.fails_on_chain = True
+    gateway.ask(token)
+    gateway.wait_for_state(wallet, "unpaid")
+    assert gateway.usage(token)["unpaid"] == "0.0004719"
+    gateway.payment.fails_on_chain = False
+    gateway.ask(token)  # the unpaid amount is collected first
+    gateway.wait_for_state(wallet, "paid")
+    assert gateway.usage(token)["unpaid"] is None
+
+
 def test_stellar_away_after_the_answer_blocks_the_wallet(gateway, wallet, token, monkeypatch):
     def away(*args):
         raise PaymentUnavailable
@@ -240,12 +251,15 @@ def test_the_app_disconnects_before_it_has_the_answer(gateway, wallet, token):  
 
 def test_wallets_do_not_see_or_block_each_other(gateway, wallet, token):
     gateway.payment.fails_on_chain = True
-    gateway.ask(token)
+    reply = gateway.ask(token)
     gateway.wait_for_state(wallet, "unpaid")
     gateway.payment.fails_on_chain = False
-    other = Keypair.random()
-    assert gateway.ask(gateway.sign_in(other)).status_code == 200
-    assert len(gateway.records(other)) == 1
+    others_token = gateway.sign_in(Keypair.random())
+    others_reply = gateway.ask(others_token)
+    assert others_reply.status_code == 200
+    for each, answer in ((token, reply), (others_token, others_reply)):
+        shown = [record["id"] for record in gateway.usage(each)["records"]]
+        assert shown == [answer.json()["id"]]
 
 
 def test_provider_failure_is_not_charged(gateway, wallet, token):  # A-PROV-4, A-PROV-5
@@ -364,3 +378,11 @@ def test_an_unknown_address_has_the_same_shape(gateway):
     reply = gateway.http.get("/nowhere")
     assert error_of(reply) == (404, "not_found")
     assert set(reply.json()["error"]) == {"message", "type", "code"}
+
+
+def test_an_error_that_nobody_expected_tells_the_user_no_details(gateway, token):  # NFR-6a
+    gateway.provider.error = RuntimeError("private detail")
+    reply = gateway.ask(token)
+    assert error_of(reply) == (500, "internal_error")
+    assert "private detail" not in reply.text
+    assert "Try again in a minute." in reply.json()["error"]["message"]

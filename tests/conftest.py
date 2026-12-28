@@ -74,6 +74,10 @@ class Gateway:
         headers = {"Authorization": f"Bearer {token}"}
         return self.http.post("/v1/chat/completions", json=body | fields, headers=headers)
 
+    def usage(self, token: str) -> dict:
+        headers = {"Authorization": f"Bearer {token}"}
+        return self.http.get("/v1/usage", headers=headers).json()
+
     def records(self, key: Keypair):
         return self.store.recent_records(key.public_key)
 

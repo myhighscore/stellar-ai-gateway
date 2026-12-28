@@ -5,7 +5,7 @@ import json
 import time
 
 import pytest
-from stellar_sdk import Asset, Keypair, scval
+from stellar_sdk import Asset, Keypair, TransactionEnvelope, scval
 from stellar_sdk.auth import authorize_entry
 
 from gateway.main import public_config
@@ -42,9 +42,8 @@ def rpc():
     return SmartAccountRpc()
 
 
-@pytest.fixture
-def layer2(gateway, rpc):
-    """The test gateway, paying from smart accounts."""
+def start_layer_2(gateway, rpc):
+    """Start the test gateway again, now paying from smart accounts."""
     store = Store(gateway.db_path)
     gateway.payment = SmartAccountPayment(
         rpc,
@@ -58,6 +57,11 @@ def layer2(gateway, rpc):
     )
     gateway.linking = Linking(gateway.payment, store, SETTINGS, ASSET, TOKEN)
     gateway.start()
+
+
+@pytest.fixture
+def layer2(gateway, rpc):
+    start_layer_2(gateway, rpc)
     return gateway
 
 
@@ -78,10 +82,6 @@ def name_rule(gateway, rpc, token) -> None:
 
 def link(gateway, token):
     return post(gateway, token, "link", {"account": ACCOUNT, "rule_id": RULE_ID})
-
-
-def usage(gateway, token) -> dict:
-    return gateway.http.get("/v1/usage", headers={"Authorization": f"Bearer {token}"}).json()
 
 
 def refusal(reply) -> str:
@@ -106,7 +106,7 @@ def test_link_then_pay_from_the_smart_account(layer2, rpc, wallet, token):
     rpc.rule["name"] = scval.to_string(code["rule_name"])
     assert link(layer2, token).json() == {"payer": ACCOUNT, "status": "linked"}
 
-    shown = usage(layer2, token)
+    shown = layer2.usage(token)
     assert (shown["payer"], shown["cap_remaining"]) == (ACCOUNT, "0.1000000")
     assert shown["expires_ledger"] == LATEST_LEDGER + 1000
     assert layer2.ask(token).status_code == 200
@@ -114,10 +114,32 @@ def test_link_then_pay_from_the_smart_account(layer2, rpc, wallet, token):
 
 
 def test_without_a_link_the_answer_is_402(layer2, wallet, token):  # FR-14f
-    assert usage(layer2, token)["payer"] == wallet.public_key
+    assert layer2.usage(token)["payer"] == wallet.public_key
     reply = layer2.ask(token)
     assert (reply.status_code, reply.json()["error"]["code"]) == (402, "insufficient_permission")
     assert layer2.provider.calls == 0
+
+
+def test_a_wallet_that_owes_from_layer_1_and_has_no_account_gets_402(gateway, rpc, wallet):
+    """Both layers use the same database, so a wallet can owe before it has an account."""
+    token = gateway.sign_in(wallet)
+    gateway.payment.fails_on_chain = True
+    gateway.ask(token)
+    gateway.wait_for_state(wallet, "unpaid")
+    start_layer_2(gateway, rpc)
+    reply = gateway.ask(token)
+    assert (reply.status_code, reply.json()["error"]["code"]) == (402, "unpaid_balance")
+
+
+def test_a_signature_ends_soon_after_its_transaction(layer2, rpc, wallet, token):
+    """A transaction is valid for a minute, which is 12 ledgers. Two minutes are 24."""
+    name_rule(layer2, rpc, token)
+    link(layer2, token)
+    layer2.ask(token)
+    layer2.wait_for_state(wallet, "paid")
+    payment = TransactionEnvelope.from_xdr(rpc.sent[0], PASSPHRASE).transaction.operations[0]
+    last_ledger = payment.auth[0].credentials.address_v2.signature_expiration_ledger.uint32
+    assert 12 < last_ledger - LATEST_LEDGER <= 24
 
 
 def test_every_wrong_field_is_refused_by_name(layer2, rpc, token):  # A-L2-2
@@ -198,12 +220,21 @@ def test_a_code_works_once_for_its_own_user_and_for_ten_minutes(
     assert link(layer2, token).status_code == 200
     assert "because of its name." in refusal(link(layer2, token))
     assert "because of its name." in refusal(link(layer2, thief))
-    assert usage(layer2, token)["payer"] == ACCOUNT
+    assert layer2.usage(token)["payer"] == ACCOUNT
 
     name_rule(layer2, rpc, token)
     later = time.time() + 601
     monkeypatch.setattr("gateway.store.time.time", lambda: later)
     assert "because of its name." in refusal(link(layer2, token))
+
+
+def test_a_code_counts_only_for_the_wallet_that_asked_for_it(layer2, rpc, token):  # A-L2-3
+    """Another wallet does not even learn what else is wrong with the rule."""
+    name_rule(layer2, rpc, token)
+    rpc.expire()
+    assert "because of its valid_until." in refusal(link(layer2, token))
+    stranger = layer2.sign_in(Keypair.random())
+    assert "because of its name." in refusal(link(layer2, stranger))
 
 
 def test_linking_again_replaces_the_earlier_link(layer2, rpc, wallet, token):
@@ -229,21 +260,25 @@ def test_only_payments_inside_the_period_count(layer2, rpc, token):  # A-L2-4
         (30_000, period_start + 1),
         (1_000, LATEST_LEDGER),
     ]
-    assert usage(layer2, token)["cap_remaining"] == "0.0969000"
+    assert layer2.usage(token)["cap_remaining"] == "0.0969000"
+
+    rpc.period_ledgers = 100  # its owner can change the rule after it was linked
+    rpc.spending_history = [(400_000, LATEST_LEDGER - 100), (1_000, LATEST_LEDGER - 99)]
+    assert layer2.usage(token)["cap_remaining"] == "0.0999000"
 
 
 def test_a_removed_or_expired_rule_is_a_cap_of_zero(layer2, rpc, token):  # A-L2-5, A-PRE-5
     name_rule(layer2, rpc, token)
     link(layer2, token)
     rpc.rule["valid_until"] = scval.to_uint32(LATEST_LEDGER)
-    assert usage(layer2, token)["cap_remaining"] == "0.1000000"
+    assert layer2.usage(token)["cap_remaining"] == "0.1000000"
 
     rpc.rule["valid_until"] = scval.to_uint32(LATEST_LEDGER - 1)
-    assert usage(layer2, token)["cap_remaining"] == "0.0000000"
+    assert layer2.usage(token)["cap_remaining"] == "0.0000000"
     assert layer2.ask(token).status_code == 402
 
     rpc.removed = True  # the account answers with error 3000 and the policy with 3220
-    assert usage(layer2, token)["cap_remaining"] == "0.0000000"
+    assert layer2.usage(token)["cap_remaining"] == "0.0000000"
     assert layer2.ask(token).status_code == 402
 
 
