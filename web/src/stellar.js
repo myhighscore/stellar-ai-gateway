@@ -6,6 +6,7 @@ import {
 const UNITS_PER_DOLLAR = 10_000_000n;
 const TIMEOUT_SECONDS = 60;
 const UNREACHABLE = 'Stellar testnet cannot be reached. Try again in a minute.';
+const SERVER_BUSY = -32004; // Stellar's server has no room for one more simulation
 
 /** Turn "0.10" into 1000000n without using floating point. */
 export function parseUnits(text) {
@@ -131,7 +132,12 @@ export class Stellar {
       .setTimeout(TIMEOUT_SECONDS)
       .build();
     // Contract calls are simulated first, which works out their fee.
-    if (isContractCall) transaction = await this.server.prepareTransaction(transaction);
+    if (isContractCall) {
+      transaction = await this.server.prepareTransaction(transaction).catch((error) => {
+        if (error.code === SERVER_BUSY) throw new Error('Stellar testnet is busy. Try again in a minute.');
+        throw error;
+      });
+    }
     const signedXdr = await wallet.signTransaction(transaction.toXDR(), networkPassphrase);
     const sent = await this.server.sendTransaction(
       TransactionBuilder.fromXDR(signedXdr, networkPassphrase),
