@@ -7,7 +7,7 @@ from contextlib import contextmanager
 
 import openai
 import requests
-from stellar_sdk.exceptions import SdkError
+from stellar_sdk.exceptions import Ed25519SecretSeedInvalidError, SdkError
 
 
 @contextmanager
@@ -19,9 +19,15 @@ def plain_errors() -> Iterator[None]:
         raise no_answer("The gateway", error.response.json()["error"]["message"]) from error
     except (openai.APIConnectionError, requests.RequestException) as error:
         raise no_answer("The gateway", error) from error
+    except Ed25519SecretSeedInvalidError:
+        # "from None", because the SDK's own error text contains the key.
+        raise SystemExit(
+            "A secret key in .env is missing or not valid: GATEWAY_SECRET or DEMO_ISSUER_SECRET. "
+            "Correct it. Or leave its value empty and run python3 demo.py, which makes a new one."
+        ) from None
     except SdkError as error:
         if isinstance(error, ValueError):
-            raise  # a malformed key or address, which is not Stellar's doing
+            raise  # a malformed address, which is not Stellar's doing
         raise no_answer("Stellar testnet", error) from error
     finally:
         sys.stdout.flush()  # so that the steps come before the reason in a log file too

@@ -1,6 +1,7 @@
 """What we do when Stellar's testnet services are busy or broken. No network, no real waits."""
 
 import json
+import traceback
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -8,13 +9,13 @@ import httpx2
 import openai
 import pytest
 import requests
-from stellar_sdk import SorobanServer
+from stellar_sdk import Keypair, SorobanServer
 from stellar_sdk.client.requests_client import RequestsClient
 from stellar_sdk.client.response import Response
 from stellar_sdk.exceptions import (
     AccountNotFoundException,
     BadResponseError,
-    Ed25519SecretSeedInvalidError,
+    Ed25519PublicKeyInvalidError,
     SorobanRpcErrorResponse,
 )
 
@@ -142,7 +143,15 @@ def test_a_program_says_who_did_not_answer(error, who, reason):
     )
 
 
-@pytest.mark.parametrize("error", [KeyError("bug"), Ed25519SecretSeedInvalidError("S...")])
+@pytest.mark.parametrize("error", [KeyError("bug"), Ed25519PublicKeyInvalidError("G...")])
 def test_our_own_mistakes_are_not_blamed_on_others(error):
     with pytest.raises(type(error)), plain_errors():
         raise error
+
+
+def test_a_mistyped_secret_key_is_never_shown():
+    mistyped = Keypair.random().secret[:-1]
+    with pytest.raises(SystemExit, match="secret key in .env is missing or not valid") as end:
+        with plain_errors():
+            Keypair.from_secret(mistyped)
+    assert mistyped not in "".join(traceback.format_exception(end.value))
