@@ -7,6 +7,7 @@ import os
 import shutil
 import signal
 import socket
+import socketserver
 import subprocess
 import sys
 import threading
@@ -15,6 +16,7 @@ import urllib.request
 from types import SimpleNamespace
 
 import pytest
+import uvicorn
 from fastapi.testclient import TestClient
 from stellar_sdk import Keypair
 
@@ -188,16 +190,69 @@ def test_a_program_that_does_not_speak_http_is_noticed():
     assert not demo.is_in_use(port)
 
 
-def test_a_gateway_that_localhost_does_not_reach_is_given_up(monkeypatch):
-    """Such as with another address of this computer as HOST in .env."""
-    gateway = demo.start(sys.executable, "-c", "import time; time.sleep(10)")
-    monkeypatch.setattr(demo, "start", lambda *command: gateway)
+def test_our_own_gateway_is_recognised(settings, tmp_path):
+    listener = socket.create_server(("127.0.0.1", 0))
+    app = build_app(settings, FakeRpc(), tmp_path)
+    server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
+    running = threading.Thread(target=server.run, args=([listener],))
+    running.start()
+    try:
+        assert demo.our_gateway_answers(listener.getsockname()[1])
+    finally:
+        server.should_exit = True
+        running.join()
+
+
+@pytest.fixture(params=[b"HTTP/1.0 200 OK\r\n\r\n<html>", b"SSH-2.0-OpenSSH_9.6\r\n", b""])
+def another_program(request):
+    """The port of a program that answers in its own way."""
+
+    class Answer(socketserver.BaseRequestHandler):
+        def handle(self):
+            self.request.recv(1000)
+            self.request.sendall(request.param)
+
+    with socketserver.TCPServer(("127.0.0.1", 0), Answer) as server:
+        threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True).start()
+        yield server.server_address[1]
+        server.shutdown()
+
+
+@pytest.fixture
+def serve(monkeypatch):
+    """demo.serve() with another program in place of the gateway."""
+
+    def serve(program, port=8000):
+        gateway = demo.start(sys.executable, "-c", program)
+        monkeypatch.setattr(demo, "start", lambda *command: gateway)
+        demo.serve(port, [], None)
+
     monkeypatch.setattr(demo, "is_in_use", lambda port: False)
-    monkeypatch.setattr(demo, "START_SECONDS", 1)
     monkeypatch.setattr("signal.signal", lambda *args: None)  # leave Ctrl+C on for the tests
+    return serve
+
+
+def test_a_port_that_was_taken_after_we_looked(serve, another_program, capsys):
+    with pytest.raises(SystemExit, match="The gateway did not start. The reason is above."):
+        serve("raise SystemExit(1)", another_program)
+    assert "The page is at" not in capsys.readouterr().out
+
+
+def test_a_gateway_that_ends_by_itself_is_noticed(serve, monkeypatch, capsys):
+    monkeypatch.setattr(demo, "our_gateway_answers", lambda port: True)
+    with pytest.raises(SystemExit, match="The gateway has ended"):
+        serve("")
+    assert "The page is at" in capsys.readouterr().out
+
+
+def test_a_gateway_that_localhost_does_not_reach_is_given_up(serve, monkeypatch):
+    """Such as with another address of this computer as HOST in .env."""
+    monkeypatch.setattr(demo, "our_gateway_answers", lambda port: False)
+    monkeypatch.setattr(demo, "START_SECONDS", 1)
+    started = time.monotonic()
     with pytest.raises(SystemExit, match="HOST in .env"):
-        demo.serve(8000, [], None)
-    assert gateway.poll() is not None  # it does not stay behind
+        serve("import time; time.sleep(30)")
+    assert time.monotonic() - started < 15  # it does not stay behind
 
 
 @pytest.fixture

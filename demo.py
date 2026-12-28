@@ -21,6 +21,8 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
+import json
 import os
 import re
 import shutil
@@ -258,7 +260,7 @@ def serve(port: int, gateway_options: list[str], demo: list[str] | None) -> None
     gateway = start(PYTHON, "-m", "gateway.main", *gateway_options)
     try:
         give_up_at = time.monotonic() + START_SECONDS
-        while not is_in_use(port):
+        while not our_gateway_answers(port):
             if gateway.poll() is not None:
                 sys.exit("The gateway did not start. The reason is above.")
             if time.monotonic() > give_up_at:
@@ -271,6 +273,7 @@ def serve(port: int, gateway_options: list[str], demo: list[str] | None) -> None
             sys.exit("The demonstration did not finish. The reason is above.")
         print(f"\nThe page is at {address}\nPress Ctrl+C to stop.")
         gateway.wait()
+        sys.exit("The gateway has ended. If it gave a reason, it is above.")
     except KeyboardInterrupt:
         print("\nStopping")
     finally:
@@ -289,6 +292,18 @@ def is_in_use(port: int) -> bool:
         return True
     except OSError:
         return False
+
+
+def our_gateway_answers(port: int) -> bool:
+    """Another program can take the port after we looked, so listening is not enough."""
+    connection = http.client.HTTPConnection("localhost", port, timeout=2)  # never uses a proxy
+    try:
+        connection.request("GET", "/healthz")
+        return json.loads(connection.getresponse().read(100)) == {"status": "ok"}
+    except (OSError, http.client.HTTPException, ValueError):
+        return False
+    finally:
+        connection.close()
 
 
 if __name__ == "__main__":
