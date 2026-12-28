@@ -12,6 +12,7 @@ import { PartlyDone, patient, patiently, plainError, shortAddress } from '../ste
 import { keyWallet, savedKey } from '../wallets.js';
 
 const LEDGERS_PER_DAY = 17_280; // one ledger takes about five seconds
+const APPROVAL_LEDGERS = 36; // 180 seconds, like the transaction that carries the approval
 const OWNER_RULE = 0; // the account's default rule. Only the passkey is on it, and that must stay so
 const RULE_NOT_FOUND = 3000; // the account's error for a rule number that is not in use
 const LARGEST_RULE_ID = 500; // ends the search if a rule disappears while we are looking for it
@@ -243,6 +244,9 @@ async function openKit(stellar) {
     ed25519VerifierAddress: config.ed25519_verifier,
     deployerSecret: await feePayer(stellar),
     storage,
+    // Whoever sees the passkey's approval could use it in a transaction of their own. The kit's
+    // default is an hour. After "Remove access" has waited, nothing we signed may still work.
+    signatureExpirationLedgers: APPROVAL_LEDGERS,
     indexerUrl: false, // we know our accounts, so no other company's service is needed
   });
   patient(kit.rpc);
