@@ -4,15 +4,16 @@ These checks use the gateway's own key and skip every check in the gateway's cod
 the simulated customer's wallet.
 
 --cap        sends a payment one unit above the cap, and shows that it fails on the network
---cancelled  tries an ordinary payment after a cancel, and shows that Stellar refuses it
+--cancelled  simulates an ordinary payment after a cancel, and shows that it would fail
 """
 
 import argparse
+import copy
 import json
 
-from stellar_sdk import Keypair, SorobanServer, scval, xdr
+from stellar_sdk import Keypair, SorobanServer, TransactionEnvelope, scval, xdr
 from stellar_sdk.exceptions import PrepareTransactionException
-from stellar_sdk.soroban_rpc import GetTransactionResponse, GetTransactionStatus
+from stellar_sdk.soroban_rpc import GetTransactionStatus
 
 from gateway.main import payment_asset
 from gateway.patient_client import PatientClient
@@ -22,6 +23,9 @@ from tools.testnet import CUSTOMER_FILE, new_transaction
 
 EXPLORER = "https://stellar.expert/explorer/testnet/tx/"
 ORDINARY_CHARGE_UNITS = 5_000  # 0.0005, about the price of one answer
+
+# https://developers.stellar.org/docs/tokens/stellar-asset-contract#contract-errors
+NOT_ENOUGH_ALLOWANCE = 9
 
 
 class Prover:
@@ -53,61 +57,102 @@ class Prover:
         call = self.build(function, *[scval.to_address(address) for address in addresses])
         return scval.from_int128(self.server.simulate_transaction(call).results[0].xdr)
 
-    def prove_cap(self) -> None:
+    def limit_and_balance(self) -> tuple:
+        """The cap and the balance. A payment that Stellar refuses must not change them."""
         cap = self.read("allowance", self.customer, self.gateway.public_key)
-        balance = self.read("balance", self.customer)
+        return cap, self.read("balance", self.customer)
+
+    def prove_cap(self) -> None:
+        cap, balance = self.limit_and_balance()
         if cap == 0:
             raise SystemExit("There is no open permission. Run: python3 demo.py --keep-grant")
         if balance <= cap:
             raise SystemExit("The customer holds too little for this check to mean anything.")
 
-        # A simulation would refuse this payment before it reached the network. So take the
-        # resource settings of an allowed payment and use them for the one above the cap.
         allowed = self.server.prepare_transaction(self.pull(cap))
-        too_much = self.pull(cap + 1)
-        too_much.transaction.soroban_data = allowed.transaction.soroban_data
-        too_much.transaction.fee = allowed.transaction.fee
-        too_much.transaction.operations[0].auth = allowed.transaction.operations[0].auth
-        too_much.sign(self.gateway)
-        sent = self.server.send_transaction(too_much)
-        result = self.server.poll_transaction(sent.hash, 60)
-
-        print(f"The cap is {cap} units. Sent a payment of {cap + 1} units.")
-        print(EXPLORER + sent.hash)
-        if not refused_by_contract(result):
-            raise SystemExit("PROBLEM: the token contract did not refuse this payment.")
-        cap_after = self.read("allowance", self.customer, self.gateway.public_key)
-        balance_after = self.read("balance", self.customer)
-        if (cap_after, balance_after) != (cap, balance):
-            raise SystemExit("PROBLEM: the cap or the balance changed.")
+        print(f"The cap is {cap} units. Sending a payment of {cap + 1} units.")
+        self.send_and_expect(NOT_ENOUGH_ALLOWANCE, self.forced(self.pull(cap + 1), allowed))
         print("The token contract refused it. The cap and the balance did not change.")
-        print(f"Reason: {self.refusal_reason(cap + 1)} (9 means: not enough allowance)")
+        print(f"Reason: error {NOT_ENOUGH_ALLOWANCE} (not enough allowance)")
+
+    def forced(
+        self, payment: TransactionEnvelope, allowed: TransactionEnvelope
+    ) -> TransactionEnvelope:
+        """Make a payment that a simulation would refuse ready to send anyway.
+
+        It borrows the resource settings and the approval of an allowed payment. The approval
+        must name the payment we send. Otherwise Stellar stops at the approval, before any
+        contract looks at the amount, and the failure says nothing about the limit.
+        """
+        operation = payment.transaction.operations[0]
+        approval = copy.deepcopy(allowed.transaction.operations[0].auth[0])
+        approval.root_invocation.function.contract_fn = operation.host_function.invoke_contract
+        operation.auth = [approval]
+        payment.transaction.soroban_data = allowed.transaction.soroban_data
+        payment.transaction.fee = allowed.transaction.fee
+        return payment
+
+    def send_and_expect(self, error: int, payment: TransactionEnvelope) -> None:
+        """Send a payment that must fail with this contract error, and without any effect.
+
+        The error is read from what Stellar recorded for this very transaction. A payment can
+        also fail for reasons that prove nothing, such as a wrong approval.
+        """
+        before = self.limit_and_balance()
+        payment.sign(self.gateway)  # as the sender, who pays the network fee
+        sent = self.server.send_transaction(payment)
+        result = self.server.poll_transaction(sent.hash, 60)
+        if result.status == GetTransactionStatus.NOT_FOUND:
+            raise no_answer("Stellar testnet", "after a minute this payment is not on the ledger")
+
+        print(EXPLORER + sent.hash)
+        errors = contract_errors(result.diagnostic_events_xdr)
+        if result.status != GetTransactionStatus.FAILED or error not in errors:
+            raise SystemExit(
+                f"PROBLEM: this payment should have failed with contract error {error}. "
+                f"Stellar recorded {result.status.value} and contract errors {sorted(errors)}."
+            )
+        if self.limit_and_balance() != before:
+            raise SystemExit("PROBLEM: the limit or the balance changed.")
 
     def prove_cancelled(self) -> None:
-        reason = self.refusal_reason(ORDINARY_CHARGE_UNITS)
-        if reason is None:
-            raise SystemExit("PROBLEM: this payment would succeed, so access is not cancelled.")
-        print(f"Stellar refuses an ordinary payment of {ORDINARY_CHARGE_UNITS} units.")
-        print(f"Reason: {reason} (9 means: not enough allowance)")
+        cap, _ = self.limit_and_balance()
+        if cap > 0:
+            raise SystemExit(f"PROBLEM: the cap is still {cap} units, so access is not cancelled.")
+        print("The cap is 0.")
+        self.simulate_and_expect({NOT_ENOUGH_ALLOWANCE: "not enough allowance"})
 
-    def refusal_reason(self, units: int) -> str | None:
-        """Simulate a payment. Returns Stellar's reason for refusing it, or None."""
+    def ordinary_payment(self) -> TransactionEnvelope:
+        """Simulate it, but send nothing. Raises an error if Stellar would refuse it."""
+        return self.server.prepare_transaction(self.pull(ORDINARY_CHARGE_UNITS))
+
+    def simulate_and_expect(self, meanings: dict[int, str]) -> None:
+        """Simulate an ordinary payment, which must be refused with one of these errors."""
         try:
-            self.server.prepare_transaction(self.pull(units))
-        except PrepareTransactionException as error:
-            return error.simulate_transaction_response.error.splitlines()[0]
-        return None
+            self.ordinary_payment()
+        except PrepareTransactionException as refusal:
+            errors = contract_errors(refusal.simulate_transaction_response.events)
+        else:
+            raise SystemExit("PROBLEM: this payment would succeed, so access is not cancelled.")
+        if not errors & meanings.keys():
+            raise SystemExit(
+                f"PROBLEM: refused with errors {sorted(errors)}, which does not show that "
+                "access is cancelled."
+            )
+        print(f"In a simulation, Stellar refuses a payment of {ORDINARY_CHARGE_UNITS} units.")
+        for error in errors & meanings.keys():
+            print(f"Reason: error {error} ({meanings[error]}). Nothing was sent.")
 
 
-def refused_by_contract(result: GetTransactionResponse) -> bool:
-    """True when the contract itself said no, not when the payment ran out of resources."""
-    if result.status == GetTransactionStatus.NOT_FOUND:
-        raise no_answer("Stellar testnet", "after a minute this payment is not on the ledger")
-    if result.status == GetTransactionStatus.SUCCESS:
-        return False
-    outcome = xdr.TransactionResult.from_xdr(result.result_xdr).result.results[0]
-    code = outcome.tr.invoke_host_function_result.code
-    return code == xdr.InvokeHostFunctionResultCode.INVOKE_HOST_FUNCTION_TRAPPED
+def contract_errors(diagnostic_events: list[str] | None) -> set[int]:
+    """The error numbers of the contracts involved, from Stellar's record of one transaction."""
+    return {
+        topic.error.contract_code.uint32
+        for event in diagnostic_events or []
+        for topic in xdr.DiagnosticEvent.from_xdr(event).event.body.v0.topics
+        if topic.type == xdr.SCValType.SCV_ERROR
+        and topic.error.type == xdr.SCErrorType.SCE_CONTRACT
+    }
 
 
 def main() -> None:

@@ -5,14 +5,13 @@ simulated customer's smart account.
 
 --cap        sends a payment one unit above the daily budget, and shows that it fails
 --recipient  sends an ordinary payment to the gateway's own address, and shows that it fails
---cancelled  tries an ordinary payment after the rule was removed, and shows the refusal
+--cancelled  simulates an ordinary payment after the rule was removed, and shows the refusal
 """
 
 import argparse
-import copy
 import json
 
-from stellar_sdk import TransactionEnvelope, scval, xdr
+from stellar_sdk import TransactionEnvelope, scval
 from stellar_sdk.auth import authorize_entry
 from stellar_sdk.contract import ContractClient
 from stellar_sdk.exceptions import PrepareTransactionException
@@ -21,11 +20,11 @@ from customer.smart_account import ACCOUNT_FILE
 from gateway.patient_client import PatientClient
 from gateway.payments.smart_account import budget_left, prepare_signed, smart_account_signer
 from gateway.plain_errors import plain_errors
-from tools.prove import EXPLORER, ORDINARY_CHARGE_UNITS, Prover, refused_by_contract
+from tools.prove import ORDINARY_CHARGE_UNITS, Prover
 
 # OpenZeppelin's error numbers.
 RULE_NOT_FOUND = 3000
-RULE_EXPIRED = 3002
+RULE_DOES_NOT_APPLY = 3002
 OVER_BUDGET = 3221
 WRONG_RECIPIENT = 3245
 
@@ -59,8 +58,8 @@ class SmartAccountProver(Prover):
             return self.ordinary_payment()
         except PrepareTransactionException as error:
             raise SystemExit(
-                "An ordinary payment is not allowed now, so there is no permission to test. "
-                "Run: python3 demo.py --smart-account --keep-grant"
+                "In a simulation, Stellar refuses an ordinary payment, so this check would prove "
+                "nothing now. First run: python3 demo.py --smart-account --keep-grant"
             ) from error
 
     def read_limits(self) -> tuple[dict, int]:
@@ -75,6 +74,11 @@ class SmartAccountProver(Prover):
         call = policy.invoke("get_spending_limit_data", args)
         return scval.to_native(call.result()), call.simulation.latest_ledger
 
+    def limit_and_balance(self) -> tuple:
+        """The budget with the payments so far, and the balance."""
+        limits, _ = self.read_limits()
+        return limits, self.read("balance", self.account)
+
     def prove_cap(self) -> None:
         allowed = self.allowed_payment()
         left = budget_left(*self.read_limits())
@@ -82,8 +86,8 @@ class SmartAccountProver(Prover):
             raise SystemExit("The account holds too little for this check to mean anything.")
 
         print(f"The budget left is {left} units. Sending a payment of {left + 1} units.")
-        too_much = self.forced(allowed, left + 1, self.settings.receiver_address)
-        self.send_and_expect(OVER_BUDGET, too_much)
+        too_much = self.transfer(left + 1, self.settings.receiver_address)
+        self.send_and_expect(OVER_BUDGET, self.forced(too_much, allowed))
         print(f"Reason: error {OVER_BUDGET} (spending limit exceeded)")
 
     def prove_recipient(self) -> None:
@@ -91,81 +95,39 @@ class SmartAccountProver(Prover):
         own_address = self.gateway.public_key
         print(f"Sending {ORDINARY_CHARGE_UNITS} units, which is within the budget, to the")
         print(f"gateway's own address {own_address}")
-        to_itself = self.forced(allowed, ORDINARY_CHARGE_UNITS, own_address)
-        self.send_and_expect(WRONG_RECIPIENT, to_itself)
+        to_itself = self.transfer(ORDINARY_CHARGE_UNITS, own_address)
+        self.send_and_expect(WRONG_RECIPIENT, self.forced(to_itself, allowed))
         print(f"Reason: error {WRONG_RECIPIENT} (recipient not allowed)")
-        print("So a thief with the gateway's key could not take the money.")
+        print("It was signed with the gateway's key, so a thief who has that key could not make")
+        print("this payment either.")
 
         self.allowed_payment()  # stops with a message if Stellar would refuse it
-        print("The same payment to the receiving address is still allowed. It was not sent.")
+        print("In a simulation, the same payment to the receiving address is still allowed.")
 
     def send_and_expect(self, error: int, payment: TransactionEnvelope) -> None:
-        """Send a payment that a policy must refuse with this error, without any effect."""
-        limits, _ = self.read_limits()
-        balance = self.read("balance", self.account)
-
-        payment.sign(self.gateway)
-        sent = self.server.send_transaction(payment)
-        result = self.server.poll_transaction(sent.hash, 60)
-
-        print(EXPLORER + sent.hash)
-        errors = contract_errors(result.diagnostic_events_xdr)
-        if not refused_by_contract(result) or error not in errors:
-            raise SystemExit(f"PROBLEM: no policy refused this payment with error {error}.")
-        limits_after, _ = self.read_limits()
-        if (limits_after, self.read("balance", self.account)) != (limits, balance):
-            raise SystemExit("PROBLEM: the budget or the balance changed.")
+        super().send_and_expect(error, payment)
         print("The policy refused it. The spending history and the balance did not change.")
 
-    def forced(self, allowed: TransactionEnvelope, units: int, to: str) -> TransactionEnvelope:
-        """A payment that a simulation would refuse, made ready to send anyway.
+    def forced(
+        self, payment: TransactionEnvelope, allowed: TransactionEnvelope
+    ) -> TransactionEnvelope:
+        """The same as in Layer 1, but here the approval carries a signature, so sign it again.
 
-        It borrows the resource settings of an allowed payment. Those name the one-time number
-        (nonce) in that payment's approval, so the approval is reused too: for the new payment,
-        and signed again.
+        It keeps its one-time number (nonce), which the borrowed resource settings name.
         """
-        payment = self.transfer(units, to)
-        call = payment.transaction.operations[0].host_function.invoke_contract
-        approval = copy.deepcopy(allowed.transaction.operations[0].auth[0])
-        approval.root_invocation.function.contract_fn = call
-        expiry = approval.credentials.address_v2.signature_expiration_ledger.uint32
+        operation = super().forced(payment, allowed).transaction.operations[0]
+        expiry = operation.auth[0].credentials.address_v2.signature_expiration_ledger.uint32
         passphrase = self.settings.network_passphrase
-
-        payment.transaction.operations[0].auth = [
-            authorize_entry(approval, self.signer, expiry, passphrase)
-        ]
-        payment.transaction.soroban_data = allowed.transaction.soroban_data
-        payment.transaction.fee = allowed.transaction.fee
+        operation.auth = [authorize_entry(operation.auth[0], self.signer, expiry, passphrase)]
         return payment
 
     def prove_cancelled(self) -> None:
-        try:
-            self.ordinary_payment()
-        except PrepareTransactionException as error:
-            reasons = contract_errors(error.simulate_transaction_response.events)
-        else:
-            raise SystemExit("PROBLEM: this payment would succeed, so access is not cancelled.")
-        if not reasons & {RULE_NOT_FOUND, RULE_EXPIRED}:
-            raise SystemExit(
-                f"PROBLEM: refused with errors {sorted(reasons)}, which does not show that "
-                "access is cancelled."
-            )
-        print(f"Stellar refuses an ordinary payment of {ORDINARY_CHARGE_UNITS} units.")
-        print(
-            f"Reason: error {min(reasons)} "
-            f"({RULE_NOT_FOUND}: the rule was removed, {RULE_EXPIRED}: it has expired)"
+        self.simulate_and_expect(
+            {
+                RULE_NOT_FOUND: "the account has no such rule any more",
+                RULE_DOES_NOT_APPLY: "the rule has expired, or is not for this token",
+            }
         )
-
-
-def contract_errors(diagnostic_events: list[str] | None) -> set[int]:
-    """The error numbers of the contracts involved. The error message itself has none."""
-    return {
-        topic.error.contract_code.uint32
-        for event in diagnostic_events or []
-        for topic in xdr.DiagnosticEvent.from_xdr(event).event.body.v0.topics
-        if topic.type == xdr.SCValType.SCV_ERROR
-        and topic.error.type == xdr.SCErrorType.SCE_CONTRACT
-    }
 
 
 def main() -> None:

@@ -7,7 +7,7 @@
     python3 demo.py --cancel           cancel the simulated customer's permission
     python3 demo.py --prove-cap        show that Stellar refuses a payment above the cap
     python3 demo.py --prove-recipient  show that Stellar refuses a payment to another address
-    python3 demo.py --prove-cancelled  show that Stellar refuses a payment after a cancel
+    python3 demo.py --prove-cancelled  show that Stellar would refuse a payment after a cancel
     python3 demo.py --test             run the automated tests
 
 Add --smart-account to any of them for Layer 2, where the money is in a smart account with a

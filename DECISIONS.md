@@ -39,6 +39,8 @@ DEV 6.2 also says the gateway account needs a trustline. A testnet run showed it
 | When Stellar's server is too busy to run a simulation (error -32004), our Python programs ask again, for about 15 seconds at most. No other error from it is treated this way | That simulation did not run, and a simulation changes nothing, so asking again is safe. After other errors that is not certain |
 | Setup asks Friendbot up to four times, and looks for the account before each new try | A request that timed out may have worked, and Friendbot refuses to fund an account twice |
 | The demo prints a step such as "Cancelled" only after Stellar has confirmed it | Printed earlier, the line would stay on the screen when the step fails, and would be false |
+| `--prove-cap` accepts only the token contract's own error 9, read from the payment it sent | A payment can also fail for another reason, such as an approval that names another amount. Such a failure says nothing about the cap |
+| `--prove-cancelled` also requires the allowance to be 0 | If a little is left, an ordinary payment is refused with error 9 too, but access is still open |
 
 No Stellar skill or MCP server was connected to the build session. Contract calls were checked against the Markdown pages of [developers.stellar.org](https://developers.stellar.org/docs/tokens/token-interface), the installed SDK source, and a throwaway testnet script.
 
@@ -74,7 +76,7 @@ Made on 28 December 2026. "The account" is the user's smart account.
 | The scripted demonstration signs as the account's owner with a software key in place of a passkey | A script cannot press a fingerprint reader. The page uses a real passkey. DEV 10.4 planned no Layer 2 script; the founders changed that |
 | The demonstration makes a new smart account each time | Every run starts from the same state and shows every step |
 | `--prove-cap` and `--prove-recipient` borrow the resource settings and the approval's one-time number from an allowed payment | A payment that the account refuses would stop at simulation. This way it reaches the network and fails there, where anyone can look it up |
-| `--prove-cancelled` accepts only "no such rule" and "expired" as proof | A used-up budget also refuses payments, but access would still be open |
+| `--prove-cancelled` accepts only "no such rule" and "expired, or for another token" as proof. The account gives the last two the same number, 3002 | A used-up budget also refuses payments, but access would still be open |
 
 **Known limits.** The program hash and the list of allowed recipients are checked only when linking.
 - The owner can replace the account's program later. Stellar still protects the owner's money, but such a program could make payments fail or cost the gateway more in network fees.
