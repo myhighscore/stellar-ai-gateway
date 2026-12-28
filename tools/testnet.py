@@ -20,6 +20,7 @@ from stellar_sdk.exceptions import AccountNotFoundException
 from stellar_sdk.soroban_rpc import GetTransactionStatus
 
 from gateway.main import require_testnet
+from gateway.patient_client import PatientClient
 from gateway.settings import ENV_FILE, ROOT, Settings, load_settings, read_env_file
 
 RECEIVER_FILE = ROOT / "data" / "receiver.json"
@@ -29,7 +30,7 @@ CUSTOMER_FUNDS = "5"
 
 def main() -> None:
     settings = load_settings()
-    server = SorobanServer(settings.rpc_url)
+    server = SorobanServer(settings.rpc_url, PatientClient())
     require_testnet(settings, server)
 
     receiver = load_or_create_key(RECEIVER_FILE)

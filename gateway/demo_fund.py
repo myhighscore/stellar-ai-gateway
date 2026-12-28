@@ -8,6 +8,7 @@ from stellar_sdk.contract.exceptions import SimulationFailedError
 from stellar_sdk.exceptions import SdkError
 
 from gateway.errors import invalid_request
+from gateway.patient_client import PatientClient
 from gateway.payments.base import PaymentUnavailable
 from gateway.settings import Settings
 
@@ -17,7 +18,9 @@ FUND_UNITS = 50_000_000  # 5 DUSD
 class DemoFund:
     def __init__(self, settings: Settings, contract: str):
         self._issuer = Keypair.from_secret(settings.demo_issuer_secret)
-        self._client = ContractClient(contract, settings.rpc_url, settings.network_passphrase)
+        self._client = ContractClient(
+            contract, settings.rpc_url, settings.network_passphrase, PatientClient()
+        )
 
     def send(self, address: object) -> str:
         """Send DUSD to a wallet or smart account and return the transaction hash."""

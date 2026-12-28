@@ -12,7 +12,6 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
 from stellar_sdk import Asset, Keypair, SorobanServer
-from stellar_sdk.client.requests_client import RequestsClient
 from stellar_sdk.exceptions import Ed25519SecretSeedInvalidError
 
 from gateway.auth import Auth, iso_time
@@ -20,6 +19,7 @@ from gateway.billing import Billing, format_units, load_prices
 from gateway.chat import ChatService
 from gateway.demo_fund import DemoFund
 from gateway.errors import GatewayError, invalid_request
+from gateway.patient_client import PatientClient
 from gateway.payments.allowance import AllowancePayment
 from gateway.payments.base import PaymentMethod, PaymentUnavailable
 from gateway.payments.linking import Linking
@@ -312,7 +312,7 @@ def main() -> None:
     if options.payment_method:
         settings = dataclasses.replace(settings, payment_method=options.payment_method)
     # Short timeouts: a user is waiting for these answers.
-    client = RequestsClient(request_timeout=10, post_timeout=10, num_retries=1)
+    client = PatientClient(request_timeout=10, post_timeout=10, num_retries=1)
     server = SorobanServer(settings.rpc_url, client)
     require_testnet(settings, server)
     if not settings.gateway_secret or not settings.receiver_address:

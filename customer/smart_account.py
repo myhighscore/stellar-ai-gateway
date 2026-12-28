@@ -26,6 +26,7 @@ from customer.simulated import (
     show_refusal,
     sign_in,
 )
+from gateway.patient_client import PatientClient
 from gateway.payments.smart_account import (
     SIGNATURE_LIFETIME_LEDGERS,
     ed25519_signer,
@@ -59,14 +60,15 @@ class SmartAccount:
             config["account_wasm_hash"],
             wallet.public_key,
             wallet,
-            SorobanServer(config["rpc_url"]),
+            SorobanServer(config["rpc_url"], PatientClient()),
             [scval.to_vec([first_signer]), no_policies],
         )
         return cls(config, address, owner)
 
     def add_gateway_rule(self, name: str) -> tuple[int, str]:
         """Let the gateway take 0.10 a day of one token, for seven days, to one address only."""
-        latest = SorobanServer(self._config["rpc_url"]).get_latest_ledger().sequence
+        server = SorobanServer(self._config["rpc_url"], PatientClient())
+        latest = server.get_latest_ledger().sequence
         gateway = Keypair.from_public_key(self._config["gateway_address"])
         daily_budget = scval.to_struct(
             {
@@ -111,9 +113,17 @@ class SmartAccount:
     def _call_as_owner(self, function: str, args: list) -> tuple:
         """Call the account with its owner's approval. Returns the answer and a link."""
         client = ContractClient(
-            self.address, self._config["rpc_url"], self._config["network_passphrase"]
+            self.address,
+            self._config["rpc_url"],
+            self._config["network_passphrase"],
+            PatientClient(),
         )
-        call = client.invoke(function, args, source=self._wallet.public_key, signer=self._wallet)
+        call = client.invoke(
+            function,
+            args,
+            source=self._wallet.public_key,
+            signer=self._wallet,
+        )
         owner_signer = smart_account_signer(
             self.address, OWNER_RULE, self._owner, self._config["ed25519_verifier"]
         )

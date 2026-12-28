@@ -15,6 +15,7 @@ from stellar_sdk.exceptions import PrepareTransactionException
 from stellar_sdk.soroban_rpc import GetTransactionResponse, GetTransactionStatus
 
 from gateway.main import payment_asset
+from gateway.patient_client import PatientClient
 from gateway.settings import load_settings
 from tools.testnet import CUSTOMER_FILE, new_transaction
 
@@ -25,7 +26,7 @@ ORDINARY_CHARGE_UNITS = 5_000  # 0.0005, about the price of one answer
 class Prover:
     def __init__(self):
         self.settings = load_settings()
-        self.server = SorobanServer(self.settings.rpc_url)
+        self.server = SorobanServer(self.settings.rpc_url, PatientClient())
         self.gateway = Keypair.from_secret(self.settings.gateway_secret)
         self.customer = json.loads(CUSTOMER_FILE.read_text())["address"]
         asset = payment_asset(self.settings)

@@ -19,6 +19,7 @@ from stellar_sdk.exceptions import PrepareTransactionException
 from stellar_sdk.soroban_rpc import GetTransactionStatus
 
 from customer.smart_account import ACCOUNT_FILE
+from gateway.patient_client import PatientClient
 from gateway.payments.smart_account import budget_left, prepare_signed, smart_account_signer
 from tools.prove import EXPLORER, ORDINARY_CHARGE_UNITS, Prover, refused_by_contract
 
@@ -68,6 +69,7 @@ class SmartAccountProver(Prover):
             self.settings.spending_limit_policy,
             self.settings.rpc_url,
             self.settings.network_passphrase,
+            PatientClient(),
         )
         args = [scval.to_uint32(self.rule_id), scval.to_address(self.account)]
         call = policy.invoke("get_spending_limit_data", args)

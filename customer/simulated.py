@@ -14,6 +14,7 @@ import requests
 from stellar_sdk import Keypair, SorobanServer, scval
 from stellar_sdk.contract import ContractClient
 
+from gateway.patient_client import PatientClient
 from gateway.settings import ROOT, load_settings
 
 KEY_FILE = ROOT / "data" / "demo_customer.json"
@@ -28,9 +29,10 @@ class Customer:
     def __init__(self, config: dict):
         self.key = Keypair.from_secret(json.loads(KEY_FILE.read_text())["secret"])
         self._config = config
-        self._server = SorobanServer(config["rpc_url"])
+        client = PatientClient()
+        self._server = SorobanServer(config["rpc_url"], client)
         self._token_contract = ContractClient(
-            config["assets"][0]["contract"], config["rpc_url"], config["network_passphrase"]
+            config["assets"][0]["contract"], config["rpc_url"], config["network_passphrase"], client
         )
 
     def approve(self, units: int, lifetime_ledgers: int) -> str:
