@@ -1,6 +1,6 @@
 # Requirements: pay-as-you-go AI gateway on Stellar
 
-Version 1, 26 December 2026. Companion document: `DEVELOPER_REQUIREMENTS.md`, which says how each item here will be met.
+Version 1, 26 December 2026. Companion document: `DEVELOPER_REQUIREMENTS.md`, which says how each item here is met. Layers 1 and 2 are built. On 28 December 2026, the text on them was brought into line with the code.
 
 **How to read this.** "Must" means the layer is not finished without it. "Should" means we try, and drop it at the cut line. "Decision:" marks a choice the engineer made that the founders did not; overrule any of them. Times are given in UTC and in Amman time (UTC+3), which we assume is the founders' time zone.
 
@@ -63,7 +63,7 @@ Layer 2 is a different way of paying, not an addition to the allowance. The user
 |---|---|---|---|
 | FR-14 | Must | The user creates a smart account with a passkey (fingerprint, face or device PIN) and adds the gateway as a limited signer. | The page completes both steps and shows the account address. A chat is then paid from that account. |
 | FR-15 | Must | The smart account enforces a daily budget over a rolling period of about 24 hours. | The provided check sends a charge above the budget directly to Stellar, bypassing our own checks, and the network refuses it. |
-| FR-16 | Should | The gateway's own address is the only place the gateway can send the user's money. | The provided check attempts a payment to a different address, and the network refuses it. |
+| FR-16 | Should | Our receiving address is the only place the gateway can send the user's money. The gateway never opens the file with its key. | The provided check attempts a payment to a different address, and the network refuses it. |
 | FR-17 | Must | The user can remove the gateway's access from the smart account at any time. | After removal, the next request is refused and a direct charge attempt fails on the network. |
 | FR-18 | Must | Chat, token counting, pricing and the usage display behave the same under either payment method. | Switching one setting changes the payment method. The same sample script works, and usage rows look the same. |
 
@@ -119,7 +119,7 @@ In Layer 3 each asset has its own permission and its own cap. A single combined 
 **Open questions**
 - Do both of you meet every eligibility rule? Besides age, the digest lists residence, sanctions, and whether receiving cryptocurrency is legal where you live. I have not checked your country's law.
 - Do OpenAI's and Anthropic's terms allow even a free public demonstration? I could not confirm this, and it is not legal advice.
-- What will a pull really cost? Section 8 uses other projects' testnet measurements. Our first build task measures our own.
+- What will a pull really cost? Answered on 28 December: about 0.0009 XLM in Layer 1, and in Layer 2 0.007 XLM, or up to 0.09 for a first payment ([DECISIONS.md](../DECISIONS.md#the-recipient-limit-fr-16)). Section 8 still has other projects' measurements.
 - Are the testnet price feeds updating reliably? I confirmed their published addresses, not their live behaviour. This matters only for Layer 3.
 
 ## 8. Risks, fallbacks and cut lines
@@ -130,12 +130,14 @@ In Layer 3 each asset has its own permission and its own cap. A single combined 
 | 2 | **Provider terms.** [Anthropic](https://www.anthropic.com/legal/commercial-terms?facet2=pdf) bars reselling without approval; [OpenAI](https://openai.com/policies/business-terms) bars reselling access to an account. | A real business may need permission or different suppliers. | Testnet demo with no revenue, risk stated in the README, demo model by default, and no public site running on your keys. |
 | 3 | **Similar projects exist.** For example, an [x402 AI gateway on Stellar](https://github.com/mallonepay/pay-per-token-llm-gateway) also takes USDC payments. The digest says paywalls of this kind have been built many times this year. | Layer 1 alone is weak on innovation. | Make Layer 2 the priority after Layer 1. Our difference is no deposit, payment after the answer, and a budget enforced by the user's own account. |
 | 4 | **Layer 2 is new to both of you.** | It could use up the time needed for polish. | Ship Layer 1, which stays working behind the same interface. |
-| 5 | **The recipient limit is unaudited and unreleased.** Its [author says so](https://github.com/OpenZeppelin/stellar-contracts/pull/1008). | FR-16 may not work with the deployed smart account. | Drop FR-16 and say in the README that the daily budget limits the amount but not the destination. |
+| 5 | **The recipient limit is unaudited and unreleased.** Its [author says so](https://github.com/OpenZeppelin/stellar-contracts/pull/1008). | A fault in it could let a payment go elsewhere. | Not needed: it works with the deployed smart account. The README says that it is unaudited. |
 | 6 | **Test funds are hard to get.** Circle's [faucet](https://faucet.circle.com/) is a manual website. | A fresh clone could stall. | Use our own labelled test dollar in the one-command demo. |
 | 7 | **Testnet or a wallet is down on the day.** | The live demo fails. | Keep transaction links from earlier runs in the README, dated and labelled. |
 | 8 | **A user cancels before we collect.** | We lose the cost of one answer. | Accepted by you. FR-6 and FR-7 limit it to one answer per wallet. |
 
 ### Cut lines
+
+These are the cut lines of 26 December. Layers 1 and 2 are built, with FR-16. [PLAN.md](../PLAN.md) has the later times that replaced those of Layer 2 and Layer 3.
 
 | Layer | Must work by | If not |
 |---|---|---|
@@ -146,7 +148,7 @@ In Layer 3 each asset has its own permission and its own cap. A single combined 
 | No more features | 29 Dec 12:00 UTC (15:00 Amman) | Only fixes, the fresh-clone test and the README after this. |
 | Submit | 29 Dec 17:00 UTC (20:00 Amman) | The official deadline is 20:00 UTC (23:00 Amman), with no late entries. |
 
-**My honest expectation:** Layer 1 is realistic. Layer 2 is achievable but tight. Layer 3 is unlikely, and the time would probably be better spent making Layer 2 solid.
+**My honest expectation** on 26 December: Layer 1 is realistic. Layer 2 is achievable but tight. Layer 3 is unlikely, and the time would probably be better spent making Layer 2 solid.
 
 ## 9. How this maps to the judging criteria
 

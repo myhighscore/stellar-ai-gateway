@@ -1,6 +1,6 @@
 # Architecture: pay-as-you-go AI gateway on Stellar
 
-Version 1, 26 December 2026. Design only; nothing is built yet. It follows `REQUIREMENTS.md` (the FR and NFR numbers) and `DEVELOPER_REQUIREMENTS.md` (called **DEV** below).
+Version 1, 26 December 2026, written before the build. Layers 1 and 2 are built. On 28 December 2026, this document was brought into line with them; Layer 3 is still only a design here. It follows `REQUIREMENTS.md` (the FR and NFR numbers) and `DEVELOPER_REQUIREMENTS.md` (called **DEV** below).
 
 **Words used.** *Unit*: the smallest amount of an asset, 0.0000001. *Stroop*: the same thing for XLM, the coin that pays Stellar's fees. *Ledger*: one Stellar block, about 5 seconds. *Simulate*: ask a Stellar server what a transaction would do and cost, without sending it. *Passkey*: a key locked in a phone or laptop, used by fingerprint, face or PIN. *Cap*: the most the user lets us take.
 
@@ -138,7 +138,7 @@ sequenceDiagram
   P->>G: POST /v1/permission/code
   G-->>P: Single-use rule name
   P->>K: Approve adding the rule
-  P->>S: add_context_rule(token, name, gateway key, daily limit)
+  P->>S: add_context_rule(token, name, gateway key, daily limit, recipient)
   P->>G: POST /v1/permission/link (account, rule id)
   G->>S: Read the rule and check every field
   G-->>P: Linked
@@ -149,7 +149,7 @@ sequenceDiagram
 | Create account | No passkey support, or the page was opened at `127.0.0.1` | The page asks for a supported browser, or to open `http://localhost:8000`. Passkeys need a name, not a number |
 | Add rule | Passkey prompt cancelled | Nothing changes; the account is still usable |
 | Link | Someone claims an account that is not theirs | Refused. Only the account's owner could have put our single-use code on a rule |
-| Link | The rule is missing its limit, or has another signer | Refused, naming the field that is wrong |
+| Link | The rule is missing a limit, has another signer, renews its budget faster than once a day, or may pay another address | Refused, naming the field that is wrong |
 
 ### 3.2 A request, from prompt to charge
 
@@ -265,8 +265,8 @@ sequenceDiagram
 ```
 
 **With our gateway switched off:**
-- Layer 1: `python3 demo.py --cancel`, or the Stellar command in the README.
-- Layer 2: a passkey works only at the address where it was made. The README gives this command, which serves the already-built page at the same address: `python3 -m http.server 8000 --bind 127.0.0.1 --directory web/dist`. The page keeps its last public settings and rule id in the browser, so it does not need our API. This is the option you chose.
+- Layer 1: `python3 demo.py --cancel`, or the Stellar command in [docs/DETAILS.md](../docs/DETAILS.md#cancel-without-the-gateway).
+- Layer 2: a passkey works only at the address where it was made. The same page gives this command, which serves the already-built page at the same address: `python3 -m http.server 8000 --bind 127.0.0.1 --directory web/dist`. The page keeps its last public settings and rule id in the browser, so it does not need our API. This is the option you chose.
 
 | Step | What can go wrong | What happens |
 |---|---|---|
@@ -467,14 +467,14 @@ We write none. I read all of these on testnet on 26 December, except where noted
 | EURC token | same | `CCUUDM434BMZMYWYDITHFXHDMIVTGGD6T2I5UKNX5BSLXLW7HVR4MCGZ` | Live, 7 decimals |
 | XLM token | Stellar | `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC` | Live, 7 decimals |
 | DUSD token | Stellar's built-in contract, issued by `demo.py` | made at setup | Demo only |
-| Smart account program | OpenZeppelin | hash `c514d35e...04b9e1` | Uploaded; each user gets their own copy |
-| Passkey and Ed25519 verifiers | OpenZeppelin | DEV 6.3 | Present |
-| Spending-limit policy | OpenZeppelin | `CC3CEYQAP6NPNFIYSWL5MVZRCPJZGWX4XO7WDEJOUVGO2FZX5OONYPA5` | Live and in regular use by others |
-| Recipient policy (FR-16) | OpenZeppelin | we deploy it unchanged | Since 28 December 2026: deployed, and works with this account ([DECISIONS.md](../DECISIONS.md#the-recipient-limit-fr-16)) |
+| Smart account program | OpenZeppelin, v0.8.0 | hash `c514d35e...04b9e1` | Uploaded; each user gets their own copy |
+| Passkey and Ed25519 verifiers | OpenZeppelin, commit [`1e513890`](https://github.com/OpenZeppelin/stellar-contracts/commit/1e513890ecf79833c9d6e7ef38a9358001c0b111), which is earlier than v0.8.0 ([record](https://github.com/stellar/smart-account-kit/blob/main/docs/deployments-protocol-27-2026-07-09.md)) | DEV 6.3 | In use |
+| Spending-limit policy | OpenZeppelin, v0.8.0 | `CC3CEYQAP6NPNFIYSWL5MVZRCPJZGWX4XO7WDEJOUVGO2FZX5OONYPA5` | Live and in regular use by others |
+| Recipient policy (FR-16) | OpenZeppelin, commit `bb10b0a` | `CDG4KCV4A7WEV4RKGJMYCCBCGX7WMQN3H5VOT5UV4IMYJBPYYQE2SKIS` | Deployed by us, unchanged, on 28 December 2026. Works with this account ([DECISIONS.md](../DECISIONS.md#the-recipient-limit-fr-16)) |
 | Reflector price feed | Reflector | `CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63` | Live; has XLM **and EURC** |
 | RedStone adapter | RedStone | `CBIHT4HVRIT5OMVLSXZ44J2ZAXYBDDGOSCN3LTN2DOC6SWHDS5IP6BK3` | Live; has XLM, not EURC |
 
-FR-16 deploys OpenZeppelin's published source unchanged. You approved that as a "should". No other contract is deployed except the DUSD token.
+For FR-16 we deployed OpenZeppelin's published source unchanged. You approved that as a "should". No other contract is deployed except the DUSD token.
 
 ### 6.2 Transactions
 
@@ -507,7 +507,7 @@ A brand-new test wallet also needs a few free setup transactions, which `demo.py
 
 ### 6.4 What a charge costs in network fees
 
-These are other people's transactions, read from testnet on 26 December. Our first build task measures our own.
+These are other people's transactions, read from testnet on 26 December. Our own, measured on 28 December: usually 0.0009 XLM in Layer 1, and in Layer 2 0.007 XLM, or up to 0.09 for a first payment ([DECISIONS.md](../DECISIONS.md#the-recipient-limit-fr-16)).
 
 | Kind of charge | Sample | Fee in XLM | In dollars |
 |---|---|---|---|
@@ -668,7 +668,7 @@ You have already made these, and they are not reopened here: Python gateway, sig
 
 **Not fully covered**
 - **FR-20** is met before the model runs. After an answer is served, the earlier price may be used. You approved this, and the wording needs updating.
-- **FR-16** may be dropped at its cut line. It depends on an untested pairing of contract versions.
+- **FR-16** is checked when a smart account is linked. An owner who takes the recipient limit off the rule afterwards is not noticed ([DECISIONS.md](../DECISIONS.md#layer-2)).
 - **NFR-9** is a writing task. The design supplies the facts for it.
 
 **`--prove-cap` in Layer 2.** A normal send would stop at simulation, before reaching the chain. To get a failed transaction that anyone can open, the check takes the resource settings from an in-budget simulation and submits the over-budget payment with them. Another project got its refusal on chain [this way](https://github.com/JoseCToscano/stellar-x402-policies/blob/main/docs/testnet-results-kit.md).
@@ -682,17 +682,17 @@ You have already made these, and they are not reopened here: Python gateway, sig
 | USDC and EURC contracts exist | **Confirmed** on testnet | DUSD |
 | Price feeds are updating | **Confirmed.** Reflector was about 3 minutes old. RedStone's XLM price was 3.7 hours old, within its normal schedule, and 0.2% away | Ship without Layer 3 |
 | Varial's signing format | **Confirmed** in its [source](https://github.com/stellar/freighter/blob/master/extension/src/background/messageListener/handlers/signBlob.ts); it matches the Python library | Throwaway wallet |
-| Cost of a Layer 1 pull | **Partly.** Two plain XLM pulls; none found for USDC | The 0.1 XLM limit covers surprises |
-| Python can sign for a smart account | **Confirmed** in both sides' source code, and on testnet since 28 December 2026 | Compare with the kit's output. If it still fails by the cut line, ship Layer 1 |
-| OpenAI's answer limit works on Luna with reasoning off | **Not confirmed.** The API reference shows both settings in examples. An older model once [ignored "reasoning off"](https://community.openai.com/t/gpt-5-4-ignores-reasoning-effort-none-when-max-completion-tokens-is-used/1378362) when both were set; OpenAI says it is fixed | Test first in task B1. Otherwise use another OpenAI model |
-| Recipient policy works with the deployed account | **Confirmed** on testnet, 28 December 2026 | Drop FR-16 and say so |
+| Cost of a Layer 1 pull | **Measured** on testnet, 28 December 2026: usually 9,333 to 9,335 stroops | The 0.1 XLM limit covers surprises |
+| Python can sign for a smart account | **Confirmed** in both sides' source code, and on testnet since 28 December 2026 | Not needed |
+| OpenAI's answer limit works on Luna with reasoning off | **Not confirmed.** The API reference shows both settings in examples. An older model once [ignored "reasoning off"](https://community.openai.com/t/gpt-5-4-ignores-reasoning-effort-none-when-max-completion-tokens-is-used/1378362) when both were set; OpenAI says it is fixed. The adapter has never run against the real service | Another OpenAI model |
+| Recipient policy works with the deployed account | **Confirmed** on testnet, 28 December 2026 | Not needed |
 | Circle's faucet gives EURC on Stellar | **Not confirmed.** The page lists both, but not which pairs | Pay in XLM; list EURC as untested |
-| Exact Python packages install together | **Not checked**; you asked for no installs | Task A1 |
+| Exact Python packages install together | **Confirmed.** `demo.py` installs them in every fresh clone | Not needed |
 
 ### Risks
-1. **Time.** Layer 1 is due 27 Dec, 23:00 Amman. DEV's tasks add up to 7 to 21 hours each, and you have 6 to 8. If it runs late, you chose to cut FR-11 (fee credit) first, then FR-13 (throwaway wallet).
-2. **Fees above the AI cost.** True in Layer 2 for short answers. We say so openly; combining payments is the next step after the hackathon.
-3. **First Layer 2 payment.** It can cost up to about $0.008 in fees, a visible bite out of a 0.10 daily budget. Later payments that day are far cheaper.
+1. **Time.** Settled for Layers 1 and 2: both are built, with FR-11 (fee credit), FR-13 (throwaway wallet) and FR-16 (recipient limit).
+2. **Fees above the AI cost.** True in both layers for very short answers, and more so in Layer 2. We say so openly. Combining payments is not built ([DECISIONS.md](../DECISIONS.md#proposed-not-built)).
+3. **First Layer 2 payment.** It is charged up to 0.0118 dollars in fees, more than a tenth of a 0.10 daily budget. What Stellar does not take comes back as credit. Later payments are far cheaper.
 4. **Provider terms.** Unchanged from REQUIREMENTS section 8.
 
 ### Questions for you

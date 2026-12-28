@@ -1,6 +1,6 @@
 # Developer requirements: pay-as-you-go AI gateway on Stellar
 
-Version 1, 26 December 2026. Companion to `REQUIREMENTS.md`; the FR and NFR numbers match. Written for the two founders and for a Claude Code session with no other context.
+Version 1, 26 December 2026. Companion to `REQUIREMENTS.md`; the FR and NFR numbers match. On 28 December 2026, the sections on Layers 1 and 2 were brought into line with the code. Sections 12 and 14 stay as they were written, as the plan and the research of 26 December. Written for the two founders and for a Claude Code session with no other context.
 
 **Status labels.** *Confirmed*: read in a primary source. *Unconfirmed*: test it before relying on it. "Decision:" marks an engineering choice the founders can overrule.
 
@@ -34,7 +34,7 @@ Version 1, 26 December 2026. Companion to `REQUIREMENTS.md`; the FR and NFR numb
 
 **Decision:** Python signs Layer 2 payments directly, with no Node helper process. Python SDK 17.1.0 accepts a custom signing function, so this stays one server process. The Smart Account Kit is used only in the browser.
 
-**Unconfirmed:** that these exact Python packages install together. Task A1 checks this.
+These exact Python packages install together: `demo.py` does it in every fresh clone.
 
 ## 2. System overview
 
@@ -173,7 +173,7 @@ Response (standard OpenAI shape, plus header `X-Gateway-Request-Id`):
 |---|---|
 | `GET /v1/models` | `{"object":"list","data":[{"id":"demo-model","object":"model","owned_by":"demo (simulated)","input_usd_per_million":"0.10","output_usd_per_million":"0.50"}]}`. Lists only models that can be used now |
 | `GET /v1/usage` (token) | `{"address":"G...","payer":"G...","asset":"USDC","balance":"4.9995281","cap_remaining":"0.0995281","expires_ledger":null,"unpaid":null,"records":[...]}`. `unpaid` is a decimal string or null. Latest 50 records, in the public form shown in 5.2 |
-| `GET /config` | Public settings: `network_passphrase`, `rpc_url`, `gateway_address`, `payment_method`, `demo_mode`, and `assets` (code, contract, issuer). In Layer 2 also `account_wasm_hash`, `webauthn_verifier`, `ed25519_verifier`, `spending_limit_policy`, `recipient_policy` (or null) |
+| `GET /config` | Public settings: `network_passphrase`, `rpc_url`, `gateway_address`, `payment_method`, `demo_mode`, `receiver_address`, `friendbot_url`, and `assets` (code, contract, issuer). In Layer 2 also `account_wasm_hash`, `webauthn_verifier`, `ed25519_verifier`, `spending_limit_policy` and `recipient_policy`. The last is never null: there is no setting that switches the recipient limit off |
 | `GET /healthz` | `{"status":"ok"}` |
 | `POST /demo/fund` (demo mode only) | Body `{"address":"G... or C..."}`. Sends 5 DUSD; returns `{"tx_hash":"..."}`. A `G...` address must already have a trustline |
 
@@ -314,18 +314,20 @@ From the [token interface](https://developers.stellar.org/docs/tokens/token-inte
 | Grant | `approve(from: user, spender: gateway, amount: i128, live_until_ledger: u32)` | User |
 | Read cap | `allowance(from: user, spender: gateway) -> i128` | Nobody (simulation) |
 | Read balance | `balance(id: user) -> i128` | Nobody (simulation) |
-| Pull | `transfer_from(spender: gateway, from: user, to: gateway, amount: i128)` | Gateway |
+| Pull | `transfer_from(spender: gateway, from: user, to: receiving address, amount: i128)` | Gateway |
 | Cancel | `approve(from: user, spender: gateway, amount: 0, live_until_ledger: <current ledger>)` | User |
 
 - `live_until_ledger` is a ledger number, not a time. Testnet averaged 5.0 seconds per ledger between 27 October and 3 November 2026 (my calculation; section 14). Default expiry: latest ledger + 120,960, about seven days. The maximum is the network's storage limit.
 - `approve` replaces the old amount; it does not add to it. The docs suggest setting 0 before a new amount, to stop a spender using both.
 - An expired allowance reads as 0. Pulling too much fails with contract error 9.
-- User and gateway accounts each need a trustline (permission to hold the asset) for USDC, EURC or DUSD. XLM needs none.
+- The user's and the receiving account each need a trustline (permission to hold the asset) for USDC, EURC or DUSD. XLM needs none. The gateway's own account needs none, because it only moves money between the other two.
 - **Limit to disclose:** the spender chooses `to`. If our gateway key leaked in Layer 1, a thief could take each user's remaining cap. FR-16 closes this in Layer 2.
 
 ### 6.3 Layer 2: smart account
 
 **Contracts already on testnet**, deployed by the kit team, not by us ([source](https://github.com/stellar/smart-account-kit/blob/main/demo/.env.example)). Credit them in the README.
+
+The account program and the spending-limit policy are OpenZeppelin's v0.8.0. The two verifiers are from its earlier commit [`1e513890`](https://github.com/OpenZeppelin/stellar-contracts/commit/1e513890ecf79833c9d6e7ef38a9358001c0b111) ([record](https://github.com/stellar/smart-account-kit/blob/main/docs/deployments-protocol-27-2026-07-09.md)).
 
 | Item | Value |
 |---|---|
@@ -347,7 +349,7 @@ const { contractId } = await kit.createWallet('AI gateway', 'user', { autoSubmit
 const signer = createEd25519Signer(ed25519VerifierAddress, gatewayPublicKeyBytes);
 const limit = kit.convertPolicyParams('spending_limit',
   createSpendingLimitParams(dailyLimitUnits, 17280));            // about 24 hours
-const policies = new Map([[spendingLimitPolicy, limit]]);        // plus recipientPolicy for FR-16
+const policies = new Map([[spendingLimitPolicy, limit]]);        // plus recipientPolicy, see below
 const tx = await kit.rules.add(
   createCallContractContext(tokenContract), ruleName, [signer], policies, validUntilLedger);
 await kit.signAndSubmitAdmin(tx);
@@ -356,6 +358,7 @@ await kit.signAndSubmitAdmin(tx);
 await kit.signAndSubmitAdmin(await kit.rules.remove(ruleId));
 ```
 
+- This shows the calls. The page prepares and signs with the kit, but sends each transaction itself, because the kit offers only the lowest network fee and sends once (DECISIONS.md, "Layer 2, the page").
 - Find `ruleId` by reading rules for the token contract and matching `ruleName`.
 - Before chatting, the user moves USDC or DUSD to the `C...` address with a normal token `transfer`. In demo mode, `/demo/fund` can do it.
 - **Fee payer.** **Decision:** the page creates a throwaway key, funds it from Friendbot, keeps it in browser storage and passes it as `deployerSecret`. It only pays network fees and does not control the account. It is needed because the kit's default key [cannot pay fees](https://github.com/stellar/smart-account-kit#deployer-keypair), and the public fee service is [set to accept only the kit's own demo site](https://github.com/stellar/smart-account-kit/blob/main/relayer-proxy/wrangler.toml). Do not lose this key: the account address is derived from it.
@@ -366,13 +369,15 @@ await kit.signAndSubmitAdmin(await kit.rules.remove(ruleId));
 - `context_type` is `CallContract(<token contract>)`;
 - `name` is this user's unused code;
 - `signers` is exactly `[External(<ed25519 verifier>, <gateway public key>)]`;
-- `policies` includes the spending-limit policy, and the recipient policy when FR-16 is on;
+- `policies` is exactly the spending-limit policy and the recipient policy, and nothing else;
+- the budget's `period_ledgers` is exactly 17,280, about 24 hours. A shorter period would allow the whole budget again within the day;
+- the recipient policy's list for this rule is exactly `[<receiving address>]`, read with `get_recipients`;
 - `valid_until` is empty or in the future.
 
 **Gateway: status.** Call `get_spending_limit_data(context_rule_id, smart_account)` on the policy, then:
 `cap_remaining = spending_limit - sum(history entries newer than latest_ledger - period_ledgers)`. In v0.8.0 the entries are in `spending_history`, each with `amount` and `ledger_sequence`. If the rule is missing or expired, the cap is 0.
 
-**Gateway: charge.** Call `transfer(from: C..., to: gateway G..., amount: i128)` on the token contract. The gateway is the transaction source and pays the fee. The account's approval is produced as follows ([account source](https://github.com/OpenZeppelin/stellar-contracts/blob/v0.8.0/packages/accounts/src/smart_account/storage.rs)):
+**Gateway: charge.** Call `transfer(from: C..., to: receiving address G..., amount: i128)` on the token contract. The gateway is the transaction source and pays the fee. The account's approval is produced as follows ([account source](https://github.com/OpenZeppelin/stellar-contracts/blob/v0.8.0/packages/accounts/src/smart_account/storage.rs)):
 
 ```python
 def smart_account_signer(account, rule_id, key, verifier):
@@ -397,7 +402,7 @@ Order of steps with `AssembledTransaction`:
 3. `prepare()`. This simulates **again with the signature**, because the first simulation does not run the account's checks and would underestimate the fee.
 4. Sign with the gateway key, call `on_signed`, send.
 
-This code follows the source but has not been run. *Unconfirmed until task C1 passes.* If C1 stalls, compare the output with the kit's `signAuthEntryWithSigners`, which does the same job in JavaScript.
+This is how `gateway/payments/smart_account.py` signs. It has worked on testnet since 28 December 2026.
 
 **Limits to know**
 - The policy accepts only `transfer`, counts a rolling window, and needs a rule tied to one token contract ([docs](https://docs.openzeppelin.com/stellar-contracts/accounts/policies)).
@@ -408,10 +413,11 @@ This code follows the source but has not been run. *Unconfirmed until task C1 pa
 stellar contract build --locked --optimize=true --package multisig-recipient-guard-policy-example
 stellar contract deploy --wasm <built file> --source <funded testnet key> --network testnet
 ```
-- **Decision:** build from this fixed commit, because the policy is not in a full release. Alternative: leave FR-16 out.
-- Install parameter: a map `{recipients: [<gateway address>]}`, added to `policies` beside the spending limit.
-- Failed recipient checks return `NotAllowed` (3240 to 3248 range).
-- *Unconfirmed*: that this build (Rust SDK 30) works with the deployed v0.8.0 account (Rust SDK 28).
+- **Decision:** build from this fixed commit, because the policy is not in a full release. We deployed it once, on 28 December 2026, as `CDG4KCV4A7WEV4RKGJMYCCBCGX7WMQN3H5VOT5UV4IMYJBPYYQE2SKIS`, and every copy of the project uses that contract. DECISIONS.md says how to build it again and compare.
+- Install parameter: a map `{recipients: [<receiving address>]}`, added to `policies` beside the spending limit. Not the gateway's own address: whoever steals its key could otherwise collect the money there and send it on.
+- A payment to another address fails with error 3245 (`NotAllowed`).
+- This build (Rust SDK 30) works with the deployed v0.8.0 account (Rust SDK 28): tested on testnet.
+- The policies, the period and the list are checked only when linking. DECISIONS.md, "Layer 2", names what an owner can change afterwards.
 - Evidence that the approach works: another project ran an allowlist policy with this same account program and spending limit [on testnet](https://github.com/JoseCToscano/stellar-x402-policies/blob/main/docs/testnet-results-kit.md). Do not use its contract as ours.
 
 ### 6.4 Layer 3: price feeds
@@ -459,7 +465,7 @@ The chain is the only truth for balances and caps; never store them. The simulat
 | FR-5 | **DR-5.1** Arithmetic in 5.3, `Decimal` only. **DR-5.2** `AllowancePayment.charge` calls `transfer_from` |
 | FR-6 | **DR-6.1** Check in 5.3 before any provider call. **DR-6.2** If the chain cannot be read, refuse |
 | FR-7 | **DR-7.1** One lock per wallet, held until the charge is `paid` or `unpaid`. **DR-7.2** Collect earlier amounts first; otherwise 402 |
-| FR-8 | **DR-8.1** Page cancel goes from wallet to Stellar without the gateway. **DR-8.2** `python3 demo.py --cancel` does it for the simulated customer with the gateway stopped. **DR-8.3** README gives the equivalent `stellar contract invoke ... -- approve` command |
+| FR-8 | **DR-8.1** Page cancel goes from wallet to Stellar without the gateway. **DR-8.2** `python3 demo.py --cancel` does it for the simulated customer with the gateway stopped. **DR-8.3** `docs/DETAILS.md` gives the equivalent `stellar contract invoke ... -- approve` command |
 | FR-9 | **DR-9.1** The page reads `/v1/usage` every 5 seconds and after each action |
 | FR-10 | **DR-10.1** Separate `ai_cost` and `network_fee` in every record and row; `network_fee` is after credit |
 | FR-11 | **DR-11.1** Save the actual fee from the transaction result; carry credit as in 5.3. If cut, charge the estimate and say so in the README |
@@ -502,7 +508,7 @@ The chain is the only truth for balances and caps; never store them. The simulat
 - Show model output on the page as plain text, never as HTML.
 - Compare token hashes, use parameterised SQL, and check every address and signature format.
 - `/demo/fund` and the throwaway wallet exist only when `DEMO_MODE=true`.
-- **Decision:** one gateway key acts as spender, limited signer, fee payer and receiver. Separate keys would be better in production, but this is simpler on testnet.
+- One gateway key acts as spender, limited signer and fee payer. The receiving address is a separate account, whose key the gateway never opens (ARCH 7).
 
 ## 10. Environment and setup
 
@@ -512,33 +518,53 @@ Git, Python 3.11 or later, Node 22.12 or later, and internet access. The Stellar
 ### 10.2 `.env.example`
 
 ```
+# Copy to .env, or let "python3 demo.py" create it. Never commit .env.
+# Put comments on their own lines: everything after "=" is the value.
+
 NETWORK_PASSPHRASE="Test SDF Network ; September 2015"
 RPC_URL=https://soroban-testnet.stellar.org
 FRIENDBOT_URL=https://friendbot.stellar.org
+
+# true: pay in DUSD, our own test dollar. false: pay in Circle's testnet USDC.
 DEMO_MODE=true
-DEMO_DELAY_SECONDS=0                # testing only: the demo model waits this long before answering
-PAYMENT_METHOD=allowance            # allowance | smart_account
-GATEWAY_SECRET=                     # created by demo.py if empty
-DEMO_ISSUER_SECRET=                 # created by demo.py if empty; demo mode only
+# Testing only: the demo model waits this many seconds (0 to 45) before answering.
+DEMO_DELAY_SECONDS=0
+# allowance (Layer 1) or smart_account (Layer 2).
+PAYMENT_METHOD=allowance
+
+# Created by demo.py when empty.
+GATEWAY_SECRET=
+DEMO_ISSUER_SECRET=
+# Public address that receives payments. Its secret is NOT stored here.
+RECEIVER_ADDRESS=
+
 USDC_ISSUER=GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5
-OPENAI_API_KEY=                     # optional
-ANTHROPIC_API_KEY=                  # optional
+
+# Optional. A real model is listed only when its key is set.
+OPENAI_API_KEY=
+ANTHROPIC_API_KEY=
+
 HOST=127.0.0.1
 PORT=8000
-# Layer 2
+
+# Layer 2. OpenZeppelin's programs on testnet, deployed by the smart-account-kit team.
 ACCOUNT_WASM_HASH=c514d35ea67eaea9bfc1fb3327854c0c06111bc1ddebd4fe217c504c1004b9e1
 WEBAUTHN_VERIFIER=CC7EKIHQP3TN4CARQDND6CEOY2UXLWWC2X5GHTD5NLAT7BG5GPZIOM3F
 ED25519_VERIFIER=CAAVTMCBXEIBPR64EAASKFXERVPYFZA2JYP5A3BG6PESWEFUJX5IHKN4
 SPENDING_LIMIT_POLICY=CC3CEYQAP6NPNFIYSWL5MVZRCPJZGWX4XO7WDEJOUVGO2FZX5OONYPA5
-RECIPIENT_POLICY=                   # set only if FR-16 ships
+# Lets a rule pay only RECEIVER_ADDRESS. OpenZeppelin's program, deployed unchanged by us.
+RECIPIENT_POLICY=CDG4KCV4A7WEV4RKGJMYCCBCGX7WMQN3H5VOT5UV4IMYJBPYYQE2SKIS
 # Layer 3
 PRICE_MAX_AGE_SECONDS=900
 ```
 
+The last two lines are for Layer 3 and are not in the file yet. An empty value means "not set", and the default applies. So an empty `RECIPIENT_POLICY=`, as in an `.env` from before FR-16, means our contract, not "no limit".
+
 In demo mode, DUSD takes the place of USDC and is labelled DUSD on the page. **Decision:** we issue DUSD ourselves so a fresh clone needs no website visit. Alternative: Circle's testnet USDC only, with a manual faucet step.
 
 ### 10.3 Testnet accounts
-- **Gateway account:** made by `demo.py`, funded with test XLM by Friendbot, given a trustline for each asset.
+- **Gateway account:** made by `demo.py` and funded with test XLM by Friendbot. It needs no trustline.
+- **Receiving account:** made by `demo.py`, with a trustline for DUSD and for USDC. Its key is in `data/receiver.json`, which the gateway never opens.
 - **Circle's testnet USDC:** by hand from [faucet.circle.com](https://faucet.circle.com/), 20 USDC per address every two hours. The page lists Stellar Testnet. Whether it gives **EURC** on Stellar is *unconfirmed*.
 
 ### 10.4 The one command
@@ -552,14 +578,14 @@ In demo mode, DUSD takes the place of USDC and is labelled DUSD on the page. **D
 6. Run the simulated customer as a separate program: sign in, grant 0.10 DUSD, ask two questions, show payments, cancel, and be refused.
 7. Print every transaction link and the page address. Keep running until Ctrl+C.
 
-Other options: `--cancel`, `--prove-cap`, `--prove-recipient`, `--serve` (skip step 6).
+Other options: `--smart-account` (Layer 2, see below), `--cancel`, `--prove-cap`, `--prove-recipient`, `--serve` (skip step 6), `--test`.
 
 Three test aids, approved by the founders on 26 December and used by `TEST_CASES.md`:
 - `DEMO_DELAY_SECONDS` (setting, 0 to 45, default 0): the demo model waits before it answers, so a tester can cancel mid-answer (FR-7).
 - `--keep-grant`: step 6 skips the cancel and the refusal, and prints the simulated customer's gateway token on the screen, never in a log. The grant stays open for testing `--cancel` (FR-8).
 - `--prove-cancelled`: after a cancel or removal, tries a normal, in-budget charge directly on Stellar and prints the refusal. Works in both layers (FR-8, FR-17). A refusal at simulation is enough. If the charge would go through, it stops without sending it and reports a failure.
 
-**Decision:** the scripted demo covers Layer 1. Layer 2 needs a passkey, so it is shown on the page.
+**Decision (the founders, 28 December):** the scripted demo covers both layers. `python3 demo.py --smart-account` makes a smart account, adds money and the rule, asks two questions, sends one payment above the budget and one to another address, which Stellar refuses, and removes the rule. A script cannot use a passkey, so it signs as the owner with a software key. The page uses a passkey. At first, only the page was to show Layer 2.
 
 ## 11. Testing
 
@@ -606,6 +632,8 @@ One command: `python3 demo.py --test`. It works offline once the first install i
 2. Set `PRICE_MAX_AGE_SECONDS=1`; expect refusals for EURC and XLM, and success for USDC.
 
 ## 12. Tasks
+
+This is the plan of 26 December, with its cut lines. Layers 1 and 2 are built, with FR-16. [PLAN.md](../PLAN.md) has what was done when, and the cut lines that count now.
 
 **Agree first (30 minutes, together):** sections 3, 4 and 5.2. After that, change them only together.
 
@@ -666,17 +694,20 @@ While waiting for C2, A reads the account source and writes the signing function
 
 ```
 demo.py                 one command, standard library only
-README.md  LICENSE  .env.example  .gitignore
+README.md  AGENTS.md  STATUS.md  DECISIONS.md  LICENSE  .env.example  .gitignore
 requirements.txt        exact versions
 config/prices.json
-gateway/   main.py  auth.py  chat.py  billing.py  store.py  errors.py  settings.py
+docs/      DETAILS.md  page.png
+gateway/   main.py  settings.py  auth.py  chat.py  billing.py  rates.py  store.py  errors.py
+           sending.py  patient_client.py  plain_errors.py  demo_fund.py
   providers/   base.py  openai_chat.py  anthropic_chat.py  demo.py
-  payments/    base.py  fake.py  allowance.py  smart_account.py  prices.py
-customer/  simulated.py    the demo customer; never imported by gateway/
+  payments/    base.py  fake.py  allowance.py  smart_account.py  linking.py
+customer/  simulated.py  smart_account.py    the demo customers; never imported by gateway/
+tools/     testnet.py  prove.py  prove_smart_account.py
 web/       index.html  package.json  package-lock.json  src/
-  src/permission/   allowance.js  smartAccount.js    both export grant() and cancel()
+  src/permission/   allowance.js  smartAccount.js    one for each payment method
 examples/  chat.py
-tests/
+tests/     browser/ drives the page in Chrome
 ```
 
 - Type hints on public functions. Money is `int` units or `Decimal`, never `float`.
@@ -686,7 +717,7 @@ tests/
 
 ## 14. Research findings
 
-Checked 26 December 2026. I could not reach Stellar testnet from my environment, so nothing here was tested live by me.
+Checked 26 December 2026. I could not reach Stellar testnet from my environment, so nothing here was tested live by me. Settled since then, on testnet: rows 2 and 3 (our own fees are in [DECISIONS.md](../DECISIONS.md#the-recipient-limit-fr-16)), row 4 (the recipient policy works with this account) and row 14 (our signer works).
 
 | # | Question | Finding | Status |
 |---|---|---|---|
