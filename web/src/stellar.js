@@ -20,6 +20,8 @@ const SERVER_BUSY = -32004;
 const BUSY_WAITS_SECONDS = [0.5, 1, 1.5, 2, 2.5, 3, 4]; // 14.5 in total
 const NO_ACCOUNT = 'This wallet has no testnet account yet. It needs some test XLM first.';
 
+const TOO_LATE = 'Stellar refused the transaction because its time was over. Either the approval took more than three minutes, or the clock of this computer is wrong. Check the clock, and then try again.';
+
 /** Something changed on Stellar, or may still change, so "nothing was granted" would be wrong. */
 export class PartlyDone extends Error {}
 
@@ -86,17 +88,19 @@ export function shortAddress(address) {
 }
 
 /** The last transaction sent from this address, if we have not seen it on the ledger. */
-function unconfirmed(address) {
+export function unconfirmed(address) {
   return JSON.parse(localStorage.getItem(UNCONFIRMED + address) ?? 'null');
 }
 
 /**
  * It is on the ledger, or can no longer enter one. The same is then true for any that we sent
- * before it: they have the same sequence number, and would have expired earlier.
+ * before it: they have the same sequence number, and would have expired earlier. But if Stellar
+ * refused it at once, the one `before` it may still arrive.
  */
-function forget(address, hash) {
+function forget(address, hash, before = null) {
   // Another tab may have sent a newer one in the meantime.
-  if (unconfirmed(address)?.hash === hash) localStorage.removeItem(UNCONFIRMED + address);
+  if (unconfirmed(address)?.hash !== hash) return;
+  localStorage.setItem(UNCONFIRMED + address, JSON.stringify(before));
 }
 
 export class Stellar {
@@ -229,6 +233,7 @@ export class Stellar {
     const signed = TransactionBuilder.fromXDR(signedXdr, networkPassphrase);
     const hash = hashOf(signed);
     const validUntil = Number(transaction.timeBounds.maxTime);
+    const before = unconfirmed(wallet.address);
     // From now on it can arrive, whatever happens to this page. So it is written down first.
     localStorage.setItem(UNCONFIRMED + wallet.address, JSON.stringify({ hash, validUntil }));
     const result = await this.deliver(signed, hash);
@@ -238,7 +243,10 @@ export class Stellar {
       throw new Error(`The transaction did not succeed: ${result.txHash}`);
     }
     if (result.status === 'ERROR') {
-      throw new Error(`Stellar refused the transaction: ${result.errorResult.result.type}. Try again.`);
+      forget(wallet.address, hash, before);
+      const { type } = result.errorResult.result;
+      if (type === 'txTooLate') throw new Error(TOO_LATE);
+      throw new Error(`Stellar refused the transaction: ${type}. Try again.`);
     }
     throw new PartlyDone(
       `${result.problem}. This step is not confirmed, and it may still go through. Wait three minutes, look at the numbers on this page, and then try again.`,
@@ -276,17 +284,22 @@ export class Stellar {
 
   /**
    * Wait until nothing that was sent from this address can still arrive. Calls `onWait` while it
-   * waits. Returns false if there was nothing to wait for.
+   * waits. Returns the transaction it waited for, or null.
    */
-  async settle(address, onWait) {
+  async waitForLast(address, onWait = () => {}) {
     const sent = unconfirmed(address);
-    if (!sent) return false;
-    while (await this.canStillArrive(sent)) {
+    while (sent && await this.canStillArrive(sent)) {
       onWait();
       await pause(SEND_AGAIN_SECONDS);
     }
-    forget(address, sent.hash);
-    return true;
+    return sent;
+  }
+
+  /** The same, and then forget it. Returns false if there was nothing to wait for. */
+  async settle(address, onWait) {
+    const sent = await this.waitForLast(address, onWait);
+    if (sent) forget(address, sent.hash);
+    return Boolean(sent);
   }
 
   /** Decided by the ledger's clock, as AllowancePayment.resolve does. This computer's may be wrong. */

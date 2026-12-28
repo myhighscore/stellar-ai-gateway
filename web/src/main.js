@@ -2,7 +2,9 @@
 // and cancelling sit in permission/, chosen by the payment method the gateway reports.
 import { GatewayUnreachable, call } from './gateway.js';
 import * as allowance from './permission/allowance.js';
-import { PartlyDone, Stellar, formatUnits, parseUnits, shortAddress } from './stellar.js';
+import {
+  PartlyDone, Stellar, formatUnits, parseUnits, shortAddress, unconfirmed,
+} from './stellar.js';
 import { connectVarial, throwawayWallet, varialWallet } from './wallets.js';
 
 const PERMISSION_MODULES = {
@@ -12,6 +14,7 @@ const PERMISSION_MODULES = {
 };
 const REFRESH_MS = 5000;
 const SESSION_KEY = 'gateway-session';
+const SIGNED_OUT_KEY = 'why-signed-out'; // a sentence that the page shows after a reload
 const EXPLORER = 'https://stellar.expert/explorer/testnet';
 
 const $ = (id) => document.getElementById(id);
@@ -20,7 +23,7 @@ let config;
 let stellar;
 let permission;
 let session = null; // { wallet, token, usage }, where usage is the gateway's last answer
-let refreshProblem; // what refresh() last said in the notice
+let looks = 0; // how often we looked for another budget. Only the last look counts
 
 function notify(message, { problem = false, txHash, more } = {}) {
   const notice = $('notice');
@@ -38,8 +41,12 @@ function link(href, text) {
 }
 
 /** Say first that nothing was done. Not if something changed on Stellar, or may still change. */
-function nothingDone(sentence, error) {
-  return error instanceof PartlyDone ? error : new Error(`${sentence} ${error.message}`);
+function nothingDone(sentence, error, wallet) {
+  if (error instanceof PartlyDone) return error;
+  if (!unconfirmed(permission.feeAddress(wallet))) return new Error(`${sentence} ${error.message}`);
+  return new Error(
+    `This step was not done. ${error.message} But an earlier step is not confirmed. It may have gone through, or still do so. Wait three minutes, and then look at the numbers on this page.`,
+  );
 }
 
 /** Run a button's action with the button disabled, and show any problem in plain words. */
@@ -56,6 +63,7 @@ function onAction(id, event, action) {
       button.disabled = false;
     }
     await refresh();
+    await lookForOtherBudget();
   });
 }
 
@@ -95,16 +103,18 @@ function startSession(newSession) {
   showSmartAccount();
 }
 
-function signOut() {
+/** Load the page again, so that the next wallet sees nothing of this one, also no late result. */
+function signOut(reason = '') {
   sessionStorage.removeItem(SESSION_KEY);
+  sessionStorage.setItem(SIGNED_OUT_KEY, reason);
   session = null;
-  $('records').replaceChildren();
-  $('balance').textContent = '…';
-  $('cap').textContent = '…';
-  $('answer').hidden = true;
-  $('linked-elsewhere').hidden = true;
-  $('connect').hidden = false;
-  $('signed-in').hidden = true;
+  location.reload();
+}
+
+function sayWhySignedOut() {
+  const reason = sessionStorage.getItem(SIGNED_OUT_KEY);
+  sessionStorage.removeItem(SIGNED_OUT_KEY);
+  if (reason) notify(reason, { problem: true });
 }
 
 /** Demo mode only: create the account, allow it to hold the test dollar, and fund it. */
@@ -156,7 +166,7 @@ function accessElsewhere() {
   const usage = session?.usage; // no session: the gateway is gone, so we cannot know
   // No expiry: its access was removed.
   if (!usage?.expires_ledger || !isElsewhere(usage)) return '';
-  return ` The gateway still has access to your other smart account, ${shortAddress(usage.payer)}. Only the browser that made it can remove that access.`;
+  return ` The gateway still has access to your other smart account, ${shortAddress(usage.payer)}. Only the browser that made it can remove that access. It also ends by itself, after the days that were chosen.`;
 }
 
 /** Without the gateway, its access can still be removed for accounts made in this browser. */
@@ -198,29 +208,34 @@ async function refresh() {
     if (session === current) showUsage(usage);
   } catch (error) {
     if (session !== current) return;
-    const account = document.querySelector('.account');
-    const alreadySaid = account.classList.contains('stale');
+    if (error.status === 401) return signOut(error.message);
     // Old numbers stay visible but faded, so they are not mistaken for current ones.
-    account.classList.add('stale');
-    if (error.status === 401) signOut();
-    // Saying it again would cover the result of cancelling, which needs no gateway.
-    else if (alreadySaid || stepFailed()) return;
-    refreshProblem = error.message;
-    notify(refreshProblem, { problem: true });
+    document.querySelector('.account').classList.add('stale');
+    // Beside the numbers, not in the notice: there it would cover the result of a step.
+    $('refresh-problem').textContent = error.message;
+    $('refresh-problem').hidden = false;
   }
 }
 
-/** Does the notice say why a step failed, and what to do now? Then it stays until the next step. */
-function stepFailed() {
-  const notice = $('notice');
-  return !notice.hidden && notice.classList.contains('problem')
-    && notice.textContent !== refreshProblem;
+/**
+ * Say if the gateway has a budget on our account that the number on the page leaves out, such as
+ * one that arrived after a reload. This asks Stellar several times, so only after a step.
+ */
+async function lookForOtherBudget() {
+  if (!session?.usage || !savedAccount()) return;
+  looks += 1;
+  const thisLook = looks;
+  try {
+    const found = await permission.hasOtherBudget({ stellar, session });
+    if (thisLook === looks) $('other-budget').hidden = !found;
+  } catch {
+    // Not a problem of the user's step. What we knew before stays, and the next step looks again.
+  }
 }
 
 function showUsage(usage) {
-  const account = document.querySelector('.account');
-  if ($('notice').textContent === refreshProblem) $('notice').hidden = true;
-  account.classList.remove('stale');
+  document.querySelector('.account').classList.remove('stale');
+  $('refresh-problem').hidden = true;
   $('balance').textContent = shortAmount(usage.balance);
   $('cap').textContent = shortAmount(usage.cap_remaining);
   $('linked-elsewhere').hidden = !isElsewhere(usage);
@@ -288,13 +303,16 @@ onAction('connect-throwaway', 'click', async () => {
 onAction('get-funds', 'click', () => getTestFunds(session.wallet));
 onAction('sign-out', 'click', async () => signOut());
 
+// What the notice says is about the account that was chosen before.
+$('saved-accounts').addEventListener('change', () => { $('notice').hidden = true; });
+
 onAction('create-account', 'click', async () => {
   try {
     const txHash = await permission.createAccount({ stellar, wallet: session.wallet, say: notify });
     showSmartAccount();
     notify('Your smart account is ready. Next, add money to it.', { txHash });
   } catch (error) {
-    throw nothingDone('No smart account was created.', error);
+    throw nothingDone('No smart account was created.', error, session.wallet);
   }
 });
 
@@ -336,10 +354,11 @@ onAction('grant', 'submit', async () => {
       token: session.token,
       say: notify,
     });
+    $('other-budget').hidden = true; // the new budget took the place of all others
     const period = usesSmartAccount() ? ' in any 24 hours' : '';
     notify(`Allowed up to ${shortAmount(amount)}${period}.${elsewhere}`, { txHash });
   } catch (error) {
-    throw nothingDone('Nothing was granted.', error);
+    throw nothingDone('Nothing was granted.', error, session.wallet);
   }
 });
 
@@ -349,14 +368,16 @@ async function removeAccess(network, wallet) {
   notify('Waiting for your wallet and for Stellar.');
   try {
     const { result, ...details } = await permission.cancel({ stellar: network, wallet, say: notify });
+    if (!details.problem) $('other-budget').hidden = true; // it found and removed them all
     notify(`${result}${accessElsewhere()}`, details);
   } catch (error) {
-    throw nothingDone('Not cancelled. Try again.', error);
+    throw nothingDone('Not cancelled. Try again.', error, wallet);
   }
 }
 
 onAction('ask', 'submit', async () => {
-  notify('Waiting for the answer.');
+  const waiting = 'Waiting for the answer.';
+  notify(waiting);
   const reply = await call('/v1/chat/completions', {
     token: session.token,
     body: {
@@ -364,7 +385,7 @@ onAction('ask', 'submit', async () => {
       messages: [{ role: 'user', content: $('question').value }],
     },
   });
-  $('notice').hidden = true;
+  if ($('notice').textContent === waiting) $('notice').hidden = true; // not another step's result
   // textContent, never innerHTML: a model's answer must not be able to run code here.
   $('answer').textContent = reply.choices[0].message.content;
   $('answer').hidden = false;
@@ -382,6 +403,7 @@ function showTextsFor(method) {
 }
 
 async function start() {
+  sayWhySignedOut();
   try {
     config = await call('/config');
   } catch (error) {
@@ -403,6 +425,7 @@ async function start() {
   restoreSession();
   await refresh();
   setInterval(refresh, REFRESH_MS);
+  await lookForOtherBudget();
 }
 
 start().catch((error) => notify(error.message, { problem: true }));

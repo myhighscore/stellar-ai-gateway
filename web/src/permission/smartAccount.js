@@ -7,7 +7,7 @@ import {
   IndexedDBStorage, SmartAccountKit, createCallContractContext, createEd25519Signer,
   createSpendingLimitParams, decodeContractError, signersEqual,
 } from 'smart-account-kit';
-import { call } from '../gateway.js';
+import { GatewayUnreachable, call } from '../gateway.js';
 import { PartlyDone, patient, patiently, plainError, shortAddress } from '../stellar.js';
 import { keyWallet, savedKey } from '../wallets.js';
 
@@ -18,7 +18,7 @@ const RULE_NOT_FOUND = 3000; // the account's error for a rule number that is no
 const LARGEST_RULE_ID = 500; // ends the search if a rule disappears while we are looking for it
 const ACCOUNTS_KEY = 'smart-accounts';
 const FEE_KEY = 'smart-account-fee-key';
-const PASSKEY_FORGOTTEN = 'This browser has lost its record of the passkey for this smart account, so it can no longer change the account.';
+const PASSKEY_FORGOTTEN = 'This browser has lost its record of the passkey for this smart account, so it can no longer change the account. The gateway’s access ends by itself, after the days that were chosen when it was allowed.';
 
 const storage = new IndexedDBStorage(); // where the kit keeps what it knows about our passkeys
 
@@ -97,8 +97,9 @@ export async function grant({ stellar, wallet, units, days, token, say }) {
     const { account } = savedAccount(wallet.address);
     await call('/v1/permission/link', { token, body: { account, rule_id: ruleId } });
   } catch (error) {
+    const did = error instanceof GatewayUnreachable ? 'confirm' : 'accept'; // no answer, or a no
     throw new PartlyDone(
-      `The budget is on Stellar, but the gateway did not accept it. ${error.message} Allow it again, or remove access.`,
+      `The budget is on Stellar, but the gateway did not ${did} it. ${error.message} Allow it again, or remove access.`,
     );
   }
 
@@ -107,7 +108,7 @@ export async function grant({ stellar, wallet, units, days, token, say }) {
   try {
     const earlierRules = await gatewayRules(stellar, kit, [OWNER_RULE, ruleId]);
     if (earlierRules.length > 0) say('The new budget works. Approve once more to remove the earlier one.');
-    for (const id of earlierRules) await removeRule(stellar, kit, id);
+    for (const { id } of earlierRules) await removeRule(stellar, kit, id);
   } catch (error) {
     throw new PartlyDone(
       `The new budget works, but the earlier one may still be open too. ${error.message} To close it, allow the budget again, or remove access.`,
@@ -129,7 +130,6 @@ export async function cancel({ stellar, wallet, say }) {
     return { result: `Not cancelled. ${PASSKEY_FORGOTTEN}`, problem: true }; // trying again is no use
   }
   const kit = await connect(stellar, wallet);
-  const feeAddress = savedKey(FEE_KEY).publicKey();
   const waiting = () => say(
     'An earlier step may still reach Stellar and give the gateway access. The page waits until it has arrived or no longer can. This can take up to three minutes.',
   );
@@ -141,11 +141,16 @@ export async function cancel({ stellar, wallet, say }) {
   // only if there was nothing to remove.
   do {
     rules = await gatewayRules(stellar, kit);
-    for (const id of rules) {
+    for (const { id } of rules) {
       say('Approve with your passkey to remove the gateway’s access, then wait for Stellar.');
-      ({ txHash } = await removeRule(stellar, kit, id));
+      try {
+        ({ txHash } = await removeRule(stellar, kit, id));
+      } catch (error) {
+        // An earlier removal may have arrived in the meantime. Then the rule is gone already.
+        if (await inPlainWords(stellar, () => readRule(kit, id))) throw error;
+      }
     }
-  } while (rules.length > 0 || await stellar.settle(feeAddress, waiting));
+  } while (rules.length > 0 || await stellar.settle(feeAddress(), waiting));
   save(wallet.address, { ruleId: null });
   if (!txHash) {
     return { result: 'There was nothing to remove: the gateway has no access to this smart account.' };
@@ -153,12 +158,32 @@ export async function cancel({ stellar, wallet, say }) {
   return { result: 'Cancelled. The gateway can take nothing more from this smart account.', txHash };
 }
 
+/** The address whose transactions change the permission. */
+export function feeAddress() {
+  return savedKey(FEE_KEY).publicKey();
+}
+
+/**
+ * Is a budget of the gateway open on this account that `session.usage`, the gateway's answer,
+ * leaves out? The gateway knows only the rule it is linked to. If a step of ours can still
+ * arrive, this waits for it first.
+ */
+export async function hasOtherBudget({ stellar, session }) {
+  await stellar.waitForLast(feeAddress());
+  const rules = await gatewayRules(stellar, await connect(stellar, session.wallet));
+  const ledger = await stellar.latestLedger();
+  const open = rules.filter((rule) => rule.valid_until >= ledger); // expired rules can still be read
+  const { payer, expires_ledger: linkedUntil } = session.usage;
+  const isLinked = payer === savedAccount(session.wallet.address).account && linkedUntil >= ledger;
+  return open.length > (isLinked ? 1 : 0);
+}
+
 function removeRule(stellar, kit, id) {
   return submit(stellar, kit, () => kit.rules.remove(id));
 }
 
 /**
- * Numbers of the rules that name the gateway's key, except those we know already. Read from
+ * The rules that name the gateway's key, except those we know already. Read from
  * Stellar rather than from this browser, so a rule whose confirmation we never saw is found too.
  */
 async function gatewayRules(stellar, kit, known = [OWNER_RULE]) {
@@ -170,7 +195,7 @@ async function gatewayRules(stellar, kit, known = [OWNER_RULE]) {
     for (let id = 0; seen < count && id <= LARGEST_RULE_ID; id += 1) {
       const rule = known.includes(id) ? null : await readRule(kit, id);
       if (rule) seen += 1;
-      if (rule?.signers.some((signer) => signersEqual(signer, gateway))) found.push(id);
+      if (rule?.signers.some((signer) => signersEqual(signer, gateway))) found.push(rule);
     }
     // Never say that there is no rule when we have not seen them all.
     if (seen < count) throw new Error('not every rule of this smart account was found.');

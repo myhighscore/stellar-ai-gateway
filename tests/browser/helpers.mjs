@@ -106,12 +106,19 @@ export async function createAccount(page) {
 export async function allow(page, amount) {
   await page.fill('#grant-amount', amount);
   await page.click('#grant button:not([type])');
+  await page.fill('#grant-amount', '9.99'); // too late to count, and the page must not say it
   return notice(page, `Allowed up to ${amount}`);
 }
 
 /** Wait until the page shows this balance or cap. */
 export async function shows(page, id, amount) {
   await page.locator(`#${id}`, { hasText: new RegExp(`^${amount}$`) }).waitFor({ timeout: 30_000 });
+}
+
+/** Wait until the page says, or no longer says, that its number leaves out a budget. */
+export async function saysOtherBudget(page, isSaid = true) {
+  const state = isSaid ? 'visible' : 'hidden';
+  await page.locator('#other-budget').waitFor({ state, timeout: 60_000 });
 }
 
 /** Ask. Returns "answered", or the gateway's error code once the page shows its message. */

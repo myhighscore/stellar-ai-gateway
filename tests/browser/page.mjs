@@ -14,14 +14,14 @@ import { fileURLToPath } from 'node:url';
 import { StrKey } from '@stellar/stellar-sdk';
 import {
   EXPLORER, PAGE, allow, ask, callIn, check, config, createAccount, finish, gatewayHasAccess,
-  newestPayment, notice, openPage, readCall, readRecipients, readRule, savedAccount, shows, signIn,
-  signInAs, test,
+  newestPayment, notice, openPage, readCall, readRecipients, readRule, savedAccount,
+  saysOtherBudget, shows, signIn, signInAs, test,
 } from './helpers.mjs';
 
 const DIST = fileURLToPath(new URL('../../web/dist', import.meta.url));
 const FILES = 'http://127.0.0.1:8123'; // serves the page without a gateway
 const NO_BUDGET = 'insufficient_permission';
-const CANCELLED = 'Cancelled. The gateway can take nothing more.'; // Layer 1
+const CANCELLED = 'Cancelled. The gateway can take nothing more from this wallet.'; // Layer 1
 const REMOVED = 'Cancelled. The gateway can take nothing more from this smart account.';
 const NOTHING = 'There was nothing to remove';
 const STELLAR = `${config.rpc_url}/**`;
@@ -262,10 +262,13 @@ async function twoBrowsers() {
     await shows(office, 'cap', '0.10');
 
     await shows(home, 'cap', '0.00');
+    await home.reload(); // it looks for other budgets only at the start and after a step
+    await saysOtherBudget(home);
     await home.click('#cancel');
     const first = await notice(home, REMOVED);
     check((await home.textContent('#notice')).includes(short(atOffice)), 'it names no other account');
     check(!(await gatewayHasAccess(atHome)), 'the gateway still has access at home');
+    await saysOtherBudget(home, false);
 
     check(await gatewayHasAccess(atOffice), 'the access at the office is gone too');
     await office.click('#cancel');
@@ -273,6 +276,36 @@ async function twoBrowsers() {
     check(!(await gatewayHasAccess(atOffice)), 'the gateway still has access at the office');
     check((await ask(office)) === NO_BUDGET, 'expected a refusal');
     return [granted, first, second];
+  });
+}
+
+async function nextWallet() {
+  const page = await openPage();
+
+  await test('L2-10a', 'Sign out during a step: the next wallet sees nothing of this one', async () => {
+    const hashes = await setUp(page);
+    await page.fill('#question', 'A question of the first wallet');
+    await page.click('#cancel');
+    await page.click('#sign-out');
+    await page.locator('#connect').waitFor();
+    await page.evaluate(() => localStorage.removeItem('throwaway-test-wallet')); // makes a new one
+    await signIn(page);
+    await page.waitForTimeout(20_000); // longer than the step of the first wallet takes
+    const said = await page.textContent('#notice');
+    check(said.startsWith('Signed in'), `the page says "${said}"`);
+    const question = await page.inputValue('#question');
+    check(!question.includes('first wallet'), 'the question is still there');
+    return hashes;
+  });
+
+  await test('L2-10b', 'The page says why the gateway signed us out', async () => {
+    await page.evaluate(() => {
+      const saved = JSON.parse(sessionStorage.getItem('gateway-session'));
+      sessionStorage.setItem('gateway-session', JSON.stringify({ ...saved, token: 'old' }));
+    });
+    await page.reload();
+    await notice(page, 'The gateway token is missing, wrong or expired');
+    await page.locator('#connect').waitFor();
   });
 }
 
@@ -304,10 +337,25 @@ async function lateBudget() {
   const page = await openPage();
   let account;
 
-  await test('L2-9a', 'A budget that arrives after a reload, while we remove access', async () => {
+  await test('L2-9d', 'The page says that a budget arrived after a reload', async () => {
     await signIn(page);
     const hashes = await createAccount(page);
     ({ account } = await savedAccount(page));
+    const arrive = await allowLate(page);
+    await page.reload();
+    await page.locator('#signed-in').waitFor();
+    check(!(await page.isVisible('#other-budget')), 'it speaks of a budget too early');
+    hashes.push((await arrive()).hash);
+    await saysOtherBudget(page);
+    await shows(page, 'cap', '0.00');
+    await page.click('#cancel');
+    hashes.push(await notice(page, REMOVED));
+    await saysOtherBudget(page, false);
+    return hashes;
+  });
+
+  await test('L2-9a', 'A budget that arrives after a reload, while we remove access', async () => {
+    const hashes = [];
     const arrive = await allowLate(page);
     await page.reload();
     await page.click('#cancel');
@@ -343,6 +391,10 @@ async function lateBudget() {
   await test('L2-9c', 'A budget that never arrives: the page waits until it no longer can', async () => {
     const arrive = await allowLate(page);
     await notice(page, 'This step is not confirmed');
+    await page.approvePasskeys(false);
+    await page.click('#grant button:not([type])');
+    await notice(page, 'But an earlier step is not confirmed');
+    await page.approvePasskeys(true);
     await page.click('#cancel');
     await notice(page, 'An earlier step may still reach Stellar');
     await page.locator('#notice', { hasText: NOTHING }).waitFor({ timeout: 200_000 });
@@ -416,7 +468,7 @@ async function allowance() {
   await test('FR-8', 'Cancel without the gateway, and keep seeing the result', async () => {
     const granted = await allow(page, '0.10');
     await page.route(`${PAGE}/**`, (route) => route.abort());
-    await notice(page, 'The gateway cannot be reached');
+    await page.locator('#refresh-problem', { hasText: 'The gateway cannot be reached' }).waitFor();
     await page.click('#cancel');
     const cancelled = await notice(page, CANCELLED);
     await page.waitForTimeout(6000); // the page asks the gateway again every five seconds
@@ -429,7 +481,9 @@ async function allowance() {
 }
 
 const suites = {
-  'smart-account': async () => { await smartAccount(); await twoTabs(); await twoBrowsers(); },
+  'smart-account': async () => {
+    await smartAccount(); await twoTabs(); await twoBrowsers(); await nextWallet();
+  },
   'remove-midway': removeMidway,
   'late-budget': lateBudget,
   allowance,

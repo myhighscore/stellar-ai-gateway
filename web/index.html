@@ -31,7 +31,7 @@
       <section id="gateway-gone" hidden>
         <h2>Remove the gateway's access</h2>
         <p>The gateway is not running. You do not need it for this: your passkey tells Stellar directly.</p>
-        <form id="remove-access">
+        <form id="remove-access" autocomplete="off">
           <label class="wide">Smart account <select id="saved-accounts"></select></label>
           <button>Remove access</button>
         </form>
@@ -55,6 +55,7 @@
               <dd><output id="cap">…</output> <span class="asset"></span></dd>
             </div>
           </dl>
+          <p id="refresh-problem" class="problem" role="status" hidden></p>
           <p class="wallet-line">
             <span data-method="smart_account" hidden>Signed in as</span>
             <code id="address"></code>
@@ -68,7 +69,7 @@
           <p id="linked-elsewhere" hidden>
             The gateway uses another smart account of your wallet, which this browser does not have:
             <code id="linked-account"></code>. Only the browser that made it can change its budget
-            or remove access.
+            or remove access. The access also ends by itself, after the days that were chosen.
           </p>
           <div id="no-account">
             <p>A separate account for your AI money. A passkey (fingerprint, face or device PIN) controls it.</p>
@@ -78,7 +79,7 @@
             <p>The smart account of this browser: <code id="account-address"></code></p>
             <p>Add money to it. The gateway can take only what you allow in the next step.</p>
             <button id="add-test-money" hidden>Add 5 test dollars</button>
-            <form id="add-money" hidden>
+            <form id="add-money" autocomplete="off" hidden>
               <label>Amount <input id="add-amount" inputmode="decimal" value="1.00" required /></label>
               <button>Move from my wallet</button>
             </form>
@@ -92,7 +93,11 @@
           </h2>
           <p data-method="allowance">The most the gateway may take in total. Stellar enforces it, and you can cancel at any time.</p>
           <p data-method="smart_account" hidden>The most the gateway may take from your smart account in any 24 hours. Stellar enforces it, and you can remove access at any time.</p>
-          <form id="grant">
+          <p id="other-budget" class="problem" role="status" hidden>
+            The gateway's key has a budget on this account that "Daily budget remaining" does not
+            include. To close it, allow a budget again, or remove access.
+          </p>
+          <form id="grant" autocomplete="off">
             <label>Amount <input id="grant-amount" inputmode="decimal" value="0.10" required /></label>
             <label>Days <input id="grant-days" type="number" min="1" max="30" value="7" required /></label>
             <button>Allow</button>
@@ -105,7 +110,7 @@
 
         <section class="step">
           <h2>Ask</h2>
-          <form id="ask">
+          <form id="ask" autocomplete="off">
             <label>Model <select id="model"></select></label>
             <label class="wide">Question <textarea id="question" rows="3" required>What can I pay for with this?</textarea></label>
             <button>Send</button>
