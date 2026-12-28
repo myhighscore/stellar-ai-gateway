@@ -39,6 +39,20 @@ DEV 6.2 also says the gateway account needs a trustline. A testnet run showed it
 
 No Stellar skill or MCP server was connected to the build session. Contract calls were checked against the Markdown pages of [developers.stellar.org](https://developers.stellar.org/docs/tokens/token-interface), the installed SDK source, and a throwaway testnet script.
 
+## How the work after Layer 1 was organised
+
+Made on 28 December 2026. [PLAN.md](PLAN.md) has the steps and the times.
+
+| Decision | Reason |
+|---|---|
+| The lead briefs each engineer, the quality manager, the release manager and the judge directly. The plan had managers with their own workers | In this session an agent cannot start another agent. The roles and the checks are the same |
+| The verified Layer 1 is marked by the branch `layer1-verified`, not by a tag | This session's access to GitHub accepts branches and refuses tags |
+| `python3 demo.py` still shows Layer 1. `--smart-account` shows Layer 2 | Layer 1 works with any wallet and is the fallback (ARCH 10). An `.env` made before Layer 2 keeps working |
+| Transactions were looked up through Stellar's RPC server (`getTransaction`) | This session cannot reach stellar.expert or Horizon. The RPC server keeps transactions for about seven days |
+| Layer 2 was run only with the demo model | The Anthropic key is on the founders' computer and was not copied to this session. The code that calls a model is the same in both layers |
+
+No Stellar skill or MCP server was connected here either. On-chain calls were checked against OpenZeppelin's source at v0.8.0, the source of smart-account-kit 0.11.1 and of the installed SDKs, Stellar's documentation, and transactions on testnet.
+
 ## Layer 2
 
 Made on 28 December 2026. "The account" is the user's smart account.
@@ -139,3 +153,4 @@ Made on 28 December 2026. "The kit" is smart-account-kit 0.11.1.
 - **A limit on `/demo/fund` and on sign-in attempts.** Needed before the gateway is reachable from outside this computer.
 - **Show when the permission expires on the page.** It needs a direct read of the contract's stored data.
 - **A command that lists wallets stuck because of the seven-day rule above.**
+- **An answer from the demo model that fits both layers.** Its fixed text says payments come "from the allowance you approved", also with a smart account. Layer 2 was not allowed to change `providers/`.
