@@ -8,6 +8,7 @@ import argparse
 import base64
 import json
 import time
+from decimal import Decimal
 
 import openai
 import requests
@@ -99,8 +100,8 @@ def run_demo(gateway: str, keep_grant: bool) -> None:
     token = sign_in(gateway, customer.key)
     print("1. Signed in with the wallet and received a gateway token")
 
-    print(f"2. Allowed the gateway to take up to 0.10 {asset} for seven days")
-    print(f"   {customer.approve(GRANT_UNITS, SEVEN_DAYS_IN_LEDGERS)}")
+    link = customer.approve(GRANT_UNITS, SEVEN_DAYS_IN_LEDGERS)
+    print(f"2. Allowed the gateway to take up to 0.10 {asset} for seven days\n   {link}")
 
     show_paid_answers(gateway, token, asset, first_step=3)
 
@@ -109,12 +110,11 @@ def run_demo(gateway: str, keep_grant: bool) -> None:
         print(f"   {token}")
         return
 
-    print("5. Cancelled the permission directly on Stellar")
-    print(f"   {customer.cancel()}")
+    link = customer.cancel()
+    print(f"5. Cancelled the permission directly on Stellar\n   {link}")
     show_refusal(gateway, token, step=6)
-    print(
-        "\nTo see a daily budget in the user's own smart account, run: python3 demo.py --smart-account"
-    )
+    print("\nTo see a daily budget in the user's own smart account, stop the gateway with Ctrl+C.")
+    print("Then run: python3 demo.py --smart-account")
 
 
 def show_paid_answers(gateway: str, token: str, asset: str, first_step: int) -> None:
@@ -128,6 +128,11 @@ def show_paid_answers(gateway: str, token: str, asset: str, first_step: int) -> 
             f"   AI cost {record['ai_cost']} + network fee {record['network_fee']} "
             f"= {record['total']} {asset}"
         )
+        if Decimal(record["fee_credit"]):
+            print(
+                "   Credit from an earlier payment, which cost less than estimated, "
+                f"lowered this fee by {record['fee_credit']}"
+            )
         print(f"   {record['explorer_url']}")
 
 

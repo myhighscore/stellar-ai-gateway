@@ -177,13 +177,13 @@ def run_demo(gateway: str, keep_grant: bool) -> None:
         print(f"   {token}")
         return
 
-    print("8. The gateway's key tries to spend more than the budget", flush=True)
+    print("8. Can the gateway's key spend more than the budget?", flush=True)
     run_check("--cap")
-    print("9. The gateway's key tries to send the money to its own address", flush=True)
+    print("9. Can the gateway's key send the money to its own address?", flush=True)
     run_check("--recipient")
 
-    print("10. Removed the gateway's rule directly on Stellar")
-    print(f"   {account.remove_rule(rule_id)}")
+    link = account.remove_rule(rule_id)
+    print(f"10. Removed the gateway's rule directly on Stellar\n   {link}")
     show_refusal(gateway, token, step=11)
 
 
