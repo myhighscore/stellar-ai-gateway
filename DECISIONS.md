@@ -173,6 +173,7 @@ Made on 28 December 2026. "The kit" is smart-account-kit 0.11.1.
 
 **Known limits.**
 - An account can be managed only in the browser that made it. Any other browser shows its address and says so. It can make an account of its own; then each browser removes the access to its own account.
+- The gateway remembers one smart account for each wallet, the one that got a budget last. If an earlier account still has its budget, the page says so once, when the new budget is allowed. After that, only the browser that made the earlier account shows it.
 - Before each change, the kit looks up the transaction that created the account. Stellar's RPC server keeps it for about seven days. After that the kit asks Stellar's Horizon server. We tested that only with a simulated answer.
 - The page cannot move money back out of the smart account. The documents do not ask for it.
 - When testnet is busy, a step on the page can take a minute or longer, and may then have to be repeated. "Remove access" can take three minutes more. The page offers up to 10,000 stroops, like our own programs. Transactions that offer more go first.
