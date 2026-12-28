@@ -9,7 +9,6 @@ import subprocess
 import sys
 import time
 import urllib.request
-import venv
 from types import SimpleNamespace
 
 import pytest
@@ -93,11 +92,11 @@ def test_a_stopped_demo_leaves_no_program_behind(name):
 
 
 def test_only_a_whole_pip_counts(tmp_path, monkeypatch):
-    monkeypatch.setattr(demo, "PYTHON", tmp_path / demo.PYTHON.relative_to(demo.VENV))
-    assert not demo.has_pip()
-    venv.create(tmp_path, symlinks=os.name != "nt")
-    assert not demo.has_pip()
-    pip = next(tmp_path.glob("[Ll]ib/**/site-packages")) / "pip-1.0.dist-info"
+    monkeypatch.setattr(demo, "PYTHON", tmp_path / "python")
+    assert not demo.has_pip()  # there is no .venv yet
+    monkeypatch.setattr(demo, "PYTHON", sys.executable)
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))  # Python looks here before it looks in .venv
+    pip = tmp_path / "pip-1.0.dist-info"
     pip.mkdir()
     (pip / "METADATA").write_text("Metadata-Version: 2.1\nName: pip\nVersion: 1.0\n")
     assert not demo.has_pip()
@@ -268,6 +267,15 @@ def test_main_checks_everything_before_it_opens_the_database(monkeypatch, settin
     monkeypatch.setattr("sys.argv", ["gateway"])
     main()
     assert steps == ["lock_folder", "require_testnet", "require_right_clock", "build_app", "serve"]
+
+
+def test_a_file_with_a_key_is_whole_and_for_this_user_only(tmp_path):
+    file = tmp_path / "key.json"
+    file.write_text("old")
+    tools.testnet.write_private_file(file, "new")
+    assert [(path.name, path.read_text()) for path in tmp_path.iterdir()] == [("key.json", "new")]
+    if os.name != "nt":  # Windows has no such numbers
+        assert file.stat().st_mode & 0o777 == 0o600
 
 
 def test_the_set_up_checks_the_clock_before_it_makes_accounts(monkeypatch, settings):
