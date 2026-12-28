@@ -53,7 +53,7 @@ If testnet does not answer, the demo stops and says so. Run the same command aga
 | Command | What it does |
 |---|---|
 | `python3 demo.py --serve` | Starts the gateway and the page without the simulated customer |
-| `python3 demo.py --keep-grant` | Runs the customer but leaves the permission open, and prints its token |
+| `python3 demo.py --keep-grant` | Runs the customer, leaves the permission open, and prints the customer's gateway token. Stop it with Ctrl+C before you run the next command |
 | `python3 demo.py --prove-cap` | Sends a payment one unit above the limit. Run `--keep-grant` first |
 | `python3 demo.py --smart-account --prove-recipient` | Sends a payment to another address. Run `--smart-account --keep-grant` first |
 | `python3 demo.py --cancel` | Cancels the simulated customer's permission. Works with the gateway off |
@@ -104,7 +104,7 @@ Both use the same gateway, prices and page.
 
 1. **Sign in.** Your wallet signs one message, and you get a gateway token. There is no password, and the gateway never sees your key.
 2. **Allow.** Your wallet calls `approve` on the token contract: this gateway may take up to 0.10, for seven days.
-3. **Ask.** Your app calls `POST /v1/chat/completions` with any OpenAI library. Before a model is called, the gateway reads your balance and limit from Stellar, and refuses if they could not cover the highest possible cost.
+3. **Ask.** Your app calls `POST /v1/chat/completions`, as OpenAI's Python library does. Before a model is called, the gateway reads your balance and limit from Stellar, and refuses if they could not cover the highest possible cost.
 4. **Pay.** You get the answer. Then the gateway calls `transfer_from` for the exact amount. Each answer has its own transaction.
 5. **Cancel.** Your wallet calls `approve` with 0. This goes straight to Stellar.
 
