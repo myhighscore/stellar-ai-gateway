@@ -1,6 +1,6 @@
 # Status
 
-Written 28 December 2026 for commit `2cbbe33`. Everything is on Stellar testnet.
+Written 28 December 2026 for commit `4c082d8`. Everything is on Stellar testnet.
 
 **Both layers work end to end with the demo model and DUSD, our own test dollar.** Layer 1 is the allowance. It has also worked with Claude Haiku 5.5 paid in Circle's testnet USDC. Layer 2 is the smart account with a daily budget. It has run only on Linux, and only with a software key or Chrome's simulated passkey device.
 
@@ -25,13 +25,13 @@ These 38 rows are the open faults of that count. [The list with every test](requ
 
 | Fault | State |
 |---|---|
-| The page can say something false about a budget, for example "0.00" while 0.10 is open, or another amount than the one that was allowed. It happens after a reload, a sign-out or a change of the form in the middle of a step, or when a transaction arrives late. No money was taken without an open permission | Being corrected. Not tested again yet |
-| `demo.py` gave a traceback or useless advice after `kill -9`, with an old `.venv`, with files of another user, or when started twice at once. Another user of the computer could read a new key for a moment | Corrected up to `2cbbe33`. Not tested again yet |
-| The automated tests missed 30 of 76 mistakes that a tester built into the code | Tests added up to `2cbbe33`. Not tested again yet |
+| The page can say something false about a budget, for example "0.00" while 0.10 is open, or another amount than the one that was allowed. It happens after a reload, a sign-out or a change of the form in the middle of a step, or when a transaction arrives late. No money was taken without an open permission | Corrected after `4590991`. Not tested again yet by a tester |
+| `demo.py` gave a traceback or useless advice after `kill -9`, with an old `.venv`, with files of another user, or when started twice at once. Another user of the computer could read a new key for a moment | Corrected up to `2cbbe33`. Being tested again |
+| The automated tests missed 30 of 76 mistakes that a tester built into the code | Tests added up to `2cbbe33`. Being tested again |
 | 45 or 90 questions at once from one wallet stop the gateway for everybody, for 14 to 30 seconds (EXTRA-5) | Corrected on the branch `layer1-fixes`, which follows Layer 2 |
 | Some refusals name the wrong cause or amount: after an unpaid answer, with an empty smart account, or when the gateway has no XLM (NFR-6a, BUSY-4, EXTRA-19) | The same branch |
 | If an AI company answers with something that is not JSON, the error is 500 and not 502 (EXTRA-27). Nothing is charged | The same branch |
-| A sentence on the page can be out of date after a change in another tab, another browser or the other layer, or after the gateway got a new key. Each new budget starts its own 24 hours | Known limits, in [DECISIONS.md](DECISIONS.md#layer-2-the-page) |
+| A sentence on the page can be out of date after a change in another tab or another browser, or after the gateway got a new key. Each new budget starts its own 24 hours | Known limits. [DECISIONS.md](DECISIONS.md#layer-2-the-page) has more of them |
 
 ### Corrected faults
 
@@ -61,8 +61,8 @@ The release manager ran these on one cloud Linux computer (Python 3.13.18, Node 
 | A fresh clone: `python3 demo.py`, ready after 86 seconds, then `--smart-account`, after 61 | `1185c89` | Pass. Each of the 11 transactions did on Stellar what the program printed: for example [6fdd3b8c…](https://stellar.expert/explorer/testnet/tx/6fdd3b8cb604288604e3ed3399e75696e78a17bb4e584ae800e3afb7d436d913), a payment from an allowance, and [2a8edc06…](https://stellar.expert/explorer/testnet/tx/2a8edc062aa9b98486cdf15195635958c3cd03bc6fb45e22039f37de53db8029), one from a smart account |
 | `python3 demo.py --serve` in the same folder while the first start was running | `1185c89` | Pass. It stopped with a plain message |
 | `python3 demo.py --test`, after the Python in `.venv` had been taken away | `1185c89` | Pass. `.venv` was made again, and 251 tests passed |
-| [L2_PASSKEY_TEST.md](L2_PASSKEY_TEST.md), steps 4 to 21, with the simulated device | `5a1222c` | Pass. Every quoted sentence was what the page showed |
-| [WALLET_TEST.md](WALLET_TEST.md), steps 8 to 18, in Circle's testnet USDC. A small program of ours took the place of Varial, so this says nothing about Varial itself | `5a1222c` | Pass. Every quoted text was what the page showed |
+| [L2_PASSKEY_TEST.md](L2_PASSKEY_TEST.md), steps 4 to 21, with the simulated device | `4c082d8` | Pass. Every quoted sentence is what the page shows |
+| [WALLET_TEST.md](WALLET_TEST.md), steps 8 to 18. A small program of ours took the place of Varial, so this says nothing about Varial itself | `4c082d8` in DUSD, `5a1222c` in Circle's testnet USDC | Pass. Every quoted text is what the page shows |
 | Every `demo.py` command in the README, in a fresh clone with empty package caches. The first `python3 demo.py` took 2 minutes 45 seconds, the first `--smart-account` 59 seconds | `5a1222c` | Pass. The transactions are [below](#28-december-both-layers) |
 | Ctrl+C in the first run while it made `.venv`, installed, built the page and checked the accounts, and right after an answer | `654e8da`, and with `--smart-account` after an answer `5a1222c` | Pass. The same command went on each time, and the open answer was paid first |
 | Stellar away at the start, and all transactions lost during a payment | `5a1222c` | Pass. The demo stopped and said so. The next run paid the open answer first and finished |

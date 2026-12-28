@@ -479,7 +479,7 @@ The testers are AI agents, the quality managers in [PLAN.md](../PLAN.md). None o
 | "Nothing was granted" or "Not cancelled", although an earlier step can still arrive, or has | BREAK-E21, BREAK-E22 | Being fixed |
 | Another user of the same computer can read the testnet keys in the moment in which they are made | START-24 | Being fixed |
 | The gateway stands still for everybody when one wallet sends 45 questions at once | EXTRA-5 | Fixed on another branch |
-| "Cancelled" or "There was nothing to remove" is on the page while another budget is open: of another tab, account, layer or gateway key | BREAK-E2, BREAK-E6 to BREAK-E8, BREAK-E11 | BREAK-E2, BREAK-E6, BREAK-E7, BREAK-E11: known limit. BREAK-E8: being fixed |
+| "Cancelled" or "There was nothing to remove" is on the page while another budget is open: of another tab, account, layer or gateway key | BREAK-E2, BREAK-E6 to BREAK-E8, BREAK-E11 | BREAK-E2, BREAK-E7, BREAK-E11: known limit. BREAK-E6, BREAK-E8: being fixed |
 | Refusals that name a wrong cause, a wrong account or a wrong amount | NFR-6a, BUSY-4, EXTRA-19 | Fixed on another branch |
 | `demo.py` ends in a traceback, or gives advice that does not help: started twice, after `kill -9`, with an old `.venv`, with files of another user, or with an unusual port or setting | START-6, START-8, START-11 to START-15, START-19, START-21, START-22, START-30 | Being fixed |
 | The automated tests do not notice 30 of 76 changes that break the code | BREAK-OWN | Being fixed |
@@ -488,7 +488,7 @@ The testers are AI agents, the quality managers in [PLAN.md](../PLAN.md). None o
 | An AI company's answer that is not JSON gives error 500, not 502 | EXTRA-27 | Fixed on another branch |
 | A second tab waits for a transaction that can never arrive | BREAK-10 | Known limit |
 
-"Being fixed" and "Fixed on another branch" mean that no result after the fix is in this file yet. The other branch is `layer1-fixes`. It comes into `main` after Layer 2. The code for the START rows and BREAK-OWN was changed up to `2cbbe33`, and they are being tested again. "Known limit" means that it stays as it is. [DECISIONS.md](../DECISIONS.md#layer-2-the-page) names these limits.
+"Being fixed" and "Fixed on another branch" mean that no result after the fix is in this file yet. The other branch is `layer1-fixes`. It comes into `main` after Layer 2. For the START rows and BREAK-OWN the code was changed up to `2cbbe33`, and they are being tested again. For the page it was changed after `4590991`. "Known limit" means that it stays as it is. [DECISIONS.md](../DECISIONS.md#layer-2-the-page) names these limits, except BREAK-E12: there the page warns of access that is already gone.
 
 This counts the results in the tables, by section:
 
@@ -663,7 +663,7 @@ BREAK-1 to BREAK-6 happen while a payment is being sent again, because its first
 | BREAK-E3 | One wallet in two browsers, and the second one gets the newest budget | Fail at `4590991`: the first shows a budget of 0.00, although its own of 0.10 is still open. Being fixed |
 | BREAK-E4 | The page reloaded before it says that a budget is allowed | Fail at `4590991`: the budget is open, but the page shows 0.00 and no notice. **Remove access** finds it. Being fixed |
 | BREAK-E5 | **Remove access** pressed, signed out at once, and another wallet signed in, in both layers | Fail at `4590991`: the page of the second wallet says "Cancelled", but its own budget is open, and its next question was paid. Being fixed |
-| BREAK-E6 | A budget on a smart account, then the same folder started as Layer 1, and the allowance cancelled | Fail at `4590991`: "Cancelled. The gateway can take nothing more." But the budget of the smart account is still open. Known limit |
+| BREAK-E6 | A budget on a smart account, then the same folder started as Layer 1, and the allowance cancelled | Fail at `4590991`: "Cancelled. The gateway can take nothing more." But the budget of the smart account is still open. Being fixed |
 | BREAK-E7 | A server that answers from the time before the budget (imitated) | Fail at `4590991`: "There was nothing to remove", with 0.10 open. The public server gave no such answer in 264 questions. Known limit |
 | BREAK-E8 | Two accounts in the form for a stopped gateway: access removed from one, then the other chosen | Fail at `4590991`: "Cancelled" stays, although the chosen account has an open budget. Being fixed |
 | BREAK-E9 | The same budget of 0.0125 allowed twice, with a question after each | Fail at `4590991`: 0.0168633 was paid within 35 seconds. Each new budget starts its own 24 hours, and the page does not say so. Known limit |

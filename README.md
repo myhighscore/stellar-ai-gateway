@@ -206,7 +206,7 @@ We wrote no smart contract.
 | First payment of a new wallet or smart account | 0.00028 | up to 0.0118 |
 | First payment after you change the budget | 0.00011 | 0.006 |
 
-You are charged an estimate, because the amount must be fixed before the payment is sent. What Stellar does not take is a credit that lowers your next charges. The first payment of a new wallet has no credit yet. With a smart account, a first payment also pays rent for storage on Stellar. The estimate contains 10,000 stroops (0.001 XLM) for getting into a full ledger. In a quiet one, Stellar takes 100 of them. The network fee for one answer is never more than 0.1 XLM, which is 0.0118 test dollars. In the run above, the first payment was charged that much, less a credit of 0.0001745 from Layer 1. [DECISIONS.md](DECISIONS.md#the-recipient-limit-fr-16) has more measurements.
+You are charged an estimate, because the amount must be fixed before the payment is sent. What Stellar does not take is a credit that lowers your next charges. The first payment of a new wallet has no credit yet. With a smart account, a first payment also pays rent for storage on Stellar, and so does the next one after you removed access and allowed a new budget. The estimate contains 10,000 stroops (0.001 XLM) for getting into a full ledger. In a quiet one, Stellar takes 100 of them. The network fee for one answer is never more than 0.1 XLM, which is 0.0118 test dollars. In the run above, the first payment was charged that much, less a credit of 0.0001745 from Layer 1. [DECISIONS.md](DECISIONS.md#the-recipient-limit-fr-16) has more measurements.
 
 ## What is unfinished, mocked or manual
 
