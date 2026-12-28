@@ -142,14 +142,14 @@ def test_a_payment_that_does_not_arrive_is_sent_again(payment, rpc, wallet, monk
 
 
 def test_why_stellar_refused_a_payment_is_logged_once(payment, rpc, wallet, monkeypatch, caplog):
-    def ten_seconds_later(seconds):
-        rpc.now += 10
+    def seven_seconds_later(seconds):
+        rpc.now += 7
 
-    monkeypatch.setattr("gateway.payments.allowance.time.sleep", ten_seconds_later)
+    monkeypatch.setattr("gateway.payments.allowance.time.sleep", seven_seconds_later)
     rpc.gateway_has_xlm = False
     result = payment.charge(wallet.public_key, 5, ASSET, on_signed=lambda *_: None)
     assert (result.status, result.error) == ("failed", "expired")
-    assert len(rpc.sent) == 2
+    assert len(rpc.sent) == 3  # after 0, 35 and 70 seconds, the last one too late
     assert caplog.messages == [
         "Stellar refused a payment by the gateway's account: txINSUFFICIENT_BALANCE"
     ]

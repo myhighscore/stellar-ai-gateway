@@ -135,7 +135,8 @@ class AllowancePayment:
             # the ledger, or the expiry time, can tell us what happened.
             try:
                 sent = self._server.send_transaction(transaction)
-                refusal = sent.error_result_xdr or refusal
+                # Keep the first one. Once the payment has expired, the answer is txTOO_LATE.
+                refusal = refusal or sent.error_result_xdr
             except SdkError:
                 pass
             for _ in range(SEND_AGAIN_SECONDS):

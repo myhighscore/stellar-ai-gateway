@@ -33,11 +33,6 @@ RULE_ID = 1
 GATEWAY_KEY = Keypair.random()
 RECEIVER = Keypair.random().public_key
 CONTRACTS = load_settings(Path("no such file"))  # the default addresses of the Layer 2 programs
-NO_XLM = xdr.TransactionResult(  # Stellar's answer when the sender cannot pay the network fee
-    fee_charged=xdr.Int64(0),
-    result=xdr.TransactionResultResult(xdr.TransactionResultCode.txINSUFFICIENT_BALANCE),
-    ext=xdr.TransactionResultExt(0),
-).to_xdr()
 
 
 class FakeRpc:
@@ -92,7 +87,9 @@ class FakeRpc:
                 raise answer
             return SimpleNamespace(status=answer, error_result_xdr=None)
         if not self.gateway_has_xlm:  # nobody can pay the fee, so it never enters a ledger
-            return SimpleNamespace(status=SendTransactionStatus.ERROR, error_result_xdr=NO_XLM)
+            expired = self.now > envelope.transaction.preconditions.time_bounds.max_time
+            refusal = refusal_xdr("txTOO_LATE" if expired else "txINSUFFICIENT_BALANCE")
+            return SimpleNamespace(status=SendTransactionStatus.ERROR, error_result_xdr=refusal)
         _, args = read_call(envelope)
         succeeded = args[-1] <= min(self.allowance, self.balance) and not self.fails_on_ledger
         self.results[envelope.hash_hex()] = succeeded
@@ -246,6 +243,15 @@ def read_call(envelope):
     return call.function_name.sc_symbol.decode(), [
         arg.address if hasattr(arg, "address") else arg for arg in args
     ]
+
+
+def refusal_xdr(code: str) -> str:
+    """Stellar's reason for not accepting a transaction, which then never enters a ledger."""
+    return xdr.TransactionResult(
+        fee_charged=xdr.Int64(0),
+        result=xdr.TransactionResultResult(xdr.TransactionResultCode[code]),
+        ext=xdr.TransactionResultExt(0),
+    ).to_xdr()
 
 
 def result_xdr(succeeded: bool) -> str:
