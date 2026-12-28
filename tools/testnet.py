@@ -24,6 +24,7 @@ from gateway.main import require_right_clock, require_testnet
 from gateway.patient_client import PatientClient
 from gateway.payments.allowance import INCLUSION_FEE_STROOPS
 from gateway.plain_errors import no_answer, plain_errors
+from gateway.sending import send
 from gateway.settings import (
     ENV_FILE,
     ROOT,
@@ -190,13 +191,17 @@ def new_transaction(
     ).set_timeout(60)
 
 
-def submit(server: SorobanServer, transaction: TransactionEnvelope, signer: Keypair) -> str:
-    """Sign, send and wait. Returns the transaction hash, or stops with a clear message."""
+def submit(server: SorobanServer, transaction: TransactionEnvelope, signer: Keypair) -> None:
+    """Sign, send and wait until it is on the ledger, or stop with a clear message."""
     transaction.sign(signer)
-    sent = server.send_transaction(transaction)
-    if server.poll_transaction(sent.hash, 60).status != GetTransactionStatus.SUCCESS:
-        raise SystemExit(f"This testnet transaction did not succeed: {sent.hash}")
-    return sent.hash
+    found = send(server, transaction)
+    if found is None:
+        raise SystemExit(
+            "Stellar testnet is busy: after a minute this transaction is still not on the ledger: "
+            f"{transaction.hash_hex()}\nRun the same command again. It goes on where it stopped."
+        )
+    if found.status != GetTransactionStatus.SUCCESS:
+        raise SystemExit(f"This testnet transaction did not succeed: {transaction.hash_hex()}")
 
 
 if __name__ == "__main__":

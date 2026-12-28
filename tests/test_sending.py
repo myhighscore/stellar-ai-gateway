@@ -8,6 +8,7 @@ from stellar_sdk.contract.exceptions import TransactionStillPendingError
 from stellar_sdk.exceptions import ConnectionError as StellarConnectionError
 from stellar_sdk.soroban_rpc import GetTransactionStatus, SendTransactionStatus
 
+import tools.testnet
 from gateway.sending import send, submit
 from tests.fake_rpc import GATEWAY_KEY, PASSPHRASE, TOKEN, FakeRpc
 
@@ -41,3 +42,26 @@ def test_after_a_minute_we_give_up_and_say_so(transaction):
     with pytest.raises(TransactionStillPendingError, match="not on the ledger"):
         submit(call)
     assert len(rpc.sent) == 12  # every five seconds
+
+
+def test_the_set_up_of_the_accounts_sends_again_too(transaction):
+    rpc = FakeRpc()
+    rpc.lost_sends = [CUT_OFF, BUSY]
+    tools.testnet.submit(rpc, transaction, GATEWAY_KEY)
+    assert len(rpc.sent) == 3
+    assert len(rpc.pulls) == 1
+
+
+def test_the_set_up_says_that_testnet_is_busy(transaction):
+    rpc = FakeRpc()
+    rpc.lost_sends = [BUSY] * 100
+    with pytest.raises(SystemExit, match="testnet is busy.*\n.*the same command again") as end:
+        tools.testnet.submit(rpc, transaction, GATEWAY_KEY)
+    assert transaction.hash_hex() in end.value.code
+
+
+def test_the_set_up_says_which_transaction_failed(transaction):
+    rpc = FakeRpc()
+    rpc.fails_on_ledger = True
+    with pytest.raises(SystemExit, match=f"did not succeed: {transaction.hash_hex()}"):
+        tools.testnet.submit(rpc, transaction, GATEWAY_KEY)
