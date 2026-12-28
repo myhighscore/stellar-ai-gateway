@@ -22,6 +22,7 @@ You need Python 3.11 or later, Node.js 22.12 or later and an internet connection
 - `gateway/payments/` has one class for each layer. Both follow the interface in `base.py` and send a payment again while testnet is busy. `gateway/sending.py` does the same for every transaction that does not pay for an answer.
 - `web/src/` is the page. `web/src/permission/` has one file for each layer.
 - `customer/` has the simulated customers. `tools/` creates the testnet accounts and checks that Stellar enforces the limits.
+- `docs/DETAILS.md` has what README.md leaves out: more commands, proofs, costs and every known limit.
 - `requirements/` says what to build and how to test it. `DECISIONS.md` has the choices we made and why. Add yours.
 
 ## Rules
