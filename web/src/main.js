@@ -321,7 +321,9 @@ onAction('remove-access', 'submit', async () => {
 });
 
 onAction('grant', 'submit', async () => {
-  const units = parseUnits($('grant-amount').value);
+  // Read only once: the box can be changed while we wait.
+  const amount = $('grant-amount').value.trim();
+  const units = parseUnits(amount);
   if (units === 0n) throw new Error(`Enter an amount above zero, or use ${$('cancel').innerText.trim()}.`);
   const elsewhere = accessElsewhere(); // before this budget takes its place at the gateway
   notify('Waiting for your wallet and for Stellar.');
@@ -335,8 +337,7 @@ onAction('grant', 'submit', async () => {
       say: notify,
     });
     const period = usesSmartAccount() ? ' in any 24 hours' : '';
-    const amount = shortAmount($('grant-amount').value);
-    notify(`Allowed up to ${amount}${period}.${elsewhere}`, { txHash });
+    notify(`Allowed up to ${shortAmount(amount)}${period}.${elsewhere}`, { txHash });
   } catch (error) {
     throw nothingDone('Nothing was granted.', error);
   }
