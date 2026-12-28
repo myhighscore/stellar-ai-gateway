@@ -163,11 +163,16 @@ export async function readRecipients(account, ruleId) {
   return (await client.get_recipients({ context_rule_id: ruleId, smart_account: account })).result;
 }
 
-/** Function name and arguments of a successful transaction, as recorded by Stellar. */
+/** Function name and arguments of the contract call in a transaction. */
+export function readCall(envelopeXdr) {
+  const [operation] = TransactionBuilder.fromXDR(envelopeXdr, network.networkPassphrase).operations;
+  const { functionName, args } = operation.func.invokeContract;
+  return [functionName.toString(), ...args.map(scValToNative)];
+}
+
+/** The same for a successful transaction, as recorded by Stellar. */
 export async function callIn(hash) {
   const found = await server.pollTransaction(hash, { attempts: 20 });
   check(found.status === 'SUCCESS', `transaction ${hash} is ${found.status}`);
-  const [operation] = TransactionBuilder.fromXDR(found.envelopeXdr, network.networkPassphrase).operations;
-  const { functionName, args } = operation.func.invokeContract;
-  return [functionName.toString(), ...args.map(scValToNative)];
+  return readCall(found.envelopeXdr);
 }

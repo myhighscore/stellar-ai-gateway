@@ -156,7 +156,7 @@ function accessElsewhere() {
   const usage = session?.usage; // no session: the gateway is gone, so we cannot know
   // No expiry: its access was removed.
   if (!usage?.expires_ledger || !isElsewhere(usage)) return '';
-  return ` The gateway still has access to smart account ${shortAddress(usage.payer)}, which this browser does not have. Only the browser that made it can remove it.`;
+  return ` The gateway still has access to your other smart account, ${shortAddress(usage.payer)}. Only the browser that made it can remove that access.`;
 }
 
 /** Without the gateway, its access can still be removed for accounts made in this browser. */

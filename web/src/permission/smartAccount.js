@@ -103,7 +103,7 @@ export async function grant({ stellar, wallet, units, days, token, say }) {
   // Last, so that declining the first approval leaves the earlier budget as it was. And only now
   // can no lost budget arrive any more: ours has used up its sequence number.
   try {
-    const earlierRules = (await gatewayRules(stellar, kit)).filter((id) => id !== ruleId);
+    const earlierRules = await gatewayRules(stellar, kit, [OWNER_RULE, ruleId]);
     if (earlierRules.length > 0) say('The new budget works. Approve once more to remove the earlier one.');
     for (const id of earlierRules) await removeRule(stellar, kit, id);
   } catch (error) {
@@ -152,17 +152,17 @@ function removeRule(stellar, kit, id) {
 }
 
 /**
- * Numbers of the rules that name the gateway's key. Read from Stellar rather than from this
- * browser, so a rule whose confirmation we never saw is found too.
+ * Numbers of the rules that name the gateway's key, except those we know already. Read from
+ * Stellar rather than from this browser, so a rule whose confirmation we never saw is found too.
  */
-async function gatewayRules(stellar, kit) {
+async function gatewayRules(stellar, kit, known = [OWNER_RULE]) {
   const gateway = gatewaySigner(stellar.config);
   return inPlainWords(stellar, async () => {
     const count = await kit.rules.count();
     const found = [];
-    let seen = 1; // the owner's rule
-    for (let id = OWNER_RULE + 1; seen < count && id <= LARGEST_RULE_ID; id += 1) {
-      const rule = await readRule(kit, id);
+    let seen = known.length;
+    for (let id = 0; seen < count && id <= LARGEST_RULE_ID; id += 1) {
+      const rule = known.includes(id) ? null : await readRule(kit, id);
       if (rule) seen += 1;
       if (rule?.signers.some((signer) => signersEqual(signer, gateway))) found.push(id);
     }

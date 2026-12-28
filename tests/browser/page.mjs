@@ -4,7 +4,7 @@
 //   cd tests/browser && npm ci
 //   node page.mjs                 needs: python3 demo.py --serve --smart-account
 //   node page.mjs remove-midway   needs the same with DEMO_DELAY_SECONDS=30 in .env
-//   node page.mjs late-budget     needs: python3 demo.py --serve --smart-account. Four minutes
+//   node page.mjs late-budget     needs: python3 demo.py --serve --smart-account. Five minutes
 //   node page.mjs allowance       needs: python3 demo.py --serve
 //
 // Optional variables: CHROME (path of the browser), CHROME_FLAGS (extra flags, separated by
@@ -14,8 +14,8 @@ import { fileURLToPath } from 'node:url';
 import { StrKey } from '@stellar/stellar-sdk';
 import {
   EXPLORER, PAGE, allow, ask, callIn, check, config, createAccount, finish, gatewayHasAccess,
-  newestPayment, notice, openPage, readRecipients, readRule, savedAccount, shows, signIn, signInAs,
-  test,
+  newestPayment, notice, openPage, readCall, readRecipients, readRule, savedAccount, shows, signIn,
+  signInAs, test,
 } from './helpers.mjs';
 
 const DIST = fileURLToPath(new URL('../../web/dist', import.meta.url));
@@ -159,6 +159,7 @@ async function smartAccount() {
       await page.locator('#gateway-gone', { hasText: 'The gateway is not running' }).waitFor();
       await page.click('#remove-access button');
       removed = await notice(page, REMOVED);
+      await removeNothing(page, '#remove-access button');
     } finally {
       await page.unroute(`${PAGE}/**`);
       files.kill();
@@ -179,9 +180,9 @@ async function smartAccount() {
 }
 
 /** Press "Remove access" where the gateway has none. Returns what the page says. */
-async function removeNothing(page) {
+async function removeNothing(page, button = '#cancel') {
   const before = page.passkeysUsed;
-  await page.click('#cancel');
+  await page.click(button);
   await notice(page, NOTHING);
   check(page.passkeysUsed === before, 'the passkey was requested');
   const said = await page.textContent('#notice');
@@ -257,7 +258,7 @@ async function twoBrowsers() {
   await test('L2-8e', 'Each browser removes the access to its own account', async () => {
     const granted = await allow(office, '0.10');
     const said = await office.textContent('#notice');
-    check(said.includes(`still has access to smart account ${short(atHome)}`), `it says "${said}"`);
+    check(said.includes(`access to your other smart account, ${short(atHome)}`), `it says "${said}"`);
     await shows(office, 'cap', '0.10');
 
     await shows(home, 'cap', '0.00');
@@ -275,22 +276,27 @@ async function twoBrowsers() {
   });
 }
 
-/** Allow a budget, but keep the transaction. Returns a function that lets it reach Stellar. */
+/**
+ * Allow a budget, but keep the transaction. Returns a function that sends it to Stellar, waits
+ * until it is on the ledger, and returns Stellar's first answer to it.
+ */
 async function allowLate(page) {
   let kept;
-  await page.route(STELLAR, async (route) => {
-    const body = route.request().postData();
-    if (!body?.includes('"sendTransaction"')) return route.continue();
-    kept = body;
+  const keep = async (route) => {
+    if (route.request().postDataJSON()?.method !== 'sendTransaction') return route.continue();
+    kept = route.request().postData();
     return route.abort();
-  });
+  };
+  await page.route(STELLAR, keep);
   await page.click('#grant button:not([type])');
   while (!kept) await page.waitForTimeout(100);
   return async () => {
-    await page.unroute(STELLAR);
+    await page.unroute(STELLAR, keep);
     const headers = { 'content-type': 'application/json' };
     const reply = await fetch(config.rpc_url, { method: 'POST', headers, body: kept });
-    return (await reply.json()).result.status;
+    const { result } = await reply.json();
+    if (result.status === 'PENDING') await callIn(result.hash);
+    return result;
   };
 }
 
@@ -307,19 +313,40 @@ async function lateBudget() {
     await page.click('#cancel');
     await notice(page, 'An earlier step may still reach Stellar');
     check(!(await gatewayHasAccess(account)), 'the budget was not late');
-    check((await arrive()) === 'PENDING', 'Stellar did not take the late transaction');
+    hashes.push((await arrive()).hash);
     hashes.push(await notice(page, REMOVED));
     check(!(await gatewayHasAccess(account)), 'the gateway still has access');
     return hashes;
   });
 
-  await test('L2-9b', 'A budget that never arrives: the page waits until it no longer can', async () => {
+  await test('L2-9b', 'A second budget that arrives while the first is being removed', async () => {
+    const hashes = [await allow(page, '0.10')];
+    const arrive = await allowLate(page);
+    await page.reload();
+    const before = page.passkeysUsed;
+    // It arrives when the page has found only the first budget and prepares its removal.
+    let arrival;
+    await page.route(STELLAR, async (route) => {
+      const { method, params } = route.request().postDataJSON() ?? {};
+      const isRemoval = method === 'simulateTransaction'
+        && readCall(params.transaction)[0] === 'remove_context_rule';
+      if (isRemoval) await (arrival ??= arrive());
+      return route.continue();
+    });
+    await page.click('#cancel');
+    hashes.push(await notice(page, REMOVED), (await arrival).hash);
+    check(page.passkeysUsed === before + 2, 'only one budget was removed');
+    check(!(await gatewayHasAccess(account)), 'the gateway still has access');
+    return hashes;
+  });
+
+  await test('L2-9c', 'A budget that never arrives: the page waits until it no longer can', async () => {
     const arrive = await allowLate(page);
     await notice(page, 'This step is not confirmed');
     await page.click('#cancel');
     await notice(page, 'An earlier step may still reach Stellar');
     await page.locator('#notice', { hasText: NOTHING }).waitFor({ timeout: 200_000 });
-    check((await arrive()) === 'ERROR', 'Stellar took the transaction after all');
+    check((await arrive()).status === 'ERROR', 'Stellar took the transaction after all');
     check(!(await gatewayHasAccess(account)), 'the gateway has access');
   });
 }
