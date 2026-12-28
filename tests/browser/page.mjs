@@ -531,6 +531,8 @@ async function assets() {
       check(!(await page.isVisible(`#${id}`)), `${id} is offered for XLM`);
     }
     check((await page.inputValue('#grant-amount')) === '1.00', 'the cap offered is not 1.00');
+    const code = await page.textContent('#snippet');
+    check(code.includes('default_headers={"X-Payment-Asset": "XLM"},'), `the code is:\n${code}`);
     const granted = await allow(page, '1.00');
     check((await page.textContent('#notice')).includes('up to 1.00 XLM'), 'the unit is missing');
     await shows(page, 'cap', '1.00');
@@ -547,6 +549,8 @@ async function assets() {
     await shows(page, 'balance', '5.00');
     check(await page.isVisible('#get-funds'), 'test dollars are not offered');
     check((await page.inputValue('#grant-amount')) === '0.10', 'the cap offered is not 0.10');
+    const code = await page.textContent('#snippet');
+    check(!code.includes('X-Payment-Asset'), `the code for dollars names an asset:\n${code}`);
     const granted = await allow(page, '0.10');
     check((await ask(page)) === 'answered', 'expected an answer');
     const paid = await newestPayment(page, 2, 'paid');

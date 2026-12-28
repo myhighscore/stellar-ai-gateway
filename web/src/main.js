@@ -106,19 +106,34 @@ function restoreSession() {
 function startSession(newSession) {
   session = newSession;
   $('address').textContent = session.wallet.address;
+  showSnippet();
+  $('connect').hidden = true;
+  $('signed-in').hidden = false;
+  showSmartAccount();
+}
+
+/** The code pays in the asset that the page shows. Without the header, the gateway takes dollars. */
+function showSnippet() {
+  const address = `base_url="${location.origin}/v1"`;
+  const client = isDollar()
+    ? [`client = OpenAI(${address}, api_key="sgw_...")  # your token`]
+    : [
+      'client = OpenAI(',
+      `    ${address},`,
+      '    api_key="sgw_...",  # your token',
+      `    default_headers={"X-Payment-Asset": "${asset.code}"},`,
+      ')',
+    ];
   $('snippet').textContent = [
     'from openai import OpenAI',
     '',
-    `client = OpenAI(base_url="${location.origin}/v1", api_key="sgw_...")  # your token`,
+    ...client,
     'reply = client.chat.completions.create(',
     `    model="${$('model').value}",`,
     '    messages=[{"role": "user", "content": "Hello"}],',
     ')',
     'print(reply.choices[0].message.content)',
   ].join('\n');
-  $('connect').hidden = true;
-  $('signed-in').hidden = false;
-  showSmartAccount();
 }
 
 /** Load the page again, so that the next wallet sees nothing of this one, also no late result. */
@@ -340,6 +355,7 @@ async function chooseAsset() {
   $('asset-note').textContent = note;
   $('asset-note').hidden = !note;
   $('get-funds').hidden = !config.demo_mode || usesSmartAccount() || !isDollar();
+  if (session) showSnippet();
   await offerTrustline();
 }
 
