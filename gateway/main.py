@@ -4,6 +4,7 @@ import argparse
 import dataclasses
 import json
 import logging
+import os
 import sqlite3
 import threading
 import time
@@ -377,6 +378,7 @@ def require_right_clock(server: SorobanServer) -> None:
 def main() -> None:
     logging.basicConfig(format="%(asctime)s %(levelname)s %(message)s", level=logging.WARNING)
     log.setLevel(logging.INFO)
+    os.umask(0o077)  # the database has wallets and amounts, so it is for this user only
 
     parser = argparse.ArgumentParser()
     parser.add_argument("--payment-method", help="use this instead of PAYMENT_METHOD in .env")

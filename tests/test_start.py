@@ -1,12 +1,14 @@
 """How demo.py and the gateway start and stop, and when they refuse to start."""
 
 import ast
+import contextlib
 import dataclasses
 import os
 import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
 from types import SimpleNamespace
@@ -269,6 +271,15 @@ def test_linking_is_only_for_smart_accounts(settings, tmp_path, method, status, 
     assert TestClient(app).post(path, json={}).status_code == status
 
 
+@pytest.fixture
+def others_may_read():
+    """What a new file allows on most computers, unless our code says otherwise."""
+    before = os.umask(0o022)
+    yield
+    os.umask(before)
+
+
+@pytest.mark.usefixtures("others_may_read")
 def test_main_checks_everything_before_it_opens_the_database(monkeypatch, settings, tmp_path):
     steps = []
     for name in ("lock_folder", "require_testnet", "require_right_clock", "build_app"):
@@ -281,13 +292,37 @@ def test_main_checks_everything_before_it_opens_the_database(monkeypatch, settin
     assert steps == ["lock_folder", "require_testnet", "require_right_clock", "build_app", "serve"]
 
 
-def test_a_file_with_a_key_is_whole_and_for_this_user_only(tmp_path):
+@pytest.mark.skipif(os.name == "nt", reason="Windows has no such numbers")
+@pytest.mark.usefixtures("others_may_read")
+def test_the_database_is_for_this_user_only(monkeypatch, settings, tmp_path):
+    for name in ("require_testnet", "require_right_clock"):
+        monkeypatch.setattr(f"gateway.main.{name}", lambda *args: None)
+    monkeypatch.setattr("uvicorn.run", lambda *args, **options: None)
+    monkeypatch.setattr("gateway.main.load_settings", lambda: settings)
+    monkeypatch.setattr("gateway.main.DATA", tmp_path / "data")
+    monkeypatch.setattr("sys.argv", ["gateway"])
+    main()
+    assert (tmp_path / "data" / "gateway.db").stat().st_mode & 0o777 == 0o600
+
+
+def test_a_file_with_a_key_is_whole(tmp_path):
     file = tmp_path / "key.json"
     file.write_text("old")
     tools.testnet.write_private_file(file, "new")
     assert [(path.name, path.read_text()) for path in tmp_path.iterdir()] == [("key.json", "new")]
-    if os.name != "nt":  # Windows has no such numbers
-        assert file.stat().st_mode & 0o777 == 0o600
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows has no such numbers")
+@pytest.mark.usefixtures("others_may_read")
+def test_nobody_else_can_read_a_key_while_it_is_written(tmp_path):
+    file, long_text = tmp_path / "key.json", "S" * 30_000_000  # so that writing takes a moment
+    writing = threading.Thread(target=tools.testnet.write_private_file, args=(file, long_text))
+    writing.start()
+    seen = set()
+    while writing.is_alive() or not seen:
+        with contextlib.suppress(FileNotFoundError):  # it gets its final name in between
+            seen |= {path.stat().st_mode & 0o777 for path in tmp_path.iterdir()}
+    assert seen == {0o600}
 
 
 def test_the_set_up_checks_the_clock_before_it_makes_accounts(monkeypatch, settings):

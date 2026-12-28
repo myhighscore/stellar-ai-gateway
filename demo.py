@@ -59,6 +59,7 @@ def main() -> None:
     stop_on_signals()
     write_lines_at_once()
     reach_ourselves_without_a_proxy()
+    os.umask(0o077)  # our programs write keys: every new file is for this user only
 
     if options.test:
         install_python_packages()

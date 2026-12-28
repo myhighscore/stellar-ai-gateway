@@ -5,6 +5,8 @@ customer, and deploys Stellar's built-in token contract for DUSD.
 """
 
 import json
+import os
+import tempfile
 import time
 from pathlib import Path
 
@@ -110,10 +112,11 @@ def fill_env_file(values: dict[str, str]) -> None:
 
 def write_private_file(path: Path, text: str) -> None:
     """Write a file for this user only, whole or not at all, because we can be stopped any time."""
-    unfinished = path.with_name(path.name + ".new")
-    unfinished.write_text(text, encoding="utf-8")
-    unfinished.chmod(0o600)
-    unfinished.replace(path)
+    # mkstemp closes the file to other users before anything is in it.
+    number, unfinished = tempfile.mkstemp(prefix=path.name + ".", dir=path.parent)
+    with open(number, "w", encoding="utf-8") as file:
+        file.write(text)
+    os.replace(unfinished, path)
 
 
 def fund_with_xlm(server: SorobanServer, settings: Settings, address: str, label: str) -> None:
