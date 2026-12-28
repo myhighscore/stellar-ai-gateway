@@ -89,6 +89,7 @@ def main() -> None:
     if options.prove_cancelled:
         sys.exit(run(PYTHON, "-m", prover, "--cancelled"))
 
+    lock_this_folder()
     build_page()
     print("Checking testnet accounts")
     if run(PYTHON, "-m", "tools.testnet") != 0:
@@ -159,12 +160,20 @@ def end_at_once(program: subprocess.Popen) -> None:
     program.wait()
 
 
+def lock_this_folder() -> None:
+    """Let no second start install, build or serve here as long as we run."""
+    from gateway.settings import DATA, lock_folder  # not at the top: an older Python cannot read it
+
+    lock_folder(DATA, "demo.lock")
+
+
 def install_python_packages() -> None:
     stamp = VENV / "installed.txt"
     wanted = fingerprint([ROOT / "requirements.txt"])
     found = stamp.read_text() if stamp.exists() else ""
     if found == wanted:
         return
+    lock_this_folder()
     print("Installing Python packages into .venv")
     if not has_pip():
         create_environment()
@@ -243,7 +252,8 @@ def serve(port: int, gateway_options: list[str], demo: list[str] | None) -> None
     if is_in_use(port):
         sys.exit(
             f"Something is already running at {address}. If it is this gateway, stop it with "
-            "Ctrl+C in its window. If it is another program, choose another PORT in .env."
+            "Ctrl+C in its window, or restart the computer if that window is gone. If it is "
+            "another program, choose another PORT in .env."
         )
     gateway = start(PYTHON, "-m", "gateway.main", *gateway_options)
     try:

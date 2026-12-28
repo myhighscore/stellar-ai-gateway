@@ -28,16 +28,17 @@ from gateway.payments.allowance import INCLUSION_FEE_STROOPS
 from gateway.plain_errors import no_answer, plain_errors
 from gateway.sending import send
 from gateway.settings import (
+    DATA,
     ENV_FILE,
-    ROOT,
     Settings,
     env_file_lines,
     load_settings,
+    lock_folder,
     read_env_file,
 )
 
-RECEIVER_FILE = ROOT / "data" / "receiver.json"
-CUSTOMER_FILE = ROOT / "data" / "demo_customer.json"
+RECEIVER_FILE = DATA / "receiver.json"
+CUSTOMER_FILE = DATA / "demo_customer.json"
 CUSTOMER_FUNDS = "5"
 FRIENDBOT_TRIES = 4
 FRIENDBOT_WAIT_SECONDS = 5
@@ -209,4 +210,6 @@ def submit(server: SorobanServer, transaction: TransactionEnvelope, signer: Keyp
 
 if __name__ == "__main__":
     with plain_errors():
+        # Not in main(), which the tests call while a gateway may be running here.
+        lock_folder(DATA)
         main()

@@ -1,9 +1,14 @@
-"""Settings, read from .env. Standard library only, because demo.py also uses this file."""
+"""What demo.py and the programs that it starts share: the settings in .env, and the locks in data/.
 
+Standard library only, because demo.py runs before anything is installed.
+"""
+
+import sqlite3
 from dataclasses import dataclass, field
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+DATA = ROOT / "data"
 ENV_FILE = ROOT / ".env"
 TESTNET_PASSPHRASE = "Test SDF Network ; September 2015"
 PAYMENT_METHODS = ("allowance", "smart_account")
@@ -25,6 +30,9 @@ DEFAULTS = {
     # OpenZeppelin's program, deployed unchanged by us. DECISIONS.md says how to build it again.
     "RECIPIENT_POLICY": "CDG4KCV4A7WEV4RKGJMYCCBCGX7WMQN3H5VOT5UV4IMYJBPYYQE2SKIS",
 }
+
+# Never closed, so that a lock lasts as long as this process.
+_locks: dict[Path, sqlite3.Connection] = {}
 
 
 @dataclass(frozen=True)
@@ -121,3 +129,32 @@ def load_settings(path: Path = ENV_FILE) -> Settings:
         openai_api_key=env.get("OPENAI_API_KEY", ""),
         anthropic_api_key=env.get("ANTHROPIC_API_KEY", ""),
     )
+
+
+def lock_folder(folder: Path, name: str = "gateway.lock") -> None:
+    """Stop here if another process holds this lock. It is free again when that process ends.
+
+    The gateway holds gateway.lock, and before it the step that makes the accounts. Two gateways
+    would collect the same open payments, and charge one answer twice. demo.py has a lock of its
+    own, because the programs that it starts need gateway.lock, and can go on without it.
+    """
+    file = folder / name
+    if file in _locks:
+        return
+    folder.mkdir(exist_ok=True)
+    file.touch()  # if we may not write it, this error names the file. SQLite's does not
+    # SQLite locks a file in the way of each system, which frees it when the process ends.
+    lock = sqlite3.connect(file, timeout=0, isolation_level=None)
+    try:
+        lock.execute("BEGIN EXCLUSIVE")
+    except sqlite3.OperationalError as error:
+        if error.sqlite_errorcode != sqlite3.SQLITE_BUSY:
+            raise
+        raise SystemExit(
+            "A gateway is already running in this folder, or another start is still setting it up. "
+            "Use that one, or stop it with Ctrl+C in its window and try again. If its window is "
+            "gone, try again in a minute. If that does not help, restart the computer."
+        ) from None
+    _locks[file] = lock
+
+

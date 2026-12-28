@@ -5,7 +5,6 @@ import dataclasses
 import json
 import logging
 import os
-import sqlite3
 import threading
 import time
 from pathlib import Path
@@ -34,7 +33,15 @@ from gateway.providers.base import Provider
 from gateway.providers.demo import DemoProvider
 from gateway.providers.openai_chat import OpenAIProvider
 from gateway.rates import FixedRates, PriceUnavailable
-from gateway.settings import PAYMENT_METHODS, ROOT, TESTNET_PASSPHRASE, Settings, load_settings
+from gateway.settings import (
+    DATA,
+    PAYMENT_METHODS,
+    ROOT,
+    TESTNET_PASSPHRASE,
+    Settings,
+    load_settings,
+    lock_folder,
+)
 from gateway.store import BillingRecord, Store
 
 log = logging.getLogger("gateway")
@@ -43,10 +50,6 @@ MAX_BODY_BYTES = 16 * 1024
 CLOCK_TOLERANCE_SECONDS = 30
 EXPLORER = "https://stellar.expert/explorer/testnet"
 WEB_FILES = ROOT / "web" / "dist"
-DATA = ROOT / "data"
-
-# Never closed, so that the lock lasts as long as this process.
-_folder_lock: sqlite3.Connection | None = None
 
 
 async def json_body(request: Request) -> dict:
@@ -328,26 +331,6 @@ def build_app(settings: Settings, server: SorobanServer, folder: Path) -> FastAP
     )
 
 
-def lock_folder(folder: Path) -> None:
-    """Stop here if another gateway runs in this folder.
-
-    Two of them would collect the same open payments, and charge one answer twice.
-    """
-    global _folder_lock
-    # SQLite locks a file in the way of each system, which frees it when the process ends.
-    lock = sqlite3.connect(folder / "gateway.lock", timeout=0, isolation_level=None)
-    try:
-        lock.execute("BEGIN EXCLUSIVE")
-    except sqlite3.OperationalError as error:
-        if error.sqlite_errorcode != sqlite3.SQLITE_BUSY:
-            raise
-        raise SystemExit(
-            "A gateway is already running in this folder. Stop it with Ctrl+C in its window, "
-            "then try again."
-        ) from None
-    _folder_lock = lock
-
-
 def require_testnet(settings: Settings, server: SorobanServer) -> None:
     if settings.network_passphrase != TESTNET_PASSPHRASE:
         raise SystemExit("Refusing to start: this project runs on Stellar testnet only.")
@@ -386,7 +369,6 @@ def main() -> None:
     settings = load_settings()
     if options.payment_method:
         settings = dataclasses.replace(settings, payment_method=options.payment_method)
-    DATA.mkdir(exist_ok=True)
     lock_folder(DATA)
     # Short timeouts: a user is waiting for these answers.
     client = PatientClient(request_timeout=10, post_timeout=10, num_retries=1)

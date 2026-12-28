@@ -41,7 +41,7 @@ def test_an_older_python_can_read_demo_py():
 HOLD_THE_LOCK = """
 import sys, time
 from pathlib import Path
-from gateway.main import lock_folder
+from gateway.settings import lock_folder
 lock_folder(Path(sys.argv[1]))
 print("locked", flush=True)
 time.sleep(60)
@@ -52,7 +52,7 @@ def test_only_one_gateway_runs_in_a_folder(tmp_path):
     command = [sys.executable, "-c", HOLD_THE_LOCK, tmp_path]
     with subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE, text=True) as first:
         assert first.stdout.readline() == "locked\n"
-        with pytest.raises(SystemExit, match="already running in this folder.*Ctrl.C"):
+        with pytest.raises(SystemExit, match="already running in this folder.*Ctrl.C.*gone"):
             lock_folder(tmp_path)
         first.kill()  # it cannot tidy up, as after a crash
     lock_folder(tmp_path)
@@ -71,6 +71,26 @@ def project(tmp_path):
 def run_in(project, *command):
     command = [sys.executable, *command]
     return subprocess.run(command, cwd=project, capture_output=True, text=True, timeout=60)
+
+
+ALL_INSTALLED = "import demo; demo.install_python_packages = lambda: None; demo.main()"
+
+
+@pytest.mark.parametrize(
+    ("lock", "command"),
+    [
+        ("demo.lock", ["demo.py", "--serve"]),  # in a new folder, where it would install first
+        ("demo.lock", ["-c", ALL_INSTALLED, "--serve"]),
+        ("gateway.lock", ["-m", "tools.testnet"]),
+    ],
+)
+def test_a_second_start_in_a_folder_changes_nothing(project, lock, command):
+    lock_folder(project / "data", lock)
+    second = run_in(project, *command)
+    assert second.returncode == 1
+    assert second.stderr.startswith("A gateway is already running in this folder, or another start")
+    assert not (project / ".venv").exists()
+    assert not (project / "data" / "receiver.json").exists()
 
 
 FIRST_START = """
@@ -150,6 +170,7 @@ def test_an_interrupted_installation_is_repeated_in_full(tmp_path, monkeypatch):
 
     monkeypatch.setattr(demo, "run", run)
     monkeypatch.setattr(demo, "VENV", tmp_path)
+    monkeypatch.setattr(demo, "lock_this_folder", lambda: None)
     monkeypatch.setattr(demo, "has_pip", lambda: True)
     monkeypatch.setattr(demo, "create_environment", lambda: pytest.fail("threw a good .venv away"))
     with pytest.raises(KeyboardInterrupt):
