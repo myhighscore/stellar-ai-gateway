@@ -552,6 +552,7 @@ async function assets() {
     const paid = await newestPayment(page, 2, 'paid');
     const totals = await page.locator('#records td:nth-child(6)').allTextContents();
     check(totals[0].endsWith(` ${DOLLAR}`) && totals[1].includes(' XLM1 XLM = $'), `totals: ${totals}`);
+    await page.fill('#grant-amount', '0.10'); // not the 9.99 that `allow` leaves there
     if (process.env.SCREENSHOT) await page.screenshot({ path: process.env.SCREENSHOT, fullPage: true });
     return [granted, paid];
   });
@@ -586,6 +587,7 @@ async function stalePrice() {
     await signIn(page);
     await payIn(page, 'XLM');
     const granted = await allow(page, '1.00');
+    await shows(page, 'cap', '1.00'); // by now the balance is without the fee of the grant
     const before = await unitsOf(page, '#balance');
     check((await ask(page)) === 'price_unavailable', 'expected a refusal');
     await notice(page, 'There is no recent price for this asset that we can trust. Nothing was charged');
