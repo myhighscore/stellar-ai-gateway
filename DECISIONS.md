@@ -143,6 +143,8 @@ We offered 1,000 stroops to enter a ledger then. With 10,000, the numbers in bra
 
 We charge the number in brackets, but never more than 1,000,000 stroops (0.1 XLM). What Stellar did not take comes back as credit (FR-11). Nearly all of a first payment is rent for storage, and testnet's price for that was rising: by 3.6% in the 90 minutes we watched it. At 17:33 UTC that day, a first payment from a new account cost 913,819 (1,063,701). If Stellar takes more than 0.1 XLM, we absorb the rest.
 
+"Under a new rule" means that the budget was changed while the old rule was still there. We measured that again at 18:51 UTC: 546,031 (640,746). After **Remove access**, the first payment under the next rule costs as much as one from a new account. At 18:50 UTC, both cost 896,945 (1,044,299).
+
 **Known limit.** The policy is new. It is in OpenZeppelin's release candidate v0.9.0-rc.1, but not yet in a full release or in a published audit.
 
 ## Layer 2, the page

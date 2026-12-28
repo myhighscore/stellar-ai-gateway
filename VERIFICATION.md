@@ -84,6 +84,8 @@ From `STATUS.md`, all on DUSD contract `CA2YQVGO…MWEXF`:
 
 The four accounts in `STATUS.md` exist. The explorer lists the contract as the token contract of DUSD, created by the DUSD issuer. The failed transaction alone shows that the payment failed. The size of the cap at that moment was not checked again.
 
+**Note of 28 December 2026.** 01549eb5 does not show that the cap holds. It failed because its approval named another amount. [STATUS.md](STATUS.md#layer-1-26-december) says how the cap was proved instead.
+
 From an earlier trial run on this computer, on DUSD contract `CAGVNMTTQ4H3OARGXRPSW45Y2FOREFEKRRD2BXTROCACEN4H3KMU6PF7`:
 
 | Transaction | Observed |

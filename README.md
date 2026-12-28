@@ -28,16 +28,17 @@ python3 demo.py --smart-account
 
 On Windows, use `py demo.py` and `py demo.py --smart-account`.
 
-This is part of what it printed on 28 December 2026, without the links, which are [below](#on-testnet). DUSD is our own test dollar.
+This is part of what it printed on 28 December 2026. The links are [below](#on-testnet). DUSD is our own test dollar.
 
 ```
 4. Added a rule: the gateway may take up to 0.10 DUSD a day for seven days,
-   and only to its receiving address GDWJ3BL4PULEGFPKNDCKCMIZWK3PREDKZPGOAODW5HZ5LDY3SQPB7RIJ
+   and only to its receiving address GAOGRJPKFGV3SMSJKZJN6ZW75QI2NIXS6W3GFCC7ZRGHR2QN7UTXFXW3
 6. Asked: How do I pay for this answer?
-   AI cost 0.0000227 + network fee 0.0117317 = 0.0117544 DUSD
+   AI cost 0.0000227 + network fee 0.0116255 = 0.0116482 DUSD
+   Credit from an earlier payment, which cost less than estimated, lowered this fee by 0.0001745
 7. Asked: Who can stop the payments?
    AI cost 0.0000225 + network fee 0.0000000 = 0.0000225 DUSD
-   Credit from an earlier payment, which cost less than estimated, lowered this fee by 0.0010237
+   Credit from an earlier payment, which cost less than estimated, lowered this fee by 0.0011499
 8. Can the gateway's key spend more than the budget?
 The policy refused it. The spending history and the balance did not change.
 Reason: error 3221 (spending limit exceeded)
@@ -48,7 +49,7 @@ Reason: error 3245 (recipient not allowed)
 11. Asked again and was refused: Your remaining cap is 0.0000000 and this request could cost up to 0.0120649 DUSD. Grant a higher cap, or ask for a shorter answer.
 ```
 
-If testnet does not answer, the demo stops and says so. Run the same command again: an answer left unpaid is paid first. If the very first run stopped because `python3-venv` was missing, install it and delete the `.venv` folder before you run again.
+If testnet does not answer, the demo stops and says so. After any stop, also Ctrl+C in the middle, run the same command again. The set-up goes on where it stopped, an unpaid answer is paid first, and the demonstration starts again.
 
 | Command | What it does |
 |---|---|
@@ -75,14 +76,14 @@ Add `--smart-account` to use the smart account in place of the allowance.
 | `DEMO_DELAY_SECONDS` | `0` | Testing only. The demo model waits this long, 0 to 45 seconds |
 | `PORT` | `8000` | Port on this computer. If you change it, change it in `examples/chat.py` too |
 
-`.env` also holds the gateway's own testnet key. It is never committed.
+`.env` also holds the gateway's testnet key, and is never committed.
 
 ### Switch to real models and Circle's USDC
 
 Each works without the other. After changing `.env`, stop the gateway with Ctrl+C and start it again.
 
-- **Real models:** put your own key after `OPENAI_API_KEY=` or `ANTHROPIC_API_KEY=`. One is enough. The company bills you for its use. The demo model stays in the list, labelled as simulated.
-- **Circle's testnet USDC:** set `DEMO_MODE=false` and run `python3 demo.py --serve`. The simulated customer and the throwaway wallet are not available in this mode. You need a testnet wallet with a trustline for USDC and funds from [Circle's faucet](https://faucet.circle.com), which is a web page. [WALLET_TEST.md](WALLET_TEST.md) has the steps.
+- **Real models:** put your own key after `OPENAI_API_KEY=` or `ANTHROPIC_API_KEY=`. One is enough. The company bills you for its use.
+- **Circle's testnet USDC:** set `DEMO_MODE=false` and run `python3 demo.py --serve`. The simulated customer and the throwaway wallet are not available in this mode. You need a testnet wallet with a trustline for USDC and funds from [Circle's faucet](https://faucet.circle.com). [WALLET_TEST.md](WALLET_TEST.md) has the steps.
 
 ### Use it from your code
 
@@ -94,11 +95,9 @@ GATEWAY_TOKEN=your-gateway-token .venv/bin/python examples/chat.py
 
 In PowerShell on Windows: `$env:GATEWAY_TOKEN="your-gateway-token"; .venv\Scripts\python examples\chat.py`
 
-[examples/chat.py](examples/chat.py) is ordinary code for OpenAI's Python library. Only the address and the key differ. Streaming, images and tools are not supported, and unknown fields such as `temperature` are refused rather than ignored.
+[examples/chat.py](examples/chat.py) is ordinary code for OpenAI's Python library. Only the address and the key differ. Streaming, images and tools are not supported, and unknown fields such as `temperature` are refused.
 
 ## What each layer does
-
-Both use the same gateway, prices and page.
 
 **Layer 1, an allowance**
 
@@ -115,16 +114,14 @@ Both use the same gateway, prices and page.
 3. **Add money** to it.
 4. **Allow.** Your passkey approves one rule for the gateway's key: `transfer` of this token only, up to 0.10 in any 24 hours, only to our receiving address, for seven days.
 5. **Ask** and **pay** as above. The gateway's key signs one `transfer` for each answer.
-6. **Remove access.** Your passkey removes the rule. This goes straight to Stellar.
+6. **Remove access.** Your passkey removes the rule, straight on Stellar.
 
 | | Allowance | Smart account |
 |---|---|---|
 | What limits the gateway | One total, until a date | An amount in any 24 hours, one address to pay, until a date |
 | The most it could take in seven days, with the 0.10 above | 0.10 | About 0.80, because the budget renews |
 | What a thief with the gateway's key could do | Send what is left of every allowance to any address | Move money only to our receiving address, within each budget |
-| What you need | A Stellar wallet | A browser with passkeys, and a Stellar wallet to sign in |
-
-The page can make a throwaway test wallet for either.
+| What you need | A Stellar wallet, or the page's throwaway one | The same, and a browser with passkeys |
 
 ```mermaid
 flowchart LR
@@ -147,7 +144,7 @@ Open <http://localhost:8000>, not `http://127.0.0.1:8000`: a passkey belongs to 
 
 ### Cancel without the gateway
 
-**Layer 1** needs none of our code, only the [Stellar CLI](https://developers.stellar.org/docs/tools/cli) with your wallet added to it as `mywallet`. The contract and gateway addresses are shown at <http://localhost:8000/config>, so note them while the gateway runs.
+**Layer 1** needs none of our code, only the [Stellar CLI](https://developers.stellar.org/docs/tools/cli) with your wallet added to it as `mywallet`. <http://localhost:8000/config> shows the contract and gateway addresses. Note them while the gateway runs.
 
 ```
 stellar contract invoke --id TOKEN_CONTRACT --source-account mywallet --network testnet -- \
@@ -164,29 +161,29 @@ On Windows, start it with `py` in place of `python3`. Open <http://localhost:800
 
 ## On testnet
 
-| What it shows | What Stellar recorded | Transaction | UTC |
+| What it shows | What Stellar recorded | Transaction | UTC, 2026 |
 |---|---|---|---|
-| The key's limits | `add_context_rule`: one token, 1000000 units (0.10) in 17280 ledgers (about a day), one recipient, until ledger 6610420 | [59eb423f…](https://stellar.expert/explorer/testnet/tx/59eb423f127dd200a1ab1d024e87df3232cce1b1860437b8e0ec4a954009f3d3) | 28 Dec 2026, 15:16 |
-| Payment from a smart account | `transfer` of 0.0117544 DUSD from `CCXW…AWBM` to our receiving address `GDWJ…7RIJ` | [b31a4d53…](https://stellar.expert/explorer/testnet/tx/b31a4d536ef1e2e7acd1e7eb9712ee551f479b8da8dd119c5f7f665b17063972) | 28 Dec 2026, 15:16 |
-| Over the daily budget | **Failed**, error 3221: `transfer` of 0.0882232 when 0.0882231 was left | [efb35814…](https://stellar.expert/explorer/testnet/tx/efb358145a33d5df19d1fdfa77c3efe0cdba2a02a80e00f07b7589210f5d61de) | 28 Dec 2026, 15:16 |
-| To another address | **Failed**, error 3245: `transfer` of 0.0005000 to the gateway's own address `GDHU…3CYX` | [b12f8bbc…](https://stellar.expert/explorer/testnet/tx/b12f8bbc4c84feb425ea905a6f092ed163d8a60cf8c431dde1e804fbb77ff267) | 28 Dec 2026, 15:16 |
-| Access removed | `remove_context_rule` | [de5dffce…](https://stellar.expert/explorer/testnet/tx/de5dffcee13af80c519250bab24ee165f1f7bbf37f298d424c1ffe6e13c09d5d) | 28 Dec 2026, 15:16 |
-| Layer 1: payment | `transfer_from` of 0.0002013 DUSD | [6e9bfb29…](https://stellar.expert/explorer/testnet/tx/6e9bfb2902c3a44c84b0f391e566c324ee0aafa5a7b6bc3cf7c049fd6ce17d47) | 28 Dec 2026, 15:15 |
-| Layer 1: over the allowance | **Failed**, error 9: `transfer_from` of 0.0997063 when 0.0997062 was left | [57a318b9…](https://stellar.expert/explorer/testnet/tx/57a318b910f41b4450a048796143351725a5fff58d36d2a5513ce045f5660e74) | 28 Dec 2026, 15:19 |
-| Layer 1: Circle's USDC, for an answer from Claude Haiku 5.5 ([details](VERIFICATION.md#3-circles-test-usdc)) | `transfer_from` of 0.0001991 USDC | [28a44452…](https://stellar.expert/explorer/testnet/tx/28a44452d363795729e19c545cfa635f11452eb3f9fe5018fe1b4e7778ace62a) | 26 Dec 2026, 22:35 |
+| The key's limits | `add_context_rule`: one token, 1000000 units (0.10) in 17280 ledgers (about a day), one recipient, until ledger 6612927 | [0f6ee91e…](https://stellar.expert/explorer/testnet/tx/0f6ee91e855ee3d115cbb4db89da38581499abad7ce7744b3bb627a0ef9d39ba) | 28 Dec, 18:45 |
+| Payment from a smart account | `transfer` of 0.0116482 DUSD from `CBVV…P5M7` to our receiving address `GAOG…FXW3` | [e87fbf22…](https://stellar.expert/explorer/testnet/tx/e87fbf2217f2ad0cefcb777296970e33c8bffd6535e5e5c4770f78e2830bca4d) | 28 Dec, 18:45 |
+| Over the daily budget | **Failed**, error 3221: `transfer` of 0.0883294 when 0.0883293 was left | [5f795214…](https://stellar.expert/explorer/testnet/tx/5f795214fd423206bebf0ace13a9372157744016320276b5e1a110519c58cee5) | 28 Dec, 18:45 |
+| To another address | **Failed**, error 3245: `transfer` of 0.0005000 to the gateway's own address `GCDO…WMNG` | [78bf961b…](https://stellar.expert/explorer/testnet/tx/78bf961be1e9ddb5307050a221667c5f8ee7b5793aa95deba917a30561af01f5) | 28 Dec, 18:45 |
+| Access removed | `remove_context_rule` | [36d8df29…](https://stellar.expert/explorer/testnet/tx/36d8df2936ea34bc347ec0b53897d356814a03fcf1579244c8509f2372508590) | 28 Dec, 18:45 |
+| Layer 1: payment | `transfer_from` of 0.0003075 DUSD | [3e89a184…](https://stellar.expert/explorer/testnet/tx/3e89a184b04e661d2768bb6adf5dbe6e188d6bdee066aa70deb1599a56647d5a) | 28 Dec, 18:43 |
+| Layer 1: over the allowance | **Failed**, error 9: `transfer_from` of 0.0996019 when 0.0996018 was left | [670ad8dd…](https://stellar.expert/explorer/testnet/tx/670ad8dd48fdf57cbc38f91b00631d9135fc702755a5883c35e75efd7ad0d5a9) | 28 Dec, 18:44 |
+| Layer 1: Circle's USDC, for an answer from Claude Haiku 5.5 ([details](VERIFICATION.md#3-circles-test-usdc)) | `transfer_from` of 0.0001991 USDC | [28a44452…](https://stellar.expert/explorer/testnet/tx/28a44452d363795729e19c545cfa635f11452eb3f9fe5018fe1b4e7778ace62a) | 26 Dec, 22:35 |
 
-An explorer may show only that a payment failed. For about seven days after a transaction, the Stellar CLI also shows the error number: `stellar tx fetch events --network testnet --hash HASH`.
+An explorer may not show the error number. For about seven days after a transaction, the Stellar CLI does: `stellar tx fetch events --network testnet --hash HASH`.
 
 These contracts were on testnet on 28 December 2026:
 
-| Contract | Address on testnet | Deployed by |
+| Contract | Address | Deployed by |
 |---|---|---|
 | Recipient policy: pay only listed addresses | [`CDG4KCV4A7WEV4RKGJMYCCBCGX7WMQN3H5VOT5UV4IMYJBPYYQE2SKIS`](https://stellar.expert/explorer/testnet/contract/CDG4KCV4A7WEV4RKGJMYCCBCGX7WMQN3H5VOT5UV4IMYJBPYYQE2SKIS) | Us |
 | Daily budget policy | [`CC3CEYQAP6NPNFIYSWL5MVZRCPJZGWX4XO7WDEJOUVGO2FZX5OONYPA5`](https://stellar.expert/explorer/testnet/contract/CC3CEYQAP6NPNFIYSWL5MVZRCPJZGWX4XO7WDEJOUVGO2FZX5OONYPA5) | Smart Account Kit team |
 | Passkey verifier | [`CC7EKIHQP3TN4CARQDND6CEOY2UXLWWC2X5GHTD5NLAT7BG5GPZIOM3F`](https://stellar.expert/explorer/testnet/contract/CC7EKIHQP3TN4CARQDND6CEOY2UXLWWC2X5GHTD5NLAT7BG5GPZIOM3F) | Smart Account Kit team |
 | Verifier for the gateway's key | [`CAAVTMCBXEIBPR64EAASKFXERVPYFZA2JYP5A3BG6PESWEFUJX5IHKN4`](https://stellar.expert/explorer/testnet/contract/CAAVTMCBXEIBPR64EAASKFXERVPYFZA2JYP5A3BG6PESWEFUJX5IHKN4) | Smart Account Kit team |
-| The smart account in the table above. Each user gets a copy of the same program | [`CCXWB25N6IOMV7LRR5JRVD26FGNHGWN4OJJWZKQLUROENTTBXU2YAWBM`](https://stellar.expert/explorer/testnet/contract/CCXWB25N6IOMV7LRR5JRVD26FGNHGWN4OJJWZKQLUROENTTBXU2YAWBM) | Program: Smart Account Kit team. Copy: the user |
-| DUSD in the table above. Each fresh clone makes its own | [`CD63K5WC2S4SB6N2LKAZWWTKJKMTXZZG47QUVZLLNTWAW7JV6W6P4FWR`](https://stellar.expert/explorer/testnet/contract/CD63K5WC2S4SB6N2LKAZWWTKJKMTXZZG47QUVZLLNTWAW7JV6W6P4FWR) | `demo.py` |
+| The smart account in the table above. Each user gets a copy of the same program | [`CBVV…P5M7`](https://stellar.expert/explorer/testnet/contract/CBVVOE43DF2JSQNVFJ7DFRSQZ5DPQRFGXB7ZAYKPAAKDLOFT65JSP5M7) | Program: Smart Account Kit team. Copy: the user |
+| DUSD in the table above. Each fresh clone makes its own | [`CBON…JI5U`](https://stellar.expert/explorer/testnet/contract/CBON4UDEY6LUG2BQNTWB4OJVHGTU77IESME3WQBLU7DVZB25353PJI5U) | `demo.py` |
 
 ## Credits
 
@@ -201,39 +198,40 @@ We wrote no smart contract.
 
 `AI cost + network fee`, each rounded up to 0.0000001. The AI cost is the token counts the provider reports, at the provider's list price in [config/prices.json](config/prices.json), with no markup.
 
-**On short answers the network fee is larger than the AI cost.** One demo answer has an AI cost of 0.0000227. In test dollars, the network fee for it is about:
+**On short answers the network fee is larger than the AI cost.** One demo answer has an AI cost of 0.0000227 test dollars. The network fee for it is about:
 
 | | Allowance | Smart account |
 |---|---|---|
-| Usual payment | 0.00011 | 0.00085 |
-| First payment from a new smart account | | 0.010 |
-| First payment under a new rule on the same account | | 0.006 |
+| Usual payment | 0.00011 | 0.0009 |
+| First payment under a new permission | | 0.011 |
+| First payment after you change the budget | | 0.006 |
 
-First payments also pay rent for storage on Stellar. You are charged an estimate, because the amount must be fixed before the payment is sent. If the real fee is lower, the difference comes off your next charges. The fee for one answer is never more than 0.1 XLM, which is 0.0118 test dollars. [DECISIONS.md](DECISIONS.md#the-recipient-limit-fr-16) has the measurements.
+First payments also pay rent for storage on Stellar. You are charged an estimate, because the amount must be fixed before the payment is sent. What Stellar does not take comes off your next charges, which the table already counts. The estimate contains 10,000 stroops (0.001 XLM) for getting into a full ledger. In a quiet one, Stellar takes 100 of them. The network fee for one answer is never more than 0.1 XLM, which is 0.0118 test dollars. In the run above, the first payment was charged that much, less a credit of 0.0001745, and 0.0012 came back as new credit. [DECISIONS.md](DECISIONS.md#the-recipient-limit-fr-16) has more measurements.
 
 ## What is unfinished, mocked or manual
 
 **Simulated or done by hand**
-- **The demo model is fake.** It returns fixed text, calls no AI and has an invented price. It is labelled as simulated in the model list, in its answers and on the page. The payments for it are real testnet transactions.
+- **The demo model is fake.** It returns fixed text, calls no AI and has an invented price. The model list, its answers and the page call it simulated. Its payments are real testnet transactions.
 - **DUSD is our own test dollar**, issued by `demo.py`. It is not Circle's USDC.
-- **The customer in the demo is a script** with its own throwaway wallet. For the smart account it uses a software key in place of a passkey. The page uses a real passkey.
-- **Fixed prices.** Model prices are copied by hand, with the date. The XLM price that converts the network fee is a fixed number in the same file. We top up our accounts at the AI companies by hand.
+- **The customer in the demo is a script** with a throwaway wallet. For the smart account, it uses a software key in place of a passkey. The page uses a real passkey.
+- **By hand,** we copy the prices of the models and of XLM into `config/prices.json`, and top up our accounts at the AI companies.
 
 **Not tested**
-- **A passkey on a real device.** Our automated check of the page used Chrome's simulated passkey device. Nobody has tried a fingerprint reader or a phone yet.
+- **A passkey on a real device**, such as a fingerprint reader or a phone. We checked the page with Chrome's simulated one.
 - **Safari, Firefox and Edge**, and the **Varial** wallet extension.
-- **Layer 2 anywhere but on Linux**, and with anything but the demo model and DUSD.
-- **The OpenAI model.** Its adapter is tested only against sample replies written from OpenAI's documented format, so only one real provider is verified. Claude Haiku 5.5 has answered three questions, and each charge was checked against Anthropic's own token counts.
-
-**Known fault**
-- **`python3 demo.py --prove-cap` proves less than it says for Layer 1.** Its payment does fail on Stellar, but because its approval names another amount, before the allowance is checked. The error 9 it prints comes from a simulation. We sent the failed Layer 1 payment in the table above with a corrected copy of the script, which is not in this repository. With `--smart-account` the command is right.
+- **Windows and macOS.** On Windows, only Layer 1 has run, as it was on 27 December. Nothing has run on macOS. Interruptions and a second gateway were tried on Linux only.
+- **A smart account with a real AI model or with Circle's USDC.**
+- **The OpenAI model.** Its adapter is tested only against sample replies written from OpenAI's documented format. Of the real models, only Claude Haiku 5.5 has answered: three questions, and each charge was checked against Anthropic's own token counts.
 
 **Limits**
 - **You trust us for two things that Stellar cannot check:** the token counts, and an honest page. A changed page could ask your passkey to approve something else.
-- **We trust each user for one answer.** Someone who cancels before we collect gets that answer free, and no more until it is paid.
+- **We trust each user for one answer.** Someone who cancels before we collect gets that answer free.
 - **A smart account can be managed only in the browser that made it**, and the page cannot move money back out of it.
-- **In this demo, the receiving account's key is on the same computer as the gateway**, in `data/receiver.json`. The gateway never opens it, but someone who takes over the whole computer could. In real use it must be kept elsewhere.
-- **One payment at a time.** The gateway sends one transaction after another, roughly one every five seconds, which suits a demo and not a busy service.
+- **The receiving account's key is on the same computer as the gateway**, in `data/receiver.json`. The gateway never opens it, but someone who takes over the computer could. In real use, it must be kept elsewhere.
+- **It is for one computer, not for the open internet.** There are no rate limits. Only one gateway can run in a folder, and it sends one payment after another, about one every five seconds.
+- **Testnet can be busy.** A step can then take over a minute. One that is "not confirmed" may still go through, so wait three minutes and look at the numbers first.
+- **Testnet is reset two to four times a year** ([Stellar's page](https://developers.stellar.org/docs/networks) on 28 December: none left in 2026, no dates yet for 2027). After a reset the links here stop working, and the shared contracts are gone until their owners deploy them again.
+- **Four faults that our testers found are still open:** [STATUS.md](STATUS.md#independent-check).
 - **Not built:** Layer 3, payment in EURC or XLM.
 
 **To settle before any real use**
@@ -249,7 +247,7 @@ First payments also pay rent for storage on Stellar. You are charged an estimate
 | `web/` | The page, in plain JavaScript. Allowing and cancelling are in `src/permission/` |
 | `customer/` | The simulated customers. The gateway never imports them |
 | `tools/` | Testnet setup, and the checks that Stellar enforces the limits |
-| `tests/` | Automated tests, with an in-memory payment, a stand-in for Stellar and fake providers. `browser/` drives the page in Chrome |
+| `tests/` | Automated tests. `browser/` drives the page in Chrome |
 
 [STATUS.md](STATUS.md) has test results and more transactions. [VERIFICATION.md](VERIFICATION.md) has the Layer 1 checks on a second computer. [DECISIONS.md](DECISIONS.md) has the reasons behind the choices. [AGENTS.md](AGENTS.md) has the rules for changing the code. The design is in [requirements/ARCHITECTURE.md](requirements/ARCHITECTURE.md).
 

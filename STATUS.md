@@ -1,95 +1,51 @@
 # Status
 
-Written 28 December 2026 for commit `df3bdb9`. Everything is on Stellar testnet.
+Written 28 December 2026 for commit `5a1222c`. Everything is on Stellar testnet.
 
-**Both layers work end to end with the demo model and DUSD, our own test dollar.** Layer 1 is the allowance. It has also worked with Claude Haiku 5.5 paid in Circle's testnet USDC. Layer 2 is the smart account with a daily budget. It has run only on Linux, and only with a simulated passkey device.
+**Both layers work end to end with the demo model and DUSD, our own test dollar.** Layer 1 is the allowance. It has also worked with Claude Haiku 5.5 paid in Circle's testnet USDC. Layer 2 is the smart account with a daily budget. It has run only on Linux, and only with a software key or Chrome's simulated passkey device.
 
-**Not run:** the OpenAI model, the Varial extension, and a passkey on a real device.
-
-Independent check of Layer 2: in progress.
+**Never run:** the OpenAI model, the Varial extension, a passkey on a real device, a smart account that pays for a real model or in Circle's USDC, Layer 2 on Windows, and anything on macOS.
 
 ## Both layers, 28 December
 
-Run in one cloud Linux session (Python 3.13.18, Node 22.24.0, Google Chrome for Testing 159), in a fresh clone with nothing edited.
+Run on one cloud Linux computer (Python 3.13.18, Node 22.24.0, Google Chrome for Testing 159) by the release manager of [PLAN.md](PLAN.md), with the port changed from 8000 to 8010.
 
 | What | Commit | Result |
 |---|---|---|
-| `python3 demo.py`, the first run | `26cca6f` | Pass, 83 seconds |
-| `python3 demo.py --smart-account` | `26cca6f` | Pass, 52 seconds |
-| Every other command in the README, in its Linux form | `26cca6f` or `df3bdb9` | Pass, except the Layer 1 `--prove-cap`. See [the correction](#correction) |
-| The page with a smart account: `node page.mjs` in `tests/browser`, with Chrome's simulated passkey device | `df3bdb9` | All 11 checks pass |
-| The same with `remove-midway`: an unpaid answer blocks its wallet, and no other, until it is paid | `df3bdb9` | All 5 checks pass |
-| The page with an allowance: `node page.mjs allowance` | `df3bdb9` | All 3 checks pass |
-| The gateway killed five times, at different moments around a payment from a smart account | `df3bdb9` | Five answers, five payments, and the account lost exactly the sum of the five totals |
-| [L2_PASSKEY_TEST.md](L2_PASSKEY_TEST.md), steps 4 to 21, with the same simulated device | `df3bdb9` | Pass. Every quoted sentence is what the page shows |
-| The recipient policy built again from OpenZeppelin's commit `bb10b0a` | | Its hash equals that of the program on testnet |
+| Every `demo.py` command in the README, in a fresh clone with empty package caches. The first `python3 demo.py` took 2 minutes 45 seconds, the first `--smart-account` 59 seconds | `5a1222c` | Pass. The transactions are [below](#28-december-both-layers) |
+| `python3 demo.py --test` | `5a1222c` | 197 passed, in 17 seconds |
+| [L2_PASSKEY_TEST.md](L2_PASSKEY_TEST.md), steps 4 to 21, with the simulated device | `5a1222c` | Pass. Every quoted sentence is what the page shows |
+| Ctrl+C in the first run while it made `.venv`, installed, built the page and checked the accounts, and right after an answer | `654e8da` | Pass. The same command went on each time, and the open answer was paid first |
+| The page in Chrome: `node page.mjs` in `tests/browser`, then with `remove-midway` (an unpaid answer blocks its wallet, and no other, until it is paid), then with `allowance` | `5a1222c` | All 11, 5 and 3 checks pass |
+| Stellar away at the start, and all transactions lost during a payment | `5a1222c` | Pass. The demo stopped and said so. The next run paid the open answer first and finished |
+| A second gateway in the same folder, and `kill` | `5a1222c` | Pass. The second one did not start. `kill` stopped the demo and its gateway |
 
-One earlier run, on `ece9c6c`, stopped because Stellar's server was busy. The same command run again paid the open answer first and finished. Since `26cca6f` the programs ask a busy server again by themselves.
+## Independent check
 
-In a later run, one payment did not reach Stellar's ledger, and we stopped the gateway while it was waiting. After the restart it waited until that transaction had expired. Then it sent one new payment, which went through: [49f648bd…](https://stellar.expert/explorer/testnet/tx/49f648bdad39fd82813a6a2db2df3cb64af687fc0d80f3665dcd9d1ea12ee025).
+Two testers who wrote none of the code ran the tests of [TEST_CASES.md](requirements/TEST_CASES.md#11-run-log) and 56 of their own, on commits `a315eb0` and `64b7a73`. Of 222 checks, 194 passed, 19 found a fault, and 9 were blocked or cut. NFR-6a failed for both, so these are 18 faults:
 
-Layer 2 tests, with their names from `requirements/TEST_CASES.md`:
+| Fault | Fixed in | Tested again |
+|---|---|---|
+| Two gateways started in one folder collected one answer twice (EXTRA-7) | `bc6a71e` | In progress |
+| On a busy testnet, the page's transactions were lost (FR-14a) | `3b8f411` | In progress |
+| A budget that renews every two minutes was accepted as a daily one (ATTACK-15) | `71f3050` | In progress |
+| Ctrl+C in the first seconds spoiled every later run (EXTRA-12). Tracebacks with Python 3.9 (EXTRA-13), or with another program on the port (EXTRA-24). A proxy setting hid the gateway (EXTRA-25) | `1be4ced` | In progress |
+| Tracebacks for wrong values in `.env` (EXTRA-17). Its first line was ignored after a byte-order mark (EXTRA-10) | `c04fe99`, `ed6d273` | In progress |
+| Three people asked for test money at once, and two got none (EXTRA-18) | `6f54331` | In progress |
+| On a computer whose clock was slow, no payment succeeded, and nothing named the cause (EXTRA-30) | `523b8be` | In progress |
+| Three automated tests passed although the code was broken on purpose (A-BILL-13, A-STR-1, A-STR-4) | `4d6a991` | In progress |
+| Refusals that name the wrong cause or amount (NFR-6a) | In part, with EXTRA-18 and EXTRA-30 | In progress |
+| 45 or 90 questions at once from one wallet stop the gateway for everybody, for 14 to 30 seconds (EXTRA-5) | Not fixed | |
+| A gateway without XLM for fees keeps customers waiting 69 seconds and tells them to check their own wallet (EXTRA-19) | Not fixed | |
+| If an AI company answers with something that is not JSON, the error is 500 and not 502 (EXTRA-27). Nothing is charged | Not fixed | |
 
-| Test | Result |
-|---|---|
-| FR-14a to FR-14f, FR-15b, FR-16b, FR-17a, FR-17c, FR-18b, FR-18c | Pass on the page, with the simulated passkey device |
-| FR-15a, FR-16a, FR-17b, FR-18a | Pass with the commands in the README. After FR-16a, the ordinary payment was checked by simulation and not sent |
-| FR-14g | Only as an automated test |
-| FR-15c | Not run. It needs 24 hours |
+What is left of NFR-6a: with an empty smart account the refusal speaks of "your wallet", and the refusal after an unpaid answer names the AI cost without the network fee.
 
 ## Layer 1, 26 December
 
-Run in one cloud Linux session (Python 3.13, Node 22.24), not on the founders' computers. Checks from 27 December, on the founders' own Windows computer, are in [VERIFICATION.md](VERIFICATION.md).
+It ran in a cloud Linux session on 26 December, and on 27 December on the founders' own Windows computer, with Claude Haiku 5.5 and with Circle's testnet USDC. [VERIFICATION.md](VERIFICATION.md) is the record of that day.
 
-| What | How |
-|---|---|
-| One command from a fresh clone | `python3 demo.py` in a new folder with empty package caches: 82 seconds, nothing edited |
-| Sign in, allow, ask, pay, cancel, refused | The simulated customer, and the page in Chrome with a throwaway wallet |
-| The charge equals the recorded total, and goes to the receiving address | Read the transfer event of a payment from Stellar: 2,007 units, and the record says 0.0002007 |
-| Stellar enforces the cap | A simulated payment one unit above the cap was refused with contract error 9. For the payment that was sent, see [the correction](#correction) |
-| Cancelling works with the gateway off | Cancelled with the server stopped, then Stellar refused an ordinary payment |
-| An unpaid answer blocks the wallet, then settles | Cancelled during an answer, was refused, allowed again, and both answers were paid once |
-| No double charge after a crash | Killed the gateway five times at different moments. Five answers, five payments, and the wallet lost exactly the sum of the five totals |
-
-### Correction
-
-`python3 demo.py --prove-cap` for Layer 1 sends a payment whose approval names another amount. Stellar refuses it for that reason, before it looks at the allowance. So the payment of 26 December, [01549eb5…](https://stellar.expert/explorer/testnet/tx/01549eb5355e37d67f1a1a9dfdfe2f46f08716eb367f81565a5c121e01df288e), does not show that the cap holds. The error 9 that the command prints comes from a simulation.
-
-On 28 December we sent such a payment with a matching approval, and Stellar did refuse it with error 9: [57a318b9…](https://stellar.expert/explorer/testnet/tx/57a318b910f41b4450a048796143351725a5fff58d36d2a5513ce045f5660e74). The changed script is not in this repository. The command itself is not corrected yet. With `--smart-account` it is right.
-
-## Manual tests of Layer 1
-
-| # | Test | Result |
-|---|---|---|
-| 1 | FR-12a and NFR-7a, full demo from a fresh clone | Pass. A new folder on the same machine, not a second computer |
-| 2 | FR-12b, second run skips finished setup | Pass |
-| 3 | FR-1a, `examples/chat.py` with the OpenAI library | Pass |
-| 4 | FR-5a and FR-5c, cost by hand and amount on Stellar | Pass |
-| 5 | FR-6b, FR-6c and FR-6e, exact limit and no permission | Pass. 0.0120644 refused, 0.0120645 answered |
-| 6 | FR-7a to FR-7e, unpaid answer | Pass |
-| 7 | FR-8b, FR-8c and FR-8e, cancel with the gateway off | Pass |
-| 8 | FR-8d, the Stellar CLI command in the README | Pass with CLI 30.0.1, giving a test key directly instead of a saved `mywallet` |
-| 9 | NFR-2a, `--prove-cap` | Failed on the network, but for another reason. See [the correction](#correction) |
-| 10 | FR-13a, FR-9a, FR-9b, FR-4a and FR-4b on the page | Pass. FR-9b was a page reload only, without restarting the gateway |
-| 11 | NFR-5a, stop during payment, five times | Pass. Used a hard kill and restarted at once, which is stricter than the written test |
-| 12 | NFR-1b and NFR-3b, pasted secret key, and no prompt, token or key in the logs and database | Pass |
-| 13 | NFR-10a, mainnet setting refused | Pass |
-| 14 | NFR-8a, automated tests with no network | Pass |
-| 15 | FR-2b and FR-2c, one question to each real model | Claude Haiku 5.5: pass, on 27 December. OpenAI: **blocked**, no key |
-
-The secret scan of the git history (NFR-3a) and the file list check (NFR-3c) were also clean.
-
-**Skipped, for later:** FR-2a, FR-2e, FR-3a to FR-3d, FR-4c to FR-4e, FR-5b, FR-5d, FR-6a, FR-6d, FR-8a, FR-9c, FR-9d, FR-10a, FR-11a, FR-13b, NFR-1a, NFR-3d, NFR-4a to NFR-4e, NFR-5b, NFR-5c, NFR-6a, NFR-7b, NFR-9a, NFR-10b, SUB-7 and SUB-8. Automated tests cover much of FR-3, FR-11, NFR-4 and NFR-5b. All Layer 3 tests are skipped because that layer does not exist.
-
-## Automated tests
-
-`python3 demo.py --test`: **132 passed** in about 5 seconds, on 28 December. They pass without a network too.
-
-They cover A-BILL, A-PRE, A-AUTH, A-PROV, A-PAY, A-STR and A-L2 from section 9, with these exceptions:
-- **A-PRE-6** (expired grant): not separate. Stellar itself reports an expired allowance as 0, and the zero case is tested.
-- **A-PAY-12** (gateway has no XLM) and **A-PAY-13** (app disconnects): not written.
-- **A-STR-2:** the full set of billing tests runs against the in-memory payment. One test takes a paid, an unpaid and a settled answer through both real payment classes.
-- **A-L3:** Layer 3 does not exist.
+**Correction.** The payment above the cap of 26 December, [01549eb5…](https://stellar.expert/explorer/testnet/tx/01549eb5355e37d67f1a1a9dfdfe2f46f08716eb367f81565a5c121e01df288e), does not show that the cap holds. Its approval named another amount, and Stellar refused it for that, before it looked at the allowance. Since `fa8ca5a`, `python3 demo.py --prove-cap` approves exactly what it sends, and reads the reason from the payment itself. Stellar refused [6dde44e3…](https://stellar.expert/explorer/testnet/tx/6dde44e3e86eb3aa915a92e83487ad2b247329f81f9661903f0e8090ead04f7e) and [670ad8dd…](https://stellar.expert/explorer/testnet/tx/670ad8dd48fdf57cbc38f91b00631d9135fc702755a5883c35e75efd7ad0d5a9) with error 9, "not enough allowance".
 
 ## On testnet
 
@@ -97,22 +53,22 @@ Every transaction in this file and in VERIFICATION.md was looked up again on Ste
 
 ### 28 December, both layers
 
-From the fresh clone, on commit `26cca6f`, between 15:15 and 15:19 UTC. DUSD contract: [`CD63K5WC2S4SB6N2LKAZWWTKJKMTXZZG47QUVZLLNTWAW7JV6W6P4FWR`](https://stellar.expert/explorer/testnet/contract/CD63K5WC2S4SB6N2LKAZWWTKJKMTXZZG47QUVZLLNTWAW7JV6W6P4FWR). Gateway: `GDHUVPEJXQCXXKIQROY4VERQDXMCJIIBKOFGBJ2AYCPNO5OWLMCO3CYX`. Receiving: `GDWJ3BL4PULEGFPKNDCKCMIZWK3PREDKZPGOAODW5HZ5LDY3SQPB7RIJ`. Smart account: [`CCXWB25N6IOMV7LRR5JRVD26FGNHGWN4OJJWZKQLUROENTTBXU2YAWBM`](https://stellar.expert/explorer/testnet/contract/CCXWB25N6IOMV7LRR5JRVD26FGNHGWN4OJJWZKQLUROENTTBXU2YAWBM).
+From the fresh clone, on commit `5a1222c`, between 18:43 and 18:47 UTC. DUSD contract: [`CBON4UDEY6LUG2BQNTWB4OJVHGTU77IESME3WQBLU7DVZB25353PJI5U`](https://stellar.expert/explorer/testnet/contract/CBON4UDEY6LUG2BQNTWB4OJVHGTU77IESME3WQBLU7DVZB25353PJI5U). Gateway: `GCDOWFYB6XKH7KO3JMDKQJ2TGRPH7WXALIZXUADA5KZ4UMDVII6OWMNG`. Receiving: `GAOGRJPKFGV3SMSJKZJN6ZW75QI2NIXS6W3GFCC7ZRGHR2QN7UTXFXW3`. Smart account: [`CBVVOE43DF2JSQNVFJ7DFRSQZ5DPQRFGXB7ZAYKPAAKDLOFT65JSP5M7`](https://stellar.expert/explorer/testnet/contract/CBVVOE43DF2JSQNVFJ7DFRSQZ5DPQRFGXB7ZAYKPAAKDLOFT65JSP5M7).
 
 | What | Transaction |
 |---|---|
-| Layer 1: allow 0.10 | [8bee1020…](https://stellar.expert/explorer/testnet/tx/8bee10207f7630c6821a01d0c2519f4f80aae25635e35529a163eae6075c913e) |
-| Layer 1: first payment, 0.0002013 | [6e9bfb29…](https://stellar.expert/explorer/testnet/tx/6e9bfb2902c3a44c84b0f391e566c324ee0aafa5a7b6bc3cf7c049fd6ce17d47) |
-| Layer 1: second payment, 0.0001328 | [3f2070e3…](https://stellar.expert/explorer/testnet/tx/3f2070e3ef6edb561fa76154e07b3612f38268f3aafad2428990454535eca8e2) |
-| Layer 1: cancel | [db895123…](https://stellar.expert/explorer/testnet/tx/db895123e4144422b75b6c0000fd3773ca6d23968bec24abc45ab0de5415c6fb) |
-| Layer 1: payment above the allowance, **failed as intended**, error 9 | [57a318b9…](https://stellar.expert/explorer/testnet/tx/57a318b910f41b4450a048796143351725a5fff58d36d2a5513ce045f5660e74) |
-| Layer 2: 5 DUSD to the smart account | [9bfdf517…](https://stellar.expert/explorer/testnet/tx/9bfdf517d9d72b841e74ec912d66aec804776228fbb85e68fa077b8fcb37f94d) |
-| Layer 2: add the gateway's rule | [59eb423f…](https://stellar.expert/explorer/testnet/tx/59eb423f127dd200a1ab1d024e87df3232cce1b1860437b8e0ec4a954009f3d3) |
-| Layer 2: first payment, 0.0117544 | [b31a4d53…](https://stellar.expert/explorer/testnet/tx/b31a4d536ef1e2e7acd1e7eb9712ee551f479b8da8dd119c5f7f665b17063972) |
-| Layer 2: second payment, 0.0000225 | [173faa18…](https://stellar.expert/explorer/testnet/tx/173faa183ce74550ca591c980e4e1b0fb9ac91e94216f16bea91f6287361e1f5) |
-| Layer 2: payment above the budget, **failed as intended**, error 3221 | [efb35814…](https://stellar.expert/explorer/testnet/tx/efb358145a33d5df19d1fdfa77c3efe0cdba2a02a80e00f07b7589210f5d61de) |
-| Layer 2: payment to another address, **failed as intended**, error 3245 | [b12f8bbc…](https://stellar.expert/explorer/testnet/tx/b12f8bbc4c84feb425ea905a6f092ed163d8a60cf8c431dde1e804fbb77ff267) |
-| Layer 2: remove the rule | [de5dffce…](https://stellar.expert/explorer/testnet/tx/de5dffcee13af80c519250bab24ee165f1f7bbf37f298d424c1ffe6e13c09d5d) |
+| Layer 1: allow 0.10 | [f9e21eb6…](https://stellar.expert/explorer/testnet/tx/f9e21eb649b31b6fd484c9b95a2778d7293d454129b0e0292a77aad6c08c7a26) |
+| Layer 1: first payment, 0.0003075 | [3e89a184…](https://stellar.expert/explorer/testnet/tx/3e89a184b04e661d2768bb6adf5dbe6e188d6bdee066aa70deb1599a56647d5a) |
+| Layer 1: second payment, 0.0001328 | [2bc9fdf9…](https://stellar.expert/explorer/testnet/tx/2bc9fdf90172854b3dd20304c63af2b50c5bc891b1ed1d9b8b54d5d159466bba) |
+| Layer 1: cancel | [1f6db51e…](https://stellar.expert/explorer/testnet/tx/1f6db51e66c71b1b9daca8ea9c55b6950279e197d4fa90e8b9a77bd12e2a2433) |
+| Layer 1: payment above the allowance, **failed as intended**, error 9 | [670ad8dd…](https://stellar.expert/explorer/testnet/tx/670ad8dd48fdf57cbc38f91b00631d9135fc702755a5883c35e75efd7ad0d5a9) |
+| Layer 2: 5 DUSD to the smart account | [0da03070…](https://stellar.expert/explorer/testnet/tx/0da03070755979a73b6654f2a2cca3756790700744bd9e04822bf53f49173332) |
+| Layer 2: add the gateway's rule | [0f6ee91e…](https://stellar.expert/explorer/testnet/tx/0f6ee91e855ee3d115cbb4db89da38581499abad7ce7744b3bb627a0ef9d39ba) |
+| Layer 2: first payment, 0.0116482 | [e87fbf22…](https://stellar.expert/explorer/testnet/tx/e87fbf2217f2ad0cefcb777296970e33c8bffd6535e5e5c4770f78e2830bca4d) |
+| Layer 2: second payment, 0.0000225 | [1dabc524…](https://stellar.expert/explorer/testnet/tx/1dabc524eb1b2041a85e7574acc8d6cbfc1de9bfd709118219d31da088d60d26) |
+| Layer 2: payment above the budget, **failed as intended**, error 3221 | [5f795214…](https://stellar.expert/explorer/testnet/tx/5f795214fd423206bebf0ace13a9372157744016320276b5e1a110519c58cee5) |
+| Layer 2: payment to another address, **failed as intended**, error 3245 | [78bf961b…](https://stellar.expert/explorer/testnet/tx/78bf961be1e9ddb5307050a221667c5f8ee7b5793aa95deba917a30561af01f5) |
+| Layer 2: remove the rule | [36d8df29…](https://stellar.expert/explorer/testnet/tx/36d8df2936ea34bc347ec0b53897d356814a03fcf1579244c8509f2372508590) |
 
 The recipient policy was put on testnet the same day: [191ad37b…](https://stellar.expert/explorer/testnet/tx/191ad37bff182fc7bf3b47d28c64d5c5a80507824b5f29d9c1926438afc30e9c) uploads the program at 13:39:31 UTC, and [c9db89a5…](https://stellar.expert/explorer/testnet/tx/c9db89a5ad0cc2230955925162157eb62a29d30183dc5b1f9708eee75f1f9cf5) creates the contract ten seconds later.
 
@@ -135,7 +91,7 @@ On 27 December these transactions were also fetched from Horizon, Stellar's publ
 | Demo: first payment, 0.0002011 | [5485dbd2…](https://stellar.expert/explorer/testnet/tx/5485dbd29ce1e14ba610e77c94ca59efc0aae6218d5f9ac8de036be8b58ff6e5) |
 | Demo: second payment, 0.0001327 | [10ab24f7…](https://stellar.expert/explorer/testnet/tx/10ab24f7875681601f6bdfb53549ea243ee239b3e2ee0df43d9dbab7095538e3) |
 | Demo: cancel | [6376c2bc…](https://stellar.expert/explorer/testnet/tx/6376c2bcdbefd3162e8c7da5955b24b9eeedaa8088b204e299feb86609754f35) |
-| Payment above the cap. Failed, but see [the correction](#correction) | [01549eb5…](https://stellar.expert/explorer/testnet/tx/01549eb5355e37d67f1a1a9dfdfe2f46f08716eb367f81565a5c121e01df288e) |
+| Payment above the cap. Failed, but [for another reason](#layer-1-26-december) | [01549eb5…](https://stellar.expert/explorer/testnet/tx/01549eb5355e37d67f1a1a9dfdfe2f46f08716eb367f81565a5c121e01df288e) |
 | Cancel with the gateway off | [7518ef79…](https://stellar.expert/explorer/testnet/tx/7518ef7987852f9a03b932e8d1b2212f2dd1a5fc222fdca46a8b7f66badac473) |
 | Payment checked by hand, 0.0002007 | [ebfe2333…](https://stellar.expert/explorer/testnet/tx/ebfe233310367830635117aea00aebc1053bab0c706a44f5b05928252302a10c) |
 | Allow, from the page | [4bc8cfef…](https://stellar.expert/explorer/testnet/tx/4bc8cfeffe42f0ce36bea10327f48c2de535c184c58a525345ae953087f9abd3) |
@@ -168,7 +124,7 @@ With Claude Haiku 5.5 and Circle's testnet USDC at 22:35 UTC, on Circle's token 
 | USDC: second payment, 0.0001318 | [d9450081…](https://stellar.expert/explorer/testnet/tx/d945008169966a7b662b2299f5435e6998684eea7f7241106503def8a99771aa) |
 | USDC: cancel | [9126d361…](https://stellar.expert/explorer/testnet/tx/9126d3616da228ab5aaaf933949ed5be8317f6f01c7bda961ed0e15d6aa7d01d) |
 
-**Measured fee, Layer 1.** Every pull so far cost 9,333 or 9,334 stroops, about 0.0009 XLM or $0.0001. The gateway estimates 15,129 and credits the difference to the next charge. This answers open item 2 in DEV section 14. The fees of Layer 2 are in [DECISIONS.md](DECISIONS.md#the-recipient-limit-fr-16).
+**Measured fee, Layer 1.** A payment usually costs 9,333 to 9,335 stroops, about 0.0009 XLM or $0.0001. The testers also saw 10,233 and 10,234. The gateway charges an estimate of 24,129 or 24,130 and credits the difference to the next charge. This answers open item 2 in DEV section 14. The fees of Layer 2 are in [DECISIONS.md](DECISIONS.md#the-recipient-limit-fr-16).
 
 ## Blocked
 
@@ -176,11 +132,8 @@ With Claude Haiku 5.5 and Circle's testnet USDC at 22:35 UTC, on Circle's token 
 - **Varial.** There was no wallet extension to test with. The code follows the types in `@stellar/varial-sdk` 7.0.0. The same sign-in format works with the throwaway wallet.
 - **A passkey on a real device.** It needs a person with a fingerprint reader, a camera, a PIN or a phone.
 
-Nothing failed three times, so there is no `BLOCKERS.md`.
-
 ## What to do next
 
 1. Do [L2_PASSKEY_TEST.md](L2_PASSKEY_TEST.md) on a real device. It also runs Layer 2 on Windows for the first time.
-2. Correct the Layer 1 form of `--prove-cap` in `tools/prove.py`, then remove "Known fault" from the README.
-3. Test Varial with Circle's testnet USDC (FR-4d): [WALLET_TEST.md](WALLET_TEST.md).
-4. If we get an OpenAI key, add it to `.env`, run `python3 demo.py --serve`, and ask `gpt-6-luna` one short question (FR-2c, FR-5b).
+2. Test Varial with Circle's testnet USDC (FR-4d): [WALLET_TEST.md](WALLET_TEST.md).
+3. If we get an OpenAI key, add it to `.env`, run `python3 demo.py --serve`, and ask `gpt-6-luna` one short question (FR-2c, FR-5b).
