@@ -132,6 +132,18 @@ def test_a_program_that_does_not_speak_http_is_noticed():
     assert not demo.is_in_use(port)
 
 
+def test_a_gateway_that_localhost_does_not_reach_is_given_up(monkeypatch):
+    """Such as with another address of this computer as HOST in .env."""
+    gateway = demo.start(sys.executable, "-c", "import time; time.sleep(10)")
+    monkeypatch.setattr(demo, "start", lambda *command: gateway)
+    monkeypatch.setattr(demo, "is_in_use", lambda port: False)
+    monkeypatch.setattr(demo, "START_SECONDS", 1)
+    monkeypatch.setattr("signal.signal", lambda *args: None)  # leave Ctrl+C on for the tests
+    with pytest.raises(SystemExit, match="HOST in .env"):
+        demo.serve(8000, [], None)
+    assert gateway.poll() is not None  # it does not stay behind
+
+
 @pytest.fixture
 def proxies(monkeypatch):
     """The computer's own proxy variables, taken away for one test."""

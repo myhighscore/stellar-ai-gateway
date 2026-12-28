@@ -38,6 +38,7 @@ WEB = ROOT / "web"
 VENV = ROOT / ".venv"
 PYTHON = VENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 MINIMUM_NODE = (22, 12)
+START_SECONDS = 60
 STOP_SECONDS = 10
 
 
@@ -245,9 +246,15 @@ def serve(port: int, gateway_options: list[str], demo: list[str] | None) -> None
         )
     gateway = start(PYTHON, "-m", "gateway.main", *gateway_options)
     try:
+        give_up_at = time.monotonic() + START_SECONDS
         while not is_in_use(port):
             if gateway.poll() is not None:
                 sys.exit("The gateway did not start. The reason is above.")
+            if time.monotonic() > give_up_at:
+                sys.exit(
+                    f"After {START_SECONDS} seconds the gateway does not answer at {address}. "
+                    "Check HOST in .env: localhost must reach it, as it does with HOST=127.0.0.1."
+                )
             time.sleep(0.5)
         if demo and run(PYTHON, *demo) != 0:
             sys.exit("The demonstration did not finish. The reason is above.")
