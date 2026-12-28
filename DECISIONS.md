@@ -39,6 +39,28 @@ DEV 6.2 also says the gateway account needs a trustline. A testnet run showed it
 
 No Stellar skill or MCP server was connected to the build session. Contract calls were checked against the Markdown pages of [developers.stellar.org](https://developers.stellar.org/docs/tokens/token-interface), the installed SDK source, and a throwaway testnet script.
 
+## Layer 2
+
+Made on 28 December 2026. "The account" is the user's smart account.
+
+| Decision | Reason |
+|---|---|
+| `SmartAccountPayment` extends `AllowancePayment` and replaces two steps: reading the permission and preparing the transaction | Sending, waiting and the crash rules are the same code in both layers, and no Layer 1 file changed |
+| A payment is simulated twice, without and with the account's signature | The first simulation does not run the account's checks. It accepts a payment over the budget, and reports a much lower fee |
+| The gateway does not look at why the account refused a payment | The number (such as 3221) is only in the diagnostic details. The next request reads the cap again and explains it |
+| A wallet with no linked account has balance 0 and cap 0 | The user gets a 402 that says what to do, not a server error |
+| The program hash is checked before anything else when linking | Another program could give any answer to the other questions |
+| A rule with any policy besides the ones we name is refused | We cannot know when an unknown policy would block a payment we already earned |
+| The code in the rule's name is used up in the same database step that saves the link | It can only work once. Linking again replaces the earlier link, so a user can recover after removing a rule |
+| Refused links use the code `invalid_request`, and the message names the field | DEV 4.5 lists no other code for it |
+| `demo.py --smart-account` starts the gateway with `--payment-method smart_account` | `.env` stays the source of settings, and the demonstration does not rewrite it |
+| The scripted demonstration signs as the account's owner with a software key in place of a passkey | A script cannot press a fingerprint reader. The page uses a real passkey. DEV 10.4 planned no Layer 2 script; the founders changed that |
+| The demonstration makes a new smart account each time | Every run starts from the same state and shows every step |
+| `--prove-cap` borrows the resource settings and the approval's one-time number from an allowed payment | A payment over the budget would stop at simulation. This way it reaches the network and fails there, where anyone can look it up |
+| `--prove-cancelled` accepts only "no such rule" and "expired" as proof | A used-up budget also refuses payments, but access would still be open |
+
+**Known limit.** The program hash is checked only when linking. The owner can replace the account's program later. Stellar still protects the owner's money, but such a program could make payments fail or cost the gateway more in network fees.
+
 ## Proposed, not built
 
 - **Refuse the `X-Payment-Asset` header until Layer 3.** Layer 1 ignores it, so a user who sends `XLM` is still charged in the default asset.
