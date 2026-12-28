@@ -4,6 +4,7 @@ They use the gateway's own key, skip every check in the gateway's code, and act 
 simulated customer's smart account.
 
 --cap        sends a payment one unit above the daily budget, and shows that it fails
+--recipient  sends an ordinary payment to the gateway's own address, and shows that it fails
 --cancelled  tries an ordinary payment after the rule was removed, and shows the refusal
 """
 
@@ -14,7 +15,6 @@ import json
 from stellar_sdk import TransactionEnvelope, scval, xdr
 from stellar_sdk.auth import authorize_entry
 from stellar_sdk.contract import ContractClient
-from stellar_sdk.contract.exceptions import SimulationFailedError
 from stellar_sdk.exceptions import PrepareTransactionException
 from stellar_sdk.soroban_rpc import GetTransactionStatus
 
@@ -26,6 +26,7 @@ from tools.prove import EXPLORER, ORDINARY_CHARGE_UNITS, Prover, refused_by_cont
 RULE_NOT_FOUND = 3000
 RULE_EXPIRED = 3002
 OVER_BUDGET = 3221
+WRONG_RECIPIENT = 3245
 
 
 class SmartAccountProver(Prover):
@@ -39,17 +40,27 @@ class SmartAccountProver(Prover):
             self.account, self.rule_id, self.gateway, self.settings.ed25519_verifier
         )
 
-    def transfer(self, units: int) -> TransactionEnvelope:
+    def transfer(self, units: int, to: str) -> TransactionEnvelope:
         return self.build(
             "transfer",
             scval.to_address(self.account),
-            scval.to_address(self.settings.receiver_address),
+            scval.to_address(to),
             scval.to_int128(units),
         )
 
-    def signed_transfer(self, units: int) -> TransactionEnvelope:
-        passphrase = self.settings.network_passphrase
-        return prepare_signed(self.server, self.transfer(units), self.signer, passphrase)
+    def ordinary_payment(self) -> TransactionEnvelope:
+        """Sign and simulate it, but send nothing. Raises an error if Stellar would refuse it."""
+        payment = self.transfer(ORDINARY_CHARGE_UNITS, self.settings.receiver_address)
+        return prepare_signed(self.server, payment, self.signer, self.settings.network_passphrase)
+
+    def allowed_payment(self) -> TransactionEnvelope:
+        try:
+            return self.ordinary_payment()
+        except PrepareTransactionException as error:
+            raise SystemExit(
+                "An ordinary payment is not allowed now, so there is no permission to test. "
+                "Run: python3 demo.py --smart-account --keep-grant"
+            ) from error
 
     def read_limits(self) -> tuple[dict, int]:
         """The policy's record of the budget and the payments so far, and the latest ledger."""
@@ -63,52 +74,64 @@ class SmartAccountProver(Prover):
         return scval.to_native(call.result()), call.simulation.latest_ledger
 
     def prove_cap(self) -> None:
-        try:
-            limits, latest_ledger = self.read_limits()
-            allowed = self.signed_transfer(ORDINARY_CHARGE_UNITS)
-        except (SimulationFailedError, PrepareTransactionException) as error:
-            raise SystemExit(
-                "An ordinary payment is not allowed now, so there is no budget to test. "
-                "Run: python3 demo.py --smart-account --keep-grant"
-            ) from error
-        left = budget_left(limits, latest_ledger)
-        balance = self.read("balance", self.account)
-        if balance <= left:
+        allowed = self.allowed_payment()
+        left = budget_left(*self.read_limits())
+        if self.read("balance", self.account) <= left:
             raise SystemExit("The account holds too little for this check to mean anything.")
 
-        too_much = self.over_budget(allowed, left + 1)
-        too_much.sign(self.gateway)
-        sent = self.server.send_transaction(too_much)
+        print(f"The budget left is {left} units. Sending a payment of {left + 1} units.")
+        too_much = self.forced(allowed, left + 1, self.settings.receiver_address)
+        self.send_and_expect(OVER_BUDGET, too_much)
+        print(f"Reason: error {OVER_BUDGET} (spending limit exceeded)")
+
+    def prove_recipient(self) -> None:
+        allowed = self.allowed_payment()
+        own_address = self.gateway.public_key
+        print(f"Sending {ORDINARY_CHARGE_UNITS} units, which is within the budget, to the")
+        print(f"gateway's own address {own_address}")
+        to_itself = self.forced(allowed, ORDINARY_CHARGE_UNITS, own_address)
+        self.send_and_expect(WRONG_RECIPIENT, to_itself)
+        print(f"Reason: error {WRONG_RECIPIENT} (recipient not allowed)")
+        print("So a thief with the gateway's key could not take the money.")
+
+        self.allowed_payment()  # stops with a message if Stellar would refuse it
+        print("The same payment to the receiving address is still allowed. It was not sent.")
+
+    def send_and_expect(self, error: int, payment: TransactionEnvelope) -> None:
+        """Send a payment that a policy must refuse with this error, without any effect."""
+        limits, _ = self.read_limits()
+        balance = self.read("balance", self.account)
+
+        payment.sign(self.gateway)
+        sent = self.server.send_transaction(payment)
         result = self.server.poll_transaction(sent.hash, 60)
 
-        print(f"The budget left is {left} units. Sent a payment of {left + 1} units.")
         print(EXPLORER + sent.hash)
-        reasons = contract_errors(result.diagnostic_events_xdr)
         if (
             result.status != GetTransactionStatus.FAILED
             or not refused_by_contract(result)
-            or OVER_BUDGET not in reasons
+            or error not in contract_errors(result.diagnostic_events_xdr)
         ):
-            raise SystemExit("PROBLEM: the spending-limit policy did not refuse this payment.")
+            raise SystemExit(f"PROBLEM: no policy refused this payment with error {error}.")
         limits_after, _ = self.read_limits()
         if (limits_after, self.read("balance", self.account)) != (limits, balance):
             raise SystemExit("PROBLEM: the budget or the balance changed.")
         print("The policy refused it. The spending history and the balance did not change.")
-        print(f"Reason: error {OVER_BUDGET} (spending limit exceeded)")
 
-    def over_budget(self, allowed: TransactionEnvelope, units: int) -> TransactionEnvelope:
+    def forced(self, allowed: TransactionEnvelope, units: int, to: str) -> TransactionEnvelope:
         """A payment that a simulation would refuse, made ready to send anyway.
 
         It borrows the resource settings of an allowed payment. Those name the one-time number
-        (nonce) in that payment's approval, so the approval is reused too: with the new amount,
+        (nonce) in that payment's approval, so the approval is reused too: for the new payment,
         and signed again.
         """
+        payment = self.transfer(units, to)
+        call = payment.transaction.operations[0].host_function.invoke_contract
         approval = copy.deepcopy(allowed.transaction.operations[0].auth[0])
-        approval.root_invocation.function.contract_fn.args[2] = scval.to_int128(units)
+        approval.root_invocation.function.contract_fn = call
         expiry = approval.credentials.address_v2.signature_expiration_ledger.uint32
         passphrase = self.settings.network_passphrase
 
-        payment = self.transfer(units)
         payment.transaction.operations[0].auth = [
             authorize_entry(approval, self.signer, expiry, passphrase)
         ]
@@ -118,7 +141,7 @@ class SmartAccountProver(Prover):
 
     def prove_cancelled(self) -> None:
         try:
-            self.signed_transfer(ORDINARY_CHARGE_UNITS)
+            self.ordinary_payment()
         except PrepareTransactionException as error:
             reasons = contract_errors(error.simulate_transaction_response.events)
         else:
@@ -149,10 +172,13 @@ def contract_errors(diagnostic_events: list[str] | None) -> set[int]:
 def main() -> None:
     parser = argparse.ArgumentParser()
     check = parser.add_mutually_exclusive_group(required=True)
-    check.add_argument("--cap", action="store_true")
-    check.add_argument("--cancelled", action="store_true")
-    if parser.parse_args().cap:
+    for name in ("cap", "recipient", "cancelled"):
+        check.add_argument(f"--{name}", action="store_true")
+    options = parser.parse_args()
+    if options.cap:
         SmartAccountProver().prove_cap()
+    elif options.recipient:
+        SmartAccountProver().prove_recipient()
     else:
         SmartAccountProver().prove_cancelled()
 

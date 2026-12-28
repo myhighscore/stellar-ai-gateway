@@ -6,11 +6,12 @@
     python3 demo.py --keep-grant       demonstration without the cancel at the end
     python3 demo.py --cancel           cancel the simulated customer's permission
     python3 demo.py --prove-cap        show that Stellar refuses a payment above the cap
+    python3 demo.py --prove-recipient  show that Stellar refuses a payment to another address
     python3 demo.py --prove-cancelled  show that Stellar refuses a payment after a cancel
     python3 demo.py --test             run the automated tests
 
 Add --smart-account to any of them for Layer 2, where the money is in a smart account with a
-daily budget. Without it, PAYMENT_METHOD in .env decides.
+daily budget. Without it, PAYMENT_METHOD in .env decides. --prove-recipient exists only there.
 
 Uses only Python's standard library, because it runs before anything is installed.
 """
@@ -38,8 +39,10 @@ MINIMUM_NODE = (22, 12)
 def main() -> None:
     parser = argparse.ArgumentParser(description="Pay-as-you-go AI gateway on Stellar testnet")
     choice = parser.add_mutually_exclusive_group()
-    for name in ("serve", "keep-grant", "cancel", "prove-cap", "prove-cancelled", "test"):
+    for name in ("serve", "keep-grant", "cancel", "test"):
         choice.add_argument(f"--{name}", action="store_true")
+    for name in ("cap", "recipient", "cancelled"):
+        choice.add_argument(f"--prove-{name}", action="store_true")
     parser.add_argument("--smart-account", action="store_true", help="use Layer 2")
     options = parser.parse_args()
 
@@ -61,6 +64,13 @@ def main() -> None:
         sys.exit(run("-m", customer, "--cancel"))
     if options.prove_cap:
         sys.exit(run("-m", prover, "--cap"))
+    if options.prove_recipient:
+        if not smart_account:
+            sys.exit(
+                "An allowance limits how much the gateway takes. It cannot limit where the money "
+                "goes. A smart account can. Run: python3 demo.py --smart-account --prove-recipient"
+            )
+        sys.exit(run("-m", prover, "--recipient"))
     if options.prove_cancelled:
         sys.exit(run("-m", prover, "--cancelled"))
 

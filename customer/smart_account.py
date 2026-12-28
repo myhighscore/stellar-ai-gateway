@@ -163,15 +163,21 @@ def run_demo(gateway: str, keep_grant: bool) -> None:
         print(f"   {token}")
         return
 
-    # A separate program, because it signs with the gateway's key, which this one never has.
     print("8. The gateway's key tries to spend more than the budget", flush=True)
-    prover = [sys.executable, "-m", "tools.prove_smart_account", "--cap"]
-    if subprocess.run(prover, cwd=ROOT).returncode != 0:
-        raise SystemExit("The check of the daily budget failed.")
+    run_check("--cap")
+    print("9. The gateway's key tries to send the money to its own address", flush=True)
+    run_check("--recipient")
 
-    print("9. Removed the gateway's rule directly on Stellar")
+    print("10. Removed the gateway's rule directly on Stellar")
     print(f"   {account.remove_rule(rule_id)}")
-    show_refusal(gateway, token, step=10)
+    show_refusal(gateway, token, step=11)
+
+
+def run_check(option: str) -> None:
+    """Run it as a separate program: it signs with the gateway's key, which this one never has."""
+    prover = [sys.executable, "-m", "tools.prove_smart_account", option]
+    if subprocess.run(prover, cwd=ROOT).returncode != 0:
+        raise SystemExit("This check failed. The reason is above.")
 
 
 def cancel() -> None:
