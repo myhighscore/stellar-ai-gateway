@@ -8,7 +8,7 @@ ANSWER = (
     "[Simulated answer] This text is fixed and no AI model was called. "
     "The payment for it is a real transaction on Stellar testnet: "
     "the gateway counts the words as tokens, works out the cost, "
-    "and pulls exactly that amount from the allowance you approved."
+    "and pulls exactly that amount, within the limit you set."
 )
 
 
