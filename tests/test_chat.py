@@ -12,6 +12,7 @@ from gateway.payments.fake import SimulatedCrash
 from gateway.providers.base import ProviderError
 
 WORST_CASE_500_BYTES = 121_140
+OWED = "0.0002000 DUSD plus a network fee of up to 0.0118000."  # for one answer
 
 
 def error_of(reply):
@@ -37,6 +38,7 @@ def test_cap_one_unit_short(gateway, token):  # A-PRE-2
     assert error_of(reply) == (402, "insufficient_permission")
     message = reply.json()["error"]["message"]
     assert "0.0121139" in message and "0.0121140" in message
+    assert "0.0118000 is the network fee" in message  # a shorter answer does not lower it
     assert gateway.provider.calls == 0
 
 
@@ -182,7 +184,7 @@ def test_cancel_during_the_answer_blocks_the_wallet(gateway, wallet, token):  # 
 
     reply = gateway.ask(token)
     assert error_of(reply) == (402, "unpaid_balance")
-    assert "0.0002000" in reply.json()["error"]["message"]
+    assert OWED in reply.json()["error"]["message"]
     assert gateway.provider.calls == 1
     # A new token for the same wallet changes nothing.
     assert error_of(gateway.ask(gateway.sign_in(wallet))) == (402, "unpaid_balance")
@@ -193,6 +195,27 @@ def test_cancel_during_the_answer_blocks_the_wallet(gateway, wallet, token):  # 
     gateway.wait_for_state(wallet, "paid")
     assert [record.state for record in gateway.records(wallet)] == ["paid", "paid"]
     assert len(gateway.payment.payments) == 2
+
+
+def unpaid_message(gateway, wallet, token) -> str:
+    """Ask for an answer that will not be paid. Then ask again and return the refusal."""
+    gateway.ask(token)
+    gateway.wait_for_state(wallet, "unpaid")
+    reply = gateway.ask(token)
+    assert error_of(reply) == (402, "unpaid_balance")
+    return reply.json()["error"]["message"]
+
+
+def test_the_same_debt_is_named_after_a_payment_that_failed(gateway, wallet, token):
+    gateway.payment.fails_on_chain = True  # the record already has the fee of this try
+    assert OWED in unpaid_message(gateway, wallet, token)
+
+
+def test_a_payment_that_never_arrived_is_not_the_users_fault(gateway, wallet, token):
+    gateway.payment.arrives, gateway.payment.expired = False, True
+    message = unpaid_message(gateway, wallet, token)
+    assert f"did not get through on Stellar: {OWED} Repeat your request. It will be" in message
+    assert "holds enough" not in message and "permission" not in message
 
 
 def test_two_requests_at_once_from_one_wallet(gateway, wallet, token, monkeypatch):  # A-PAY-11
@@ -344,7 +367,7 @@ def provoke(code, gateway, wallet, token):
         ("model_not_found", 400, "invalid_request_error", "Choose one of: demo-model."),
         ("invalid_token", 401, "authentication_error", "Sign in with your wallet"),
         ("insufficient_permission", 402, "payment_required", "Grant a higher cap"),
-        ("insufficient_balance", 402, "payment_required", "Add DUSD to your wallet"),
+        ("insufficient_balance", 402, "payment_required", "Add DUSD to this account"),
         ("unpaid_balance", 402, "payment_required", "grant permission again, and repeat"),
         ("request_too_large", 413, "invalid_request_error", "Send shorter or fewer messages."),
         ("previous_charge_pending", 429, "rate_limit_error", "Wait a few seconds and try again."),

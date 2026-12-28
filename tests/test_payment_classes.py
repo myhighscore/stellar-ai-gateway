@@ -163,6 +163,15 @@ def test_never_call_a_payment_expired_when_stellar_forgot_that_time(payment, rpc
     assert payment.resolve("ab" * 32, signed_with_the_oldest_ledger).error == "expired"
 
 
+def test_an_empty_account_is_named(paying_gateway, rpc, wallet, payer):
+    """In Layer 2 the wallet may hold enough, but the smart account pays."""
+    rpc.balance = 0
+    reply = paying_gateway.ask(paying_gateway.sign_in(wallet))
+    assert error_of(reply) == (402, "insufficient_balance")
+    message = reply.json()["error"]["message"]
+    assert f"Your account {payer[:4]}...{payer[-4:]} holds 0.0000000 and" in message
+
+
 def test_without_xlm_for_the_fee_the_answer_stays_owed(paying_gateway, rpc, wallet):  # A-PAY-12
     gateway, token = paying_gateway, paying_gateway.sign_in(wallet)
     rpc.gateway_has_xlm = False

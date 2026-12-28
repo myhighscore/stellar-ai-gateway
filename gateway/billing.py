@@ -119,24 +119,27 @@ class Billing:
         """Refuse unless balance and cap cover the highest possible cost. Returns the payer."""
         rate = self._rates.get(self.asset)
         most_tokens = Usage(max_input_tokens(messages), 0, max_output_tokens)
-        worst_case = ai_cost_units(self.prices.models[model], most_tokens, rate) + fee_units(
-            self._payment.max_fee_stroops(), rate
-        )
+        highest_fee = fee_units(self._payment.max_fee_stroops(), rate)
+        worst_case = ai_cost_units(self.prices.models[model], most_tokens, rate) + highest_fee
         permission = self._payment.status(user, self.asset)
-        could_cost = f"this request could cost up to {format_units(worst_case)} {self.asset}"
+        could_cost = (
+            f"this request could cost up to {format_units(worst_case)} {self.asset}, "
+            f"of which {format_units(highest_fee)} is the network fee"
+        )
         if permission.cap_remaining < worst_case:
             raise GatewayError(
                 402,
                 "insufficient_permission",
                 f"Your remaining cap is {format_units(permission.cap_remaining)} and "
-                f"{could_cost}. Grant a higher cap, or ask for a shorter answer.",
+                f"{could_cost}. Grant a higher cap. A shorter answer lowers only the rest.",
             )
         if permission.balance < worst_case:
+            payer = f"{permission.payer[:4]}...{permission.payer[-4:]}"
             raise GatewayError(
                 402,
                 "insufficient_balance",
-                f"Your wallet holds {format_units(permission.balance)} and {could_cost}. "
-                f"Add {self.asset} to your wallet, or ask for a shorter answer.",
+                f"Your account {payer} holds {format_units(permission.balance)} and {could_cost}. "
+                f"Add {self.asset} to this account. A shorter answer lowers only the rest.",
             )
         return permission.payer
 
@@ -204,13 +207,26 @@ class Billing:
             if record.state == "unpaid" and record.error == "stellar_unavailable":
                 raise PaymentUnavailable
             if record.state == "unpaid":
-                raise GatewayError(
-                    402,
-                    "unpaid_balance",
-                    f"An earlier answer is still unpaid: {format_units(record.total_units)} "
-                    f"{record.asset}. Make sure your wallet holds enough, grant permission "
-                    "again, and repeat your request. It will be collected first.",
-                )
+                raise self._still_unpaid(record)
+
+    def _still_unpaid(self, record: BillingRecord) -> GatewayError:
+        """Say what is owed and what helps. Each try works out the fee again, so we name its limit."""
+        highest_fee = fee_units(self._payment.max_fee_stroops(), self._rates.get(record.asset))
+        owed = (
+            f"{format_units(record.ai_cost_units)} {record.asset} "
+            f"plus a network fee of up to {format_units(highest_fee)}"
+        )
+        if record.error == "expired":  # it never entered a ledger, which is not the user's fault
+            message = (
+                f"The payment for an earlier answer did not get through on Stellar: {owed}. "
+                "Repeat your request."
+            )
+        else:
+            message = (
+                f"An earlier answer is still unpaid: {owed}. Make sure your account holds enough, "
+                "grant permission again, and repeat your request."
+            )
+        return GatewayError(402, "unpaid_balance", f"{message} It will be collected first.")
 
     def _charge(self, record: BillingRecord) -> BillingRecord:
         rate = self._rates.get(record.asset)
