@@ -120,6 +120,8 @@ def test_without_a_price_at_the_start_the_xlm_step_is_left_out(demo, capsys):
     customer.simulated.run_demo(ADDRESS, keep_grant=False)
     said = capsys.readouterr().out
     assert "5. Left out the payment in XLM (steps 5 and 6)" in said
+    assert "7. Cancelled the permission for DUSD directly on Stellar, and any for XLM" in said
+    assert "both permissions" not in said
     # An earlier run may have left a permission in XLM open, so both are closed all the same.
     assert demo.approvals == [(TOKEN, 1_000_000), (TOKEN, 0), (XLM_CONTRACT, 0)]
     assert demo.paid_assets() == ["DUSD", "DUSD"]
@@ -149,3 +151,8 @@ def test_cancel_closes_both_permissions_without_the_gateway(demo, monkeypatch, c
     customer.simulated.main()
     assert demo.approvals == [(TOKEN, 0), (XLM_CONTRACT, 0)]
     assert capsys.readouterr().out.count(TX_HASH) == 2
+
+
+def test_a_price_is_cut_to_six_decimals_and_never_rounded_up():
+    assert customer.simulated.short_price("0.11589999999999") == "0.115899"
+    assert customer.simulated.short_price("0.1158") == "0.1158"

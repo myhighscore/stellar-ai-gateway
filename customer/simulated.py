@@ -136,15 +136,22 @@ def run_demo(gateway: str, keep_grant: bool) -> None:
     print(f"2. Allowed the gateway to take up to 0.10 {asset} for seven days\n   {link}")
 
     show_paid_answers(gateway, token, asset, first_step=3)
-    show_answer_paid_in_xlm(gateway, token, customer, config)
+    allowed_xlm = show_answer_paid_in_xlm(gateway, token, customer, config)
 
     if keep_grant:
-        print("7. Kept the permissions open, as asked. The customer's gateway token is:")
+        kept = "permissions" if allowed_xlm else "permission"
+        print(f"7. Kept the {kept} open, as asked. The customer's gateway token is:")
         print(f"   {token}")
         return
 
     links = customer.cancel()
-    print(f"7. Cancelled both permissions, for {asset} and for XLM, directly on Stellar")
+    if allowed_xlm:
+        print(f"7. Cancelled both permissions, for {asset} and for XLM, directly on Stellar")
+    else:
+        print(
+            f"7. Cancelled the permission for {asset} directly on Stellar, "
+            "and any for XLM that an earlier run left open"
+        )
     for link in links:
         print(f"   {link}")
     show_refusal(gateway, token, step=8)
@@ -177,14 +184,17 @@ def show_payment(gateway: str, token: str, reply, asset: str) -> dict:
     return record
 
 
-def show_answer_paid_in_xlm(gateway: str, token: str, customer: Customer, config: dict) -> None:
-    """Steps 5 and 6. A price that is missing or old must not end the demonstration."""
+def show_answer_paid_in_xlm(gateway: str, token: str, customer: Customer, config: dict) -> bool:
+    """Steps 5 and 6. A price that is missing or old must not end the demonstration.
+
+    Returns whether a permission in XLM was given, which step 7 has to name.
+    """
     if "XLM" not in [asset["code"] for asset in config["assets"]]:
         print(
             "5. Left out the payment in XLM (steps 5 and 6): when the gateway started, "
             "Stellar's price feeds gave it no recent price for XLM."
         )
-        return
+        return False
     link = customer.approve(XLM_GRANT_UNITS, SEVEN_DAYS_IN_LEDGERS, in_xlm=True)
     print(f"5. Allowed the gateway to take up to 0.50 XLM for seven days\n   {link}")
     try:
@@ -193,13 +203,20 @@ def show_answer_paid_in_xlm(gateway: str, token: str, customer: Customer, config
         if error.code != "price_unavailable":
             raise
         print(f"6. Asked to pay in XLM and was refused: {error.body['message']}")
-        return
+        return True
     print(f"6. Asked: {XLM_QUESTION}")
     record = show_payment(gateway, token, reply, "XLM")
     print(
-        f"   Price used: 1 XLM = {record['asset_usd']} dollars, which the price feed on Stellar "
-        f"published at {record['rate_time']}"
+        f"   Price used: 1 XLM = {short_price(record['asset_usd'])} dollars, "
+        f"which the price feed on Stellar published at {record['rate_time']}"
     )
+    return True
+
+
+def short_price(price: str) -> str:
+    """Cut a price to six decimals, never rounded, as the page does: the gateway sends fourteen."""
+    whole, point, decimals = price.partition(".")
+    return whole + point + decimals[:6]
 
 
 def show_refusal(gateway: str, token: str, step: int) -> None:
