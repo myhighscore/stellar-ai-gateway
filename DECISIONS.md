@@ -80,9 +80,11 @@ Made on 28 December 2026. "The account" is the user's smart account.
 | `--prove-cap` and `--prove-recipient` borrow the resource settings and the approval's one-time number from an allowed payment | A payment that the account refuses would stop at simulation. This way it reaches the network and fails there, where anyone can look it up |
 | `--prove-cancelled` accepts only "no such rule" and "expired, or for another token" as proof. The account gives the last two the same number, 3002 | A used-up budget also refuses payments, but access would still be open |
 
-**Known limits.** The program hash and the list of allowed recipients are checked only when linking.
+**Known limits.** The program hash, the budget's period and the list of allowed recipients are checked only when linking.
 - The owner can replace the account's program later. Stellar still protects the owner's money, but such a program could make payments fail or cost the gateway more in network fees.
 - The owner can also change the list later. Without our address on it, Stellar refuses our payments, as it does after a cancel.
+- If the owner takes the recipient limit off the rule, payments go on, and neither the gateway nor the page notices. Whoever stole the gateway's key could then send the rest of the daily budget anywhere. We tried this on testnet. More than the budget was still refused.
+- Someone who is tricked into signing a rule that carries another person's code pays for that person's questions, up to the budget. The money can go only to our receiving address.
 
 ### The recipient limit (FR-16)
 
@@ -128,7 +130,9 @@ The build prints the hash of the file it made. The last command prints the hash 
 | First payment under a new rule, same account | 416,094 (482,448) | 522,829 (605,065) |
 | Every later payment | 69,119 (83,423) | 70,826 (85,258) |
 
-We charge the number in brackets, but never more than 1,000,000 stroops (0.1 XLM). What Stellar did not take comes back as credit (FR-11). Nearly all of a first payment is rent for storage, and testnet's price for that was rising: by 3.6% in the 90 minutes we watched it. If Stellar takes more than 0.1 XLM, we absorb the rest.
+We offered 1,000 stroops to enter a ledger then. With 10,000, the numbers in brackets are 9,000 higher.
+
+We charge the number in brackets, but never more than 1,000,000 stroops (0.1 XLM). What Stellar did not take comes back as credit (FR-11). Nearly all of a first payment is rent for storage, and testnet's price for that was rising: by 3.6% in the 90 minutes we watched it. At 17:33 UTC that day, a first payment from a new account cost 913,819 (1,063,701). If Stellar takes more than 0.1 XLM, we absorb the rest.
 
 **Known limit.** The policy is new. It is in OpenZeppelin's release candidate v0.9.0-rc.1, but not yet in a full release or in a published audit.
 
