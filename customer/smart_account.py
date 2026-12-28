@@ -1,0 +1,198 @@
+"""The simulated customer of Layer 2: its money is in a smart account with a daily budget.
+
+This scripted demo uses a software key in place of a passkey. The page uses a real passkey.
+
+Like customer/simulated.py, it uses only the gateway's public API and Stellar. It borrows the
+signing functions from the gateway's code, because the owner signs in the same format.
+"""
+
+import argparse
+import json
+import subprocess
+import sys
+
+import requests
+from stellar_sdk import Keypair, SorobanServer, scval
+from stellar_sdk.contract import ContractClient
+from stellar_sdk.contract.exceptions import SimulationFailedError
+
+from customer.simulated import (
+    EXPLORER,
+    GRANT_UNITS,
+    KEY_FILE,
+    SEVEN_DAYS_IN_LEDGERS,
+    post,
+    show_paid_answers,
+    show_refusal,
+    sign_in,
+)
+from gateway.payments.smart_account import (
+    SIGNATURE_LIFETIME_LEDGERS,
+    ed25519_signer,
+    smart_account_signer,
+)
+from gateway.settings import ROOT, load_settings
+
+# What --cancel needs while the gateway is off: the account, its rule, its owner's key and the
+# gateway's public settings. Gateway code never opens it.
+ACCOUNT_FILE = ROOT / "data" / "demo_smart_account.json"
+CONTRACT_EXPLORER = "https://stellar.expert/explorer/testnet/contract/"
+ONE_DAY_IN_LEDGERS = 17_280
+OWNER_RULE = 0  # the account's default rule, which only its owner can sign for
+
+
+class SmartAccount:
+    """A smart account and its owner. The customer's ordinary wallet pays the network fees."""
+
+    def __init__(self, config: dict, address: str, owner: Keypair):
+        self.address = address
+        self._config = config
+        self._owner = owner
+        self._wallet = load_wallet()
+
+    @classmethod
+    def create(cls, config: dict) -> "SmartAccount":
+        wallet, owner = load_wallet(), Keypair.random()
+        first_signer = ed25519_signer(config["ed25519_verifier"], owner)
+        no_policies = scval.to_map({})
+        address = ContractClient.create_contract(
+            config["account_wasm_hash"],
+            wallet.public_key,
+            wallet,
+            SorobanServer(config["rpc_url"]),
+            [scval.to_vec([first_signer]), no_policies],
+        )
+        return cls(config, address, owner)
+
+    def add_gateway_rule(self, name: str) -> tuple[int, str]:
+        """Let the gateway spend 0.10 a day of one token, for seven days."""
+        latest = SorobanServer(self._config["rpc_url"]).get_latest_ledger().sequence
+        gateway = Keypair.from_public_key(self._config["gateway_address"])
+        daily_budget = scval.to_struct(
+            {
+                "period_ledgers": scval.to_uint32(ONE_DAY_IN_LEDGERS),
+                "spending_limit": scval.to_int128(GRANT_UNITS),
+            }
+        )
+        policy = scval.to_address(self._config["spending_limit_policy"])
+        token = scval.to_address(self._config["assets"][0]["contract"])
+        rule, link = self._call_as_owner(
+            "add_context_rule",
+            [
+                scval.to_enum("CallContract", token),
+                scval.to_string(name),
+                scval.to_uint32(latest + SEVEN_DAYS_IN_LEDGERS),
+                scval.to_vec([ed25519_signer(self._config["ed25519_verifier"], gateway)]),
+                scval.to_map({policy: daily_budget}),
+            ],
+        )
+        return rule["id"], link
+
+    def remove_rule(self, rule_id: int) -> str:
+        _, link = self._call_as_owner("remove_context_rule", [scval.to_uint32(rule_id)])
+        return link
+
+    def save(self, rule_id: int) -> None:
+        saved = {
+            "account": self.address,
+            "rule_id": rule_id,
+            "owner_secret": self._owner.secret,
+            "config": self._config,
+        }
+        ACCOUNT_FILE.write_text(json.dumps(saved, indent=2))
+        ACCOUNT_FILE.chmod(0o600)
+
+    def _call_as_owner(self, function: str, args: list) -> tuple:
+        """Call the account with its owner's approval. Returns the answer and a link."""
+        client = ContractClient(
+            self.address, self._config["rpc_url"], self._config["network_passphrase"]
+        )
+        call = client.invoke(function, args, source=self._wallet.public_key, signer=self._wallet)
+        owner_signer = smart_account_signer(
+            self.address, OWNER_RULE, self._owner, self._config["ed25519_verifier"]
+        )
+        call.authorize(
+            self.address, owner_signer, valid_for_ledger_count=SIGNATURE_LIFETIME_LEDGERS
+        )
+        answer = scval.to_native(call.sign_and_submit())
+        return answer, EXPLORER + call.send_transaction_response.hash
+
+
+def load_wallet() -> Keypair:
+    return Keypair.from_secret(json.loads(KEY_FILE.read_text())["secret"])
+
+
+def run_demo(gateway: str, keep_grant: bool) -> None:
+    config = requests.get(f"{gateway}/config", timeout=60).json()
+    wallet = load_wallet()
+    asset = config["assets"][0]["code"]
+    print(f"\nSimulated customer {wallet.public_key}")
+    print("This scripted demo uses a software key in place of a passkey.")
+    print("The page uses a real passkey.")
+
+    token = sign_in(gateway, wallet)
+    print("1. Signed in with the wallet and received a gateway token")
+
+    account = SmartAccount.create(config)
+    print(f"2. Created the smart account {account.address}")
+    print(f"   {CONTRACT_EXPLORER}{account.address}")
+
+    funded = post(f"{gateway}/demo/fund", {"address": account.address})
+    print(f"3. Received 5 {asset} in the smart account\n   {EXPLORER}{funded['tx_hash']}")
+
+    code = post(f"{gateway}/v1/permission/code", {}, token)
+    rule_id, link = account.add_gateway_rule(code["rule_name"])
+    account.save(rule_id)
+    print(f"4. Added a rule: the gateway may spend up to 0.10 {asset} a day for seven days")
+    print(f"   {link}")
+
+    post(f"{gateway}/v1/permission/link", {"account": account.address, "rule_id": rule_id}, token)
+    print("5. Linked the smart account to the wallet. The gateway checked every field of the rule")
+
+    show_paid_answers(gateway, token, asset, first_step=6)
+
+    if keep_grant:
+        print("8. Kept the rule open, as asked. The customer's gateway token is:")
+        print(f"   {token}")
+        return
+
+    # A separate program, because it signs with the gateway's key, which this one never has.
+    print("8. The gateway's key tries to spend more than the budget", flush=True)
+    prover = [sys.executable, "-m", "tools.prove_smart_account", "--cap"]
+    if subprocess.run(prover, cwd=ROOT).returncode != 0:
+        raise SystemExit("The check of the daily budget failed.")
+
+    print("9. Removed the gateway's rule directly on Stellar")
+    print(f"   {account.remove_rule(rule_id)}")
+    show_refusal(gateway, token, step=10)
+
+
+def cancel() -> None:
+    if not ACCOUNT_FILE.exists():
+        raise SystemExit("There is nothing to cancel. Run python3 demo.py --smart-account first.")
+    saved = json.loads(ACCOUNT_FILE.read_text())
+    owner = Keypair.from_secret(saved["owner_secret"])
+    account = SmartAccount(saved["config"], saved["account"], owner)
+    try:
+        link = account.remove_rule(saved["rule_id"])
+    except SimulationFailedError as error:
+        if "Error(Contract, #3000)" not in str(error):
+            raise
+        raise SystemExit("The gateway's rule was already removed.") from error
+    print(f"Removed the gateway's rule directly on Stellar, without the gateway:\n{link}")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--cancel", action="store_true")
+    parser.add_argument("--keep-grant", action="store_true")
+    options = parser.parse_args()
+
+    if options.cancel:
+        cancel()
+    else:
+        run_demo(f"http://localhost:{load_settings().port}", options.keep_grant)
+
+
+if __name__ == "__main__":
+    main()

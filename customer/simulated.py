@@ -55,14 +55,15 @@ class Customer:
 
 
 def sign_in(gateway: str, key: Keypair) -> str:
-    challenge = _post(f"{gateway}/auth/challenge", {"address": key.public_key})
+    challenge = post(f"{gateway}/auth/challenge", {"address": key.public_key})
     signature = base64.b64encode(key.sign_message(challenge["message"])).decode()
     answer = {"challenge_id": challenge["challenge_id"], "signature": signature}
-    return _post(f"{gateway}/auth/token", answer)["token"]
+    return post(f"{gateway}/auth/token", answer)["token"]
 
 
-def _post(url: str, body: dict) -> dict:
-    reply = requests.post(url, json=body, timeout=60)
+def post(url: str, body: dict, token: str | None = None) -> dict:
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
+    reply = requests.post(url, json=body, headers=headers, timeout=60)
     reply.raise_for_status()
     return reply.json()
 
@@ -93,9 +94,21 @@ def run_demo(gateway: str, keep_grant: bool) -> None:
     print(f"2. Allowed the gateway to take up to 0.10 {asset} for seven days")
     print(f"   {customer.approve(GRANT_UNITS, SEVEN_DAYS_IN_LEDGERS)}")
 
-    # Retries are off so that a refusal is shown as the gateway first gave it.
-    client = openai.OpenAI(base_url=f"{gateway}/v1", api_key=token, max_retries=0)
-    for number, question in enumerate(QUESTIONS, start=3):
+    show_paid_answers(gateway, token, asset, first_step=3)
+
+    if keep_grant:
+        print("5. Kept the permission open, as asked. The customer's gateway token is:")
+        print(f"   {token}")
+        return
+
+    print("5. Cancelled the permission directly on Stellar")
+    print(f"   {customer.cancel()}")
+    show_refusal(gateway, token, step=6)
+
+
+def show_paid_answers(gateway: str, token: str, asset: str, first_step: int) -> None:
+    client = openai_client(gateway, token)
+    for number, question in enumerate(QUESTIONS, start=first_step):
         reply = ask(client, question)
         print(f"{number}. Asked: {question}")
         print(f"   {reply.choices[0].message.content[:60]}...")
@@ -106,21 +119,21 @@ def run_demo(gateway: str, keep_grant: bool) -> None:
         )
         print(f"   {record['explorer_url']}")
 
-    if keep_grant:
-        print("5. Kept the permission open, as asked. The customer's gateway token is:")
-        print(f"   {token}")
-        return
 
-    print("5. Cancelled the permission directly on Stellar")
-    print(f"   {customer.cancel()}")
+def show_refusal(gateway: str, token: str, step: int) -> None:
     try:
-        ask(client, "One more?")
+        ask(openai_client(gateway, token), "One more?")
     except openai.APIStatusError as error:
         if error.code != "insufficient_permission":
             raise
-        print(f"6. Asked again and was refused: {error.body['message']}")
+        print(f"{step}. Asked again and was refused: {error.body['message']}")
     else:
         raise SystemExit("The gateway answered after the permission was cancelled.")
+
+
+def openai_client(gateway: str, token: str) -> openai.OpenAI:
+    # Retries are off so that a refusal is shown as the gateway first gave it.
+    return openai.OpenAI(base_url=f"{gateway}/v1", api_key=token, max_retries=0)
 
 
 def ask(client: openai.OpenAI, question: str):

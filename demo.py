@@ -9,6 +9,9 @@
     python3 demo.py --prove-cancelled  show that Stellar refuses a payment after a cancel
     python3 demo.py --test             run the automated tests
 
+Add --smart-account to any of them for Layer 2, where the money is in a smart account with a
+daily budget. Without it, PAYMENT_METHOD in .env decides.
+
 Uses only Python's standard library, because it runs before anything is installed.
 """
 
@@ -37,6 +40,7 @@ def main() -> None:
     choice = parser.add_mutually_exclusive_group()
     for name in ("serve", "keep-grant", "cancel", "prove-cap", "prove-cancelled", "test"):
         choice.add_argument(f"--{name}", action="store_true")
+    parser.add_argument("--smart-account", action="store_true", help="use Layer 2")
     options = parser.parse_args()
 
     if sys.version_info < (3, 11):
@@ -47,12 +51,18 @@ def main() -> None:
 
     if options.test:
         sys.exit(run("-m", "pytest", "-q"))
+
+    from gateway.settings import load_settings  # standard library only, like this file
+
+    smart_account = options.smart_account or load_settings().payment_method == "smart_account"
+    customer = "customer.smart_account" if smart_account else "customer.simulated"
+    prover = "tools.prove_smart_account" if smart_account else "tools.prove"
     if options.cancel:
-        sys.exit(run("-m", "customer.simulated", "--cancel"))
+        sys.exit(run("-m", customer, "--cancel"))
     if options.prove_cap:
-        sys.exit(run("-m", "tools.prove", "--cap"))
+        sys.exit(run("-m", prover, "--cap"))
     if options.prove_cancelled:
-        sys.exit(run("-m", "tools.prove", "--cancelled"))
+        sys.exit(run("-m", prover, "--cancelled"))
 
     build_page()
     if not (ROOT / ".env").exists():
@@ -60,7 +70,15 @@ def main() -> None:
     print("Checking testnet accounts")
     if run("-m", "tools.testnet") != 0:
         sys.exit("Could not set up the testnet accounts. The reason is above.")
-    serve(show_demo=not options.serve, keep_grant=options.keep_grant)
+    settings = load_settings()
+    gateway_options = ["--payment-method", "smart_account"] if smart_account else []
+    demo = None if options.serve else ["-m", customer]
+    if demo and options.keep_grant:
+        demo.append("--keep-grant")
+    if demo and not settings.demo_mode:
+        print("The demonstration needs DEMO_MODE=true, so only the gateway will be started.")
+        demo = None
+    serve(settings.port, gateway_options, demo)
 
 
 def run(*arguments: str) -> int:
@@ -124,27 +142,21 @@ def fingerprint(files: list[Path]) -> str:
     return digest.hexdigest()
 
 
-def serve(show_demo: bool, keep_grant: bool) -> None:
-    from gateway.settings import load_settings  # standard library only, like this file
-
-    settings = load_settings()
-    address = f"http://localhost:{settings.port}"
+def serve(port: int, gateway_options: list[str], demo: list[str] | None) -> None:
+    """Run the gateway until Ctrl+C. First run the demonstration, if there is one."""
+    address = f"http://localhost:{port}"
     if answers(address):
         sys.exit(
             f"Something is already running at {address}. Stop it first, or change PORT in .env."
         )
-    gateway = subprocess.Popen([PYTHON, "-m", "gateway.main"], cwd=ROOT)
+    gateway = subprocess.Popen([PYTHON, "-m", "gateway.main", *gateway_options], cwd=ROOT)
     try:
         while not answers(address):
             if gateway.poll() is not None:
                 sys.exit("The gateway did not start. The reason is above.")
             time.sleep(0.5)
-        if show_demo and settings.demo_mode:
-            extra = ["--keep-grant"] if keep_grant else []
-            if run("-m", "customer.simulated", *extra) != 0:
-                sys.exit("The demonstration did not finish. The reason is above.")
-        elif show_demo:
-            print("The demonstration needs DEMO_MODE=true, so only the gateway was started.")
+        if demo and run(*demo) != 0:
+            sys.exit("The demonstration did not finish. The reason is above.")
         print(f"\nThe page is at {address}\nPress Ctrl+C to stop.")
         gateway.wait()
     except KeyboardInterrupt:
