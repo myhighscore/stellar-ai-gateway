@@ -33,6 +33,11 @@ RULE_ID = 1
 GATEWAY_KEY = Keypair.random()
 RECEIVER = Keypair.random().public_key
 CONTRACTS = load_settings(Path("no such file"))  # the default addresses of the Layer 2 programs
+NO_XLM = xdr.TransactionResult(  # Stellar's answer when the sender cannot pay the network fee
+    fee_charged=xdr.Int64(0),
+    result=xdr.TransactionResultResult(xdr.TransactionResultCode.txINSUFFICIENT_BALANCE),
+    ext=xdr.TransactionResultExt(0),
+).to_xdr()
 
 
 class FakeRpc:
@@ -85,9 +90,9 @@ class FakeRpc:
             answer = self.lost_sends.pop(0)
             if isinstance(answer, Exception):
                 raise answer
-            return SimpleNamespace(status=answer)
+            return SimpleNamespace(status=answer, error_result_xdr=None)
         if not self.gateway_has_xlm:  # nobody can pay the fee, so it never enters a ledger
-            return SimpleNamespace(status=SendTransactionStatus.ERROR)
+            return SimpleNamespace(status=SendTransactionStatus.ERROR, error_result_xdr=NO_XLM)
         _, args = read_call(envelope)
         succeeded = args[-1] <= min(self.allowance, self.balance) and not self.fails_on_ledger
         self.results[envelope.hash_hex()] = succeeded
@@ -97,6 +102,7 @@ class FakeRpc:
             self.balance -= args[-1]
         if self.reply_is_lost:
             raise StellarConnectionError("lost after sending")
+        return SimpleNamespace(status=SendTransactionStatus.PENDING, error_result_xdr=None)
 
     def get_transaction(self, transaction_hash):
         self._require_reachable()

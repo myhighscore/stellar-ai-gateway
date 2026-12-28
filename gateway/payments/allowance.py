@@ -3,6 +3,7 @@
 Contract calls follow https://developers.stellar.org/docs/tokens/token-interface
 """
 
+import logging
 import re
 import threading
 import time
@@ -26,6 +27,8 @@ from gateway.payments.base import (
     PaymentUnavailable,
     PermissionStatus,
 )
+
+log = logging.getLogger("gateway")
 
 TRANSACTION_LIFETIME_SECONDS = 60
 # Extra wait before we believe an expired payment can no longer appear.
@@ -126,16 +129,22 @@ class AllowancePayment:
         transaction with the same sequence number, so it can enter the ledger only once.
         """
         deadline = time.monotonic() + WAIT_FOR_RESULT_SECONDS
+        refusal = None
         while True:
             # From here on the payment may exist, whatever send_transaction answers. Only
             # the ledger, or the expiry time, can tell us what happened.
             try:
-                self._server.send_transaction(transaction)
+                sent = self._server.send_transaction(transaction)
+                refusal = sent.error_result_xdr or refusal
             except SdkError:
                 pass
             for _ in range(SEND_AGAIN_SECONDS):
                 result = self.resolve(transaction.hash_hex(), valid_until)
                 if result.status != "pending" or time.monotonic() > deadline:
+                    if refusal and result.error == "expired":
+                        # Such as txINSUFFICIENT_BALANCE, when it has no XLM left for the fee.
+                        code = xdr.TransactionResult.from_xdr(refusal).result.code.name
+                        log.warning("Stellar refused a payment by the gateway's account: %s", code)
                     return result
                 time.sleep(1)
 
