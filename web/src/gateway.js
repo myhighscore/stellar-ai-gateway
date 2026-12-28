@@ -2,9 +2,11 @@
 
 export class GatewayUnreachable extends Error {}
 
-export async function call(path, { token, body } = {}) {
+/** `asset` is the code of the asset to pay an answer in. Without it, the gateway takes dollars. */
+export async function call(path, { token, body, asset } = {}) {
   const headers = {};
   if (token) headers.Authorization = `Bearer ${token}`;
+  if (asset) headers['X-Payment-Asset'] = asset;
   if (body) headers['Content-Type'] = 'application/json';
   let response;
   let reply;

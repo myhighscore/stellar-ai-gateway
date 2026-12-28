@@ -6,10 +6,16 @@
 //   node page.mjs remove-midway   needs the same with DEMO_DELAY_SECONDS=30 in .env
 //   node page.mjs late-budget     needs: python3 demo.py --serve --smart-account. Five minutes
 //   node page.mjs allowance       needs: python3 demo.py --serve
+//   node page.mjs assets          needs the same. Pays in XLM and in dollars
+//   node page.mjs stale-price     needs the same with PRICE_MAX_AGE_SECONDS=1 in .env
+//   node page.mjs eurc            needs the same, and WALLET: a file {"address", "secret"} of a
+//                                 testnet wallet that holds EURC and allows the gateway some
 //
 // Optional variables: CHROME (path of the browser), CHROME_FLAGS (extra flags, separated by
-// spaces).
+// spaces), PAGE (the gateway's address, if its PORT is not 8000), SCREENSHOT (a file for a
+// picture of the page with rows in two assets, taken by "assets").
 import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { StrKey } from '@stellar/stellar-sdk';
 import {
@@ -17,6 +23,7 @@ import {
   newestPayment, notice, openPage, readCall, readRecipients, readRule, savedAccount,
   saysOtherBudget, shows, signIn, signInAs, test,
 } from './helpers.mjs';
+import { parseUnits } from '../../web/src/stellar.js';
 
 const DIST = fileURLToPath(new URL('../../web/dist', import.meta.url));
 const FILES = 'http://127.0.0.1:8123'; // serves the page without a gateway
@@ -25,6 +32,8 @@ const CANCELLED = 'Cancelled. The gateway can take nothing more from this wallet
 const REMOVED = 'Cancelled. The gateway can take nothing more from this smart account.';
 const NOTHING = 'There was nothing to remove';
 const STELLAR = `${config.rpc_url}/**`;
+const DOLLAR = config.assets[0].code;
+const TOTAL = '#records tr:first-child td:nth-child(6)';
 
 /** Create a smart account with money and a budget. */
 async function setUp(page) {
@@ -480,6 +489,141 @@ async function allowance() {
   });
 }
 
+/** Choose the asset to pay in, and wait for its balance. */
+async function payIn(page, code) {
+  await page.selectOption('#pay-in', code);
+  await page.locator('#balance', { hasText: /\d/ }).waitFor({ timeout: 30_000 });
+  const units = await page.locator('.asset:visible').allTextContents();
+  check(units.every((unit) => unit === code), `the page names ${units}`);
+}
+
+/** A number on the page, in units of 0.0000001. */
+async function unitsOf(page, selector) {
+  return parseUnits((await page.textContent(selector)).split(' ')[0]);
+}
+
+/** Wait until the balance is `before` less the total of the newest row. */
+async function fellByTotal(page, before) {
+  const expected = before - (await unitsOf(page, TOTAL));
+  for (let tries = 0; (await unitsOf(page, '#balance')) !== expected; tries += 1) {
+    check(tries < 20, `the balance was ${before} units and should now be ${expected}`);
+    await page.waitForTimeout(1000);
+  }
+}
+
+/** FR-19: a row in EURC or XLM names the asset, its price and when the price was published. */
+async function checkPricedRow(page, code) {
+  const total = await page.textContent(TOTAL);
+  const prices = code === 'XLM' ? '' : ', 1 XLM = \\$\\d+\\.\\d+ for the fee';
+  const expected = `^\\d+\\.\\d{7} ${code}1 ${code} = \\$\\d+\\.\\d+${prices}, published at \\d`;
+  check(new RegExp(expected).test(total), `the total says "${total}"`);
+}
+
+async function assets() {
+  const page = await openPage();
+
+  await test('FR-19a', 'Pay in XLM: the row has asset, price and time, and the balance falls', async () => {
+    await signIn(page);
+    const offered = await page.locator('#pay-in option').allTextContents();
+    check(offered.join() === config.assets.map(({ code }) => code).join(), `offered: ${offered}`);
+    await payIn(page, 'XLM');
+    for (const id of ['get-funds', 'add-trustline']) {
+      check(!(await page.isVisible(`#${id}`)), `${id} is offered for XLM`);
+    }
+    check((await page.inputValue('#grant-amount')) === '1.00', 'the cap offered is not 1.00');
+    const granted = await allow(page, '1.00');
+    check((await page.textContent('#notice')).includes('up to 1.00 XLM'), 'the unit is missing');
+    await shows(page, 'cap', '1.00');
+    const before = await unitsOf(page, '#balance'); // after the grant, which cost a fee in XLM
+    check((await ask(page)) === 'answered', 'expected an answer');
+    const paid = await newestPayment(page, 1, 'paid');
+    await checkPricedRow(page, 'XLM');
+    await fellByTotal(page, before);
+    return [granted, paid];
+  });
+
+  await test('FR-19a', 'Back to the dollar: both rows are shown, each in its asset', async () => {
+    await payIn(page, DOLLAR);
+    await shows(page, 'balance', '5.00');
+    check(await page.isVisible('#get-funds'), 'test dollars are not offered');
+    check((await page.inputValue('#grant-amount')) === '0.10', 'the cap offered is not 0.10');
+    const granted = await allow(page, '0.10');
+    check((await ask(page)) === 'answered', 'expected an answer');
+    const paid = await newestPayment(page, 2, 'paid');
+    const totals = await page.locator('#records td:nth-child(6)').allTextContents();
+    check(totals[0].endsWith(` ${DOLLAR}`) && totals[1].includes(' XLM1 XLM = $'), `totals: ${totals}`);
+    if (process.env.SCREENSHOT) await page.screenshot({ path: process.env.SCREENSHOT, fullPage: true });
+    return [granted, paid];
+  });
+
+  await test('FR-19d', 'Cancel only XLM: XLM is refused, and the dollar still pays', async () => {
+    await payIn(page, 'XLM');
+    await page.click('#cancel');
+    const cancelled = await notice(page, `${CANCELLED} That was the permission in XLM.`);
+    await shows(page, 'cap', '0.00');
+    check((await ask(page)) === NO_BUDGET, 'expected a refusal in XLM');
+    await payIn(page, DOLLAR);
+    check((await unitsOf(page, '#cap')) > 0n, 'the cap in dollars is gone too');
+    check((await ask(page)) === 'answered', 'expected an answer');
+    return [cancelled, await newestPayment(page, 3, 'paid')];
+  });
+
+  await test('L3-P1', 'EURC: the page says what the wallet needs, and adds the trustline', async () => {
+    await payIn(page, 'EURC');
+    const note = await page.textContent('#asset-note');
+    check(note.includes('trustline') && note.includes('Circle'), `the page says "${note}"`);
+    check(!(await page.isVisible('#get-funds')), 'test dollars are offered for EURC');
+    await page.click('#add-trustline');
+    await notice(page, 'This wallet can now hold EURC');
+    await page.locator('#add-trustline').waitFor({ state: 'hidden' });
+    await shows(page, 'balance', '0.00');
+  });
+}
+
+async function stalePrice() {
+  const page = await openPage();
+  await test('FR-20a', 'An old price: XLM is refused with a sentence, and nothing is charged', async () => {
+    await signIn(page);
+    await payIn(page, 'XLM');
+    const granted = await allow(page, '1.00');
+    const before = await unitsOf(page, '#balance');
+    check((await ask(page)) === 'price_unavailable', 'expected a refusal');
+    await notice(page, 'There is no recent price for this asset that we can trust. Nothing was charged');
+    await page.waitForTimeout(6000); // the page reads the usage every five seconds
+    check(await page.isVisible('#no-records'), 'there is a usage row');
+    check((await unitsOf(page, '#balance')) === before, 'the balance changed');
+    return [granted];
+  });
+
+  await test('FR-20a', 'With an old price, the dollar still pays', async () => {
+    await payIn(page, DOLLAR);
+    const granted = await allow(page, '0.10');
+    check((await ask(page)) === 'answered', 'expected an answer');
+    return [granted, await newestPayment(page, 1, 'paid')];
+  });
+}
+
+async function eurc() {
+  const page = await openPage();
+  await test('FR-19a', 'Pay in EURC from the wallet in the file WALLET', async () => {
+    const { secret } = JSON.parse(readFileSync(process.env.WALLET, 'utf8'));
+    await page.evaluate((key) => localStorage.setItem('throwaway-test-wallet', key), secret);
+    await signIn(page);
+    await payIn(page, 'EURC');
+    check(!(await page.isVisible('#add-trustline')), 'a trustline is offered, but the wallet has one');
+    const [before, cap] = [await unitsOf(page, '#balance'), await unitsOf(page, '#cap')];
+    check(before > 0n && cap > 0n, `balance ${before} and cap ${cap} units: one is empty`);
+    const links = page.locator('#records a');
+    const earlier = (await links.count()) ? await links.first().getAttribute('href') : null;
+    check((await ask(page)) === 'answered', 'expected an answer');
+    const newest = page.locator(`#records tr:first-child a:not([href="${earlier}"])`, { hasText: 'paid' });
+    await newest.waitFor({ timeout: 90_000 });
+    await checkPricedRow(page, 'EURC');
+    await fellByTotal(page, before);
+    return [(await newest.getAttribute('href')).split('/').at(-1)];
+  });
+}
+
 const suites = {
   'smart-account': async () => {
     await smartAccount(); await twoTabs(); await twoBrowsers(); await nextWallet();
@@ -487,9 +631,13 @@ const suites = {
   'remove-midway': removeMidway,
   'late-budget': lateBudget,
   allowance,
+  assets,
+  'stale-price': stalePrice,
+  eurc,
 };
 const chosen = process.argv[2] ?? 'smart-account';
-const method = chosen === 'allowance' ? 'allowance' : 'smart_account';
+const LAYER_1 = ['allowance', 'assets', 'stale-price', 'eurc'];
+const method = LAYER_1.includes(chosen) ? 'allowance' : 'smart_account';
 const ready = await test('Start', `Tests "${chosen}" with PAYMENT_METHOD=${method}`, () => {
   check(suites[chosen], `there is no such test; use one of: ${Object.keys(suites).join(', ')}`);
   check(config.payment_method === method, `the gateway runs with ${config.payment_method}`);

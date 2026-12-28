@@ -104,11 +104,12 @@ function forget(address, hash, before = null) {
 }
 
 export class Stellar {
-  constructor(config) {
+  /** For one asset of `config.assets`: the dollar, unless another is chosen. */
+  constructor(config, { code, issuer, contract } = config.assets[0]) {
     this.config = config;
     this.server = patient(new rpc.Server(config.rpc_url));
-    const { code, issuer, contract } = config.assets[0];
-    this.asset = new Asset(code, issuer);
+    // Nobody issues XLM, and every account can hold it.
+    this.asset = issuer ? new Asset(code, issuer) : Asset.native();
     this.contract = new Contract(contract);
   }
 
@@ -139,8 +140,9 @@ export class Stellar {
     return Boolean(await this.account(address));
   }
 
-  /** Stellar accounts must opt in (add a "trustline") before they can hold an asset. */
+  /** Stellar accounts must opt in (add a "trustline") before they can hold an asset. Not for XLM. */
   async canHoldAsset(address) {
+    if (this.asset.isNative()) return this.accountExists(address);
     const accountId = Keypair.fromPublicKey(address).xdrAccountId();
     const asset = this.asset.toTrustLineXdrObject();
     const trustline = new xdr.LedgerKeyTrustLine({ accountId, asset });

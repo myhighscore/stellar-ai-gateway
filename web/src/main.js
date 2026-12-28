@@ -16,11 +16,24 @@ const REFRESH_MS = 5000;
 const SESSION_KEY = 'gateway-session';
 const SIGNED_OUT_KEY = 'why-signed-out'; // a sentence that the page shows after a reload
 const EXPLORER = 'https://stellar.expert/explorer/testnet';
+const DEFAULT_CAP = '0.10';
+// The assets that have a market price: the cap that the page offers first, and what to know.
+const PRICED_ASSETS = {
+  EURC: {
+    cap: DEFAULT_CAP,
+    note: 'To pay in EURC, the wallet needs a trustline for EURC, and EURC from Circle\'s testnet faucet.',
+  },
+  XLM: {
+    cap: '1.00', // the network fee of one answer alone can be 0.1 XLM
+    note: 'This balance is what you can spend. Stellar keeps some XLM locked in every account, and that part is left out.',
+  },
+};
 
 const $ = (id) => document.getElementById(id);
 
 let config;
-let stellar;
+let asset; // the entry of config.assets that the user pays in
+let stellar; // works on that asset
 let permission;
 let session = null; // { wallet, token, usage }, where usage is the gateway's last answer
 let looks = 0; // how often we looked for another budget. Only the last look counts
@@ -201,7 +214,8 @@ async function refresh() {
   if (!current) return;
   showSmartAccount(); // it may have been made in another tab
   try {
-    const usage = await call('/v1/usage', { token: current.token });
+    const usage = await call(`/v1/usage?asset=${asset.code}`, { token: current.token });
+    if (usage.asset !== asset.code) return; // another asset was chosen while we waited
     const saved = savedAccount();
     // The gateway tells us about the account it is linked to. If that is not the one we show,
     // ours has no budget, and its balance comes from Stellar.
@@ -262,7 +276,7 @@ function usageRow(record) {
     `${record.input_tokens} / ${record.output_tokens}`,
     record.ai_cost,
     record.network_fee,
-    `${record.total} ${record.asset}`,
+    totalCell(record),
     paymentCell(record),
   ];
   for (const content of cells) {
@@ -271,6 +285,26 @@ function usageRow(record) {
     row.append(cell);
   }
   return row;
+}
+
+/** The total with its asset. Under it, the prices it was worked out with (FR-19). */
+function totalCell(record) {
+  const total = `${record.total} ${record.asset}`;
+  if (!(record.asset in PRICED_ASSETS)) return total;
+  const prices = [`1 ${record.asset} = $${shortPrice(record.asset_usd)}`];
+  // The network fee is paid in XLM, so a row in EURC needs that price too.
+  if (record.asset !== 'XLM') prices.push(`1 XLM = $${shortPrice(record.xlm_usd)} for the fee`);
+  const line = document.createElement('small');
+  const published = new Date(record.rate_time).toLocaleTimeString();
+  line.textContent = `${prices.join(', ')}, published at ${published}`;
+  const cell = document.createDocumentFragment();
+  cell.append(total, line);
+  return cell;
+}
+
+/** Cut a price to six decimals: the gateway sends fourteen. */
+function shortPrice(price) {
+  return price.replace(/(\.\d{6})\d+$/, '$1');
 }
 
 function paymentCell(record) {
@@ -286,6 +320,40 @@ async function showModels() {
     const label = model.owned_by.includes('simulated') ? `${model.id} (simulated)` : model.id;
     return new Option(`${label}: ${price}`, model.id);
   }));
+}
+
+// The asset to pay in
+
+function isDollar() {
+  return asset === config.assets[0];
+}
+
+/** The balance, the cap, the permission and the next question are all in the chosen asset. */
+async function chooseAsset() {
+  asset = config.assets.find(({ code }) => code === $('pay-in').value);
+  stellar = new Stellar(config, asset);
+  const { cap = DEFAULT_CAP, note = '' } = PRICED_ASSETS[asset.code] ?? {};
+  for (const label of document.querySelectorAll('.asset')) label.textContent = asset.code;
+  // The numbers of the asset before must not stand beside the new name.
+  for (const id of ['balance', 'cap']) $(id).textContent = '…';
+  $('grant-amount').value = cap;
+  $('asset-note').textContent = note;
+  $('asset-note').hidden = !note;
+  $('get-funds').hidden = !config.demo_mode || usesSmartAccount() || !isDollar();
+  await offerTrustline();
+}
+
+/** EURC needs a trustline, and XLM none. For the dollar, "Get 5 test dollars" adds it. */
+async function offerTrustline() {
+  $('add-trustline').hidden = true;
+  if (!session || isDollar() || !asset.issuer) return;
+  $('add-trustline').hidden = await stellar.canHoldAsset(session.wallet.address);
+}
+
+/** With several assets, cancelling ends one permission, and the others stay. */
+function otherPermissions() {
+  if (!config || config.assets.length === 1) return ''; // no config: the gateway is gone
+  return ` That was the permission in ${asset.code}. One in another asset stays until you choose that asset and cancel it too.`;
 }
 
 // Buttons
@@ -305,7 +373,15 @@ onAction('connect-throwaway', 'click', async () => {
   notify(`Signed in with a test wallet that lives in this browser. Next, ${next}.`);
 });
 
+onAction('pay-in', 'change', chooseAsset);
 onAction('get-funds', 'click', () => getTestFunds(session.wallet));
+onAction('add-trustline', 'click', async () => {
+  const { code } = asset; // read only once: another asset can be chosen while we wait
+  notify('Waiting for your wallet and for Stellar.');
+  await stellar.addTrustline(session.wallet);
+  notify(`This wallet can now hold ${code}.`);
+  await offerTrustline();
+});
 onAction('sign-out', 'click', async () => signOut());
 
 // What the notice says is about the account that was chosen before.
@@ -346,6 +422,7 @@ onAction('remove-access', 'submit', async () => {
 onAction('grant', 'submit', async () => {
   // Read only once: the box can be changed while we wait.
   const amount = $('grant-amount').value.trim();
+  const { code } = asset;
   const units = parseUnits(amount);
   if (units === 0n) throw new Error(`Enter an amount above zero, or use ${$('cancel').innerText.trim()}.`);
   const elsewhere = accessElsewhere(); // before this budget takes its place at the gateway
@@ -361,7 +438,7 @@ onAction('grant', 'submit', async () => {
     });
     $('other-budget').hidden = true; // the new budget took the place of all others
     const period = usesSmartAccount() ? ' in any 24 hours' : '';
-    notify(`Allowed up to ${shortAmount(amount)}${period}.${elsewhere}`, { txHash });
+    notify(`Allowed up to ${shortAmount(amount)} ${code}${period}.${elsewhere}`, { txHash });
   } catch (error) {
     throw nothingDone('Nothing was granted.', error, session.wallet);
   }
@@ -370,11 +447,12 @@ onAction('grant', 'submit', async () => {
 onAction('cancel', 'click', () => removeAccess(stellar, session.wallet));
 
 async function removeAccess(network, wallet) {
+  const others = otherPermissions(); // before another asset can be chosen
   notify('Waiting for your wallet and for Stellar.');
   try {
     const { result, ...details } = await permission.cancel({ stellar: network, wallet, say: notify });
     if (!details.problem) $('other-budget').hidden = true; // it found and removed them all
-    notify(`${result}${accessElsewhere()}`, details);
+    notify(`${result}${others}${accessElsewhere()}`, details);
   } catch (error) {
     throw nothingDone('Not cancelled. Try again.', error, wallet);
   }
@@ -385,6 +463,7 @@ onAction('ask', 'submit', async () => {
   notify(waiting);
   const reply = await call('/v1/chat/completions', {
     token: session.token,
+    asset: asset.code,
     body: {
       model: $('model').value,
       messages: [{ role: 'user', content: $('question').value }],
@@ -417,14 +496,15 @@ async function start() {
   }
   showTextsFor(config.payment_method);
   if (usesSmartAccount() && location.hostname === '127.0.0.1') return askForLocalhost();
-  stellar = new Stellar(config);
   permission = await PERMISSION_MODULES[config.payment_method]();
+  $('pay-in').replaceChildren(...config.assets.map(({ code }) => new Option(code)));
+  $('pay-in-label').hidden = config.assets.length === 1;
+  $('per-asset').hidden = config.assets.length === 1;
+  await chooseAsset();
   $('signed-in').classList.toggle('steps', usesSmartAccount());
   $('connect-throwaway').hidden = !config.demo_mode;
-  $('get-funds').hidden = !config.demo_mode || usesSmartAccount();
   $('add-test-money').hidden = !config.demo_mode;
   $('add-money').hidden = config.demo_mode;
-  for (const label of document.querySelectorAll('.asset')) label.textContent = config.assets[0].code;
   await showModels();
   $('connect').hidden = false;
   restoreSession();

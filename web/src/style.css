@@ -63,6 +63,7 @@ input, select, textarea {
   border-radius: 0.375rem;
 }
 #grant input, #add-money input { width: 7rem; }
+#pay-in-label { width: 7rem; margin-bottom: 0.75rem; }
 
 button {
   padding: 0.55rem 1rem;
@@ -88,4 +89,6 @@ button:disabled { opacity: 0.5; cursor: progress; }
 table { width: 100%; border-collapse: collapse; font-size: 0.9rem; white-space: nowrap; }
 th, td { padding: 0.5rem 0.75rem 0.5rem 0; text-align: left; border-bottom: 1px solid var(--line); }
 th { font-weight: 400; }
+/* The prices under a total may take two lines, so that the table stays narrow. */
+td small { display: block; min-width: 11rem; color: var(--quiet); white-space: normal; }
 a { color: var(--accent); }

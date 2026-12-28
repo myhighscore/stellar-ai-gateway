@@ -3,7 +3,7 @@ import { contract, rpc, scValToNative, TransactionBuilder } from '@stellar/stell
 import { chromium } from 'playwright-core';
 import { patiently } from '../../web/src/stellar.js';
 
-export const PAGE = 'http://localhost:8000';
+export const PAGE = process.env.PAGE ?? 'http://localhost:8000';
 export const EXPLORER = 'https://stellar.expert/explorer/testnet';
 const { CHROME, CHROME_FLAGS = '' } = process.env;
 
