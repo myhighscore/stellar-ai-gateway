@@ -4,12 +4,12 @@ One address for several AI models, each answer paid from your own Stellar accoun
 
 **What is new here for Stellar**
 - An AI bill is paid per answer, from the user's own wallet, for the tokens it used.
-- The user signs once. After that, Stellar refuses any payment above the user's limit, not only our software.
+- Once the user has set a limit, no answer needs another signature, and Stellar itself refuses any payment above the limit.
 - There is no deposit to open or top up. The nearest thing to one is a small [fee credit](#what-is-unfinished-mocked-or-untested).
 
 ![The page after one paid answer](docs/page.png)
 
-*Stellar testnet, 28 December 2026, demo model, simulated passkey. [The payment](https://stellar.expert/explorer/testnet/tx/081be1d570e2af17a43c0f3ac454ef3994d131ca096c107d50b1f12820caa6c0).*
+*Stellar testnet, 28 December 2026, demo model, simulated passkey, port 8010. [The payment](https://stellar.expert/explorer/testnet/tx/081be1d570e2af17a43c0f3ac454ef3994d131ca096c107d50b1f12820caa6c0).*
 
 ## How to run
 
@@ -59,7 +59,7 @@ In both, the gateway checks your limit before it calls a model, and you cancel d
 | Layer 2: to another address, **refused by Stellar** | [78bf961b…](https://stellar.expert/explorer/testnet/tx/78bf961be1e9ddb5307050a221667c5f8ee7b5793aa95deba917a30561af01f5) |
 | Layer 2: access removed | [36d8df29…](https://stellar.expert/explorer/testnet/tx/36d8df2936ea34bc347ec0b53897d356814a03fcf1579244c8509f2372508590) |
 
-| Contract | Address |
+| Contract on testnet, 28 December 2026 | Address |
 |---|---|
 | Recipient policy | [`CDG4KCV4A7WEV4RKGJMYCCBCGX7WMQN3H5VOT5UV4IMYJBPYYQE2SKIS`](https://stellar.expert/explorer/testnet/contract/CDG4KCV4A7WEV4RKGJMYCCBCGX7WMQN3H5VOT5UV4IMYJBPYYQE2SKIS) |
 | Daily budget policy | [`CC3CEYQAP6NPNFIYSWL5MVZRCPJZGWX4XO7WDEJOUVGO2FZX5OONYPA5`](https://stellar.expert/explorer/testnet/contract/CC3CEYQAP6NPNFIYSWL5MVZRCPJZGWX4XO7WDEJOUVGO2FZX5OONYPA5) |
@@ -77,7 +77,7 @@ As their sources described them on 28 December 2026:
 | [x402 on Stellar](https://developers.stellar.org/docs/build/agentic-payments/x402) | The client signs a [fixed amount](https://github.com/x402-foundation/x402/blob/main/specs/schemes/exact/scheme_exact_stellar.md), settled before the answer. A scheme for [metered amounts](https://github.com/x402-foundation/x402/tree/main/specs/schemes/upto) exists, with no Stellar version yet | An open protocol for any seller. The facilitator pays the network fee |
 | [MPP charge](https://developers.stellar.org/docs/build/agentic-payments/mpp/charge-guide) | One transfer per request | An open protocol. The server can pay the fee |
 | [MPP session](https://developers.stellar.org/docs/build/agentic-payments/mpp/channel-guide) | A deposit in a channel, then signed amounts off the chain | Many small payments: no transaction for each |
-| [x402 LLM gateway](https://github.com/mallonepay/pay-per-token-llm-gateway) | For prices per token, a deposit first | Works with x402 clients |
+| [x402 LLM gateway](https://github.com/mallonepay/pay-per-token-llm-gateway) | For prices per token, a deposit first | No API key or sign-in |
 
 Limits on a smart account also work [with x402](https://github.com/JoseCToscano/stellar-x402-policies). Ours differs in charging the counted tokens after the answer, without a signature or deposit for each request.
 
@@ -87,7 +87,7 @@ Limits on a smart account also work [with x402](https://github.com/JoseCToscano/
 - **The network fee can exceed the AI cost of a short answer.** In the picture: 0.0000227 for the AI, 0.0116429 for the fee. In Layer 2, a first payment is the dearest, and later fees are about 0.0009.
 - **We charge the highest possible fee, up to 0.1 XLM, and credit the difference to your next charge.** If you leave, you lose that credit: 0.0012 test dollars after the first Layer 2 payment above. So "no deposit" is not wholly exact.
 - **One answer per wallet can stay unpaid,** and wallets are free to make.
-- **You trust us** for the token counts and an honest page.
+- **You trust us** for the token counts and an honest page. In Layer 1, whoever steals the gateway's key could send what is left of each allowance anywhere.
 - **Reselling model access** is forbidden without approval by [Anthropic](https://www.anthropic.com/legal/commercial-terms?facet2=pdf), and [OpenAI](https://openai.com/policies/business-terms) forbids reselling access to an account.
 - **The contracts are [unaudited](https://github.com/stellar/smart-account-kit/blob/main/SECURITY.md)** in the versions used here.
 
