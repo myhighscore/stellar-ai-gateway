@@ -2,7 +2,7 @@
 
 A first draft, written on 28 December 2026 at 23:25 UTC, for `main` as it was at 23:10 UTC: Layers 1 and 2. Nothing has been submitted. The two founders fill in the form on DoraHacks themselves. Nobody else touches it.
 
-A line that says `TODO(Layer 3)` marks a place that changes if Layer 3 is merged.
+A paragraph that begins **If Layer 3 is merged** says what changes in that place. Layer 3 is built on the branch `layer3` and has only its engineers' tests so far. The lead confirms each of these four places at the merge. Until then the text above each one stands.
 
 ## Project name
 
@@ -14,8 +14,7 @@ This is the title of [README.md](README.md) and of the three requirements docume
 
 One address for several AI models, with each answer paid from the user's own Stellar account after it arrives, within a limit that Stellar enforces.
 
-TODO(Layer 3)
-If Layer 3 is merged, the summary can name the assets: USDC, EURC or XLM.
+**If Layer 3 is merged,** the summary is: One address for several AI models, with each answer paid from the user's own Stellar account after it arrives, in dollars, EURC or XLM, within a limit that Stellar enforces.
 
 ## Description
 
@@ -25,8 +24,7 @@ The gateway is one address for models of several AI companies. It is for indepen
 
 It runs on Stellar testnet only. One command runs each layer with a demo model and a test dollar. We wrote no smart contract: the smart account, its policies and its verifiers are OpenZeppelin's, and they are unaudited. The network fee can exceed the AI cost of a short answer. No passkey on a real device and no real Varial wallet has been tried.
 
-TODO(Layer 3)
-The description says nothing about payment in EURC or XLM, or about price feeds. If Layer 3 is merged, one sentence on it belongs in the second paragraph, and its limits in the third.
+**If Layer 3 is merged,** the second paragraph ends with: In Layer 3, an answer paid from an allowance can also be paid in EURC or XLM, at a price that is read from a price feed on Stellar at the moment of the charge. And the third paragraph ends with: Payment in EURC or XLM works with the allowance only, has had only its engineers' tests, and uses the prices of testnet's feeds, which are Reflector's and RedStone's and can differ from real ones.
 
 ## Repository
 
@@ -57,8 +55,19 @@ OpenZeppelin wrote these four programs. The Smart Account Kit team deployed all 
 
 **How these were checked.** On 28 December at 23:21 UTC, each of the seven transactions was read from Stellar's RPC server with `getTransaction`, and each of the four contracts with `getLedgerEntries`. The last column is what the server answered, and all four contracts exist. The server keeps transactions for about seven days. The links themselves were not opened: the computer that wrote this file cannot reach stellar.expert.
 
-TODO(Layer 3)
-If Layer 3 is merged, add the addresses of the price feeds and of the EURC and XLM token contracts, and one payment in each asset, after each was looked up.
+**If Layer 3 is merged,** these belong in the two tables. On 28 December at 23:57 UTC each of the four contracts was read from Stellar's RPC server with `getLedgerEntries`, and all four exist. Both transactions were read with `getTransaction` at about 23:50 UTC. The links were not opened.
+
+| Contract | Address |
+|---|---|
+| Reflector's price feed: XLM and EURC in dollars | [`CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63`](https://stellar.expert/explorer/testnet/contract/CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63) |
+| RedStone's price feed: the second price of XLM | [`CBIHT4HVRIT5OMVLSXZ44J2ZAXYBDDGOSCN3LTN2DOC6SWHDS5IP6BK3`](https://stellar.expert/explorer/testnet/contract/CBIHT4HVRIT5OMVLSXZ44J2ZAXYBDDGOSCN3LTN2DOC6SWHDS5IP6BK3) |
+| EURC token, Circle's on testnet | [`CCUUDM434BMZMYWYDITHFXHDMIVTGGD6T2I5UKNX5BSLXLW7HVR4MCGZ`](https://stellar.expert/explorer/testnet/contract/CCUUDM434BMZMYWYDITHFXHDMIVTGGD6T2I5UKNX5BSLXLW7HVR4MCGZ) |
+| XLM token, built into the network | [`CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC`](https://stellar.expert/explorer/testnet/contract/CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC) |
+
+| What | Transaction | On Stellar, 28 December, UTC |
+|---|---|---|
+| Layer 3: payment for one answer, 0.0025858 XLM | [4cd10128…](https://stellar.expert/explorer/testnet/tx/4cd101280c14f5d3af3c554d82e58d5c450a4740d4118b59a1e4e69e072c57d9) | Succeeded, 22:44:01 |
+| Layer 3: payment for one answer, 0.0002717 EURC | [8971bcb1…](https://stellar.expert/explorer/testnet/tx/8971bcb123810a5b691e53770bdcc30edf4fcec5eb6575f2f7ed65e5433737ad) | Succeeded, 22:44:06 |
 
 ## What the founders do by hand
 
@@ -79,5 +88,7 @@ Do them in this order. Steps 1 to 8 can start as soon as the lead names the last
 
 If steps 3 or 4 were not done, the README's sentence stays as it is: no real passkey and no real Varial wallet was tried.
 
-TODO(Layer 3)
-If Layer 3 is merged: step 1 gets the new last commit, step 2 gets the command for a payment in EURC or XLM, and step 5 gets the new links.
+**If Layer 3 is merged:**
+- Step 1: the last commit is the one that the lead names after the merge.
+- Step 2: `py demo.py` then has eight steps. Step 6 pays one answer in XLM and prints the price used and its time. If it says that there was no recent price, write that down too. To pay in EURC or XLM yourself, run `py demo.py --serve`, open the page and choose the asset under **Pay in**.
+- Step 5: open the four contracts and two transactions of Layer 3 above as well, which makes eight contracts and nine transactions.

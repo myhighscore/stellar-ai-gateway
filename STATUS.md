@@ -5,15 +5,33 @@ Written 28 December 2026. Everything is on Stellar testnet.
 | Branch | What it has, on 28 December |
 |---|---|
 | `main` | Layers 1 and 2, with the corrections to the gateway, the simulated customers, the proofs and the page, and the short README. Merged on 28 December, 23:10 UTC |
-| `small-fixes` | Corrections for four faults of the fifth round of tests. In progress, not on `main` |
-| `layer3` | Layer 3, EURC and XLM. In progress, not on `main` |
+| `small-fixes` | Corrections for four faults of the fifth round of tests, up to `bb02dc3`. Merged into `layer3`, not on `main`. Tested again by the engineer, not by a tester |
+| `layer3` | Layer 3: payment in EURC or XLM, with the allowance only. Built, with the engineers' own tests. No independent test yet. Not on `main` |
 | `layer1-verified`, `layer2-verified` | The states to go back to. They do not change |
 
 **Both layers work end to end with the demo model and DUSD, our own test dollar.** Layer 1 is the allowance. It has also worked with Claude Haiku 5.5 paid in Circle's testnet USDC. Layer 2 is the smart account with a daily budget. It has run only on Linux, and only with a software key or Chrome's simulated passkey device.
 
 **Never run:** the OpenAI model, the Varial extension, a passkey on a real device, a smart account that pays for a real model or in Circle's USDC, Layer 2 on Windows, and anything on macOS.
 
-**Automated tests:** 284 passed with `python3 demo.py --test`, on `main` as it was on 28 December at 23:10 UTC.
+**Automated tests:** 284 passed with `python3 demo.py --test`, on `main` as it was on 28 December at 23:10 UTC. On `layer3`, 364 passed at `4952b6e`.
+
+## Layer 3, on the branch `layer3`
+
+**Built, and run by its engineers only. An independent test is pending.** With `PAYMENT_METHOD=allowance`, an answer can be paid in DUSD or USDC, in EURC or in XLM: the header `X-Payment-Asset`, or **Pay in** on the page. The prices come from Reflector's feed on testnet, and XLM's is checked against RedStone's. With a smart account only the dollar can be used. [docs/DETAILS.md](docs/DETAILS.md#how-each-layer-works) says how it works.
+
+| What the engineers ran on 28 December | Transaction, read from Stellar's RPC server |
+|---|---|
+| One wallet paid in XLM, EURC and DUSD through the API | [4cd10128…](https://stellar.expert/explorer/testnet/tx/4cd101280c14f5d3af3c554d82e58d5c450a4740d4118b59a1e4e69e072c57d9), [8971bcb1…](https://stellar.expert/explorer/testnet/tx/8971bcb123810a5b691e53770bdcc30edf4fcec5eb6575f2f7ed65e5433737ad), [16965424…](https://stellar.expert/explorer/testnet/tx/169654249368a08fa661acf420d2facb6a97c54b4d1887aa403adff88163863e) |
+| A charge at the saved price, after the feed was cut off | [be66dff8…](https://stellar.expert/explorer/testnet/tx/be66dff8b294ca531c196b35b95f7e5f1047c9d8431cf8c6793aaa9d30c3e721) |
+| Step 6 of `python3 demo.py`, paid in XLM | [19b051b8…](https://stellar.expert/explorer/testnet/tx/19b051b8172aa6f66d4b5648e4a1f2e97a3e2d82ba702ecc27eef4719f9ba49a) |
+| The page in Chrome: paid in XLM and in EURC | [c0a26e1b…](https://stellar.expert/explorer/testnet/tx/c0a26e1bd811c3411ec495e4d217ebc0f60b08c7c9e13cdc155fdf19b4ee41b2), [f47bb9d3…](https://stellar.expert/explorer/testnet/tx/f47bb9d3b2f67ce8287efd5460445618681dfefaf209aa93baef5d9d1a06a0b7) |
+| The page with a price that is too old: XLM refused, the dollar still paid | [c6597b1c…](https://stellar.expert/explorer/testnet/tx/c6597b1c0c1609976b7c420d58dc2033bb8d94b0e3572d0ad07a8fbcd20700eb). This one is the `approve` of 0.10 DUSD in that run, not the payment |
+
+All nine transactions of Layer 3 in our documents succeeded on Stellar. The amounts are what Stellar recorded, and the prices are from the gateway's records.
+
+**Not tested in Layer 3:** allowing and cancelling EURC from the page, an old price for EURC on the page, a comparison of the prices with a public price site (FR-19c: our computer cannot open one), a wallet with little more XLM than it must keep on the page (FR-19e), the Varial wallet, `DEMO_MODE=false`, and whether Circle's faucet gives EURC on Stellar.
+
+**Known limits of Layer 3:** no feed at the start means dollars only until the next start. A wallet that owes XLM is blocked if the same `data` folder is then run with a smart account. `--prove-cap` is about the dollar only. The highest cost in EURC and XLM has 5% added. EURC's price is the feed's, 1.067 dollars on 28 December, whatever a euro costs elsewhere, and testnet's feeds may differ from real prices. A rule per asset for smart accounts (DEV 6.4) is not built. The prices are Reflector's and RedStone's, not ours.
 
 ## Independent check
 
@@ -24,6 +42,8 @@ The testers were seven AI agents, not people. None of them had written the code.
 | The 176 tests of the plan | 147 | 1 | 10 | 18 |
 | 191 more checks | 171 | 20 | 0 | 0 |
 
+This is the count on `main`. Sixteen of the 18 cut rows are Layer 3's. On `layer3`, TEST_CASES.md gives them the engineers' results in place of "Cut", and has three new rows. None of the 19 is counted as passed.
+
 A test that was run again counts once, with its newest result. From the second round on, no answer was paid twice, and no payment was lost. The fifth round was run at `69a8ece`: 53 rows, 44 passed and 9 failed, and none of the nine lost or took money.
 
 ### Open faults
@@ -32,14 +52,14 @@ These 21 rows are the open faults of that count. A fault that was corrected stay
 
 | Fault | State |
 |---|---|
-| When a wallet sends several questions at once, the 429 says that the payment for the last answer has not settled, although there was no such answer and no payment (REFUSE-BURST, and with it NFR-6a). Low to medium: the advice to wait is right | Being fixed on the branch `small-fixes`. Not corrected on `main` |
-| `--cancel` without a connection says that the permission is still open, also after it was cancelled (CANCEL-UNREACHABLE). Low, and wrong in the safe direction | Being fixed on `small-fixes`. Not corrected on `main` |
-| If an AI company answers with valid JSON that has holes, the error is 500 and not 502 (EXTRA-27b). Nothing is charged | Being fixed on `small-fixes`. Not corrected on `main` |
+| When a wallet sends several questions at once, the 429 says that the payment for the last answer has not settled, although there was no such answer and no payment (REFUSE-BURST, and with it NFR-6a). Low to medium: the advice to wait is right | Corrected in `bb02dc3` (commit `82e7ece`), which is in `layer3` and not on `main`. Tested again by the engineer, not by a tester |
+| `--cancel` without a connection says that the permission is still open, also after it was cancelled (CANCEL-UNREACHABLE). Low, and wrong in the safe direction | Corrected in `bb02dc3` (commit `0e2d863`), which is in `layer3` and not on `main`. Tested again by the engineer, not by a tester |
+| If an AI company answers with valid JSON that has holes, the error is 500 and not 502 (EXTRA-27b). Nothing is charged | Corrected in `bb02dc3` (commit `9f04bac`), which is in `layer3` and not on `main`. Tested again by the engineer, not by a tester |
 | The page showed "0.00" while a budget was open, when every transaction arrived 70 seconds late or after a reload (BUSY-5, BREAK-11) | The page was changed in `c8a18d5`. No tester repeated these two as a whole. Five checks that cover parts of them passed in the fifth round |
 | With Python 3.14, `--cancel` said that there is nothing to cancel while a permission was open, if `data/` belonged to another user (START-F4) | Corrected in `bd1710e`, with an automated test. Not tested again yet by a tester |
 | `demo.py` ends in a traceback when only the database belongs to another user, or when a lock file was damaged by hand, and in an error of npm when it is started right after a `kill -9` during npm (START-F5, START-F10, START-F12) | Open. For the last one, four of four tries failed in the fifth round, and the README says to wait a minute |
 | After an update from Layer 1, a second gateway can start beside the old one, and `data/` keeps its old rights (START-F2, START-F3) | Known limits. [docs/DETAILS.md](docs/DETAILS.md#if-something-goes-wrong) says what to do |
-| The automated tests miss mistakes that a tester built into the code: 2 of 30 old ones (BREAK-OWN), and in the fifth round 9 of 12 that had been missed before (BREAK-OWN-2). The worst, by which an answer could be paid twice, is noticed since `7d6621e`. One new mistake is missed: `--prove-cap` without its wait for payments that were sent | Open. The new one is being fixed on `small-fixes` |
+| The automated tests miss mistakes that a tester built into the code: 2 of 30 old ones (BREAK-OWN), and in the fifth round 9 of 12 that had been missed before (BREAK-OWN-2). The worst, by which an answer could be paid twice, is noticed since `7d6621e`. One new mistake is missed: `--prove-cap` without its wait for payments that were sent | Open. The new one: corrected in `bb02dc3` (commit `1755f32`), which is in `layer3` and not on `main`. Tested again by the engineer, not by a tester |
 | After the site's data was cleared, the page says that only the browser that made the access can remove it, in that very browser (BREAK-E10) | Open. Half corrected: the page now adds that the access ends by itself |
 | A sentence on the page can be out of date after a change in another tab or another browser, or after the gateway got a new key (BREAK-E2, BREAK-E7, BREAK-E11, BREAK-E12, BREAK-10). Each new budget starts its own 24 hours (BREAK-E9) | Known limits. [DECISIONS.md](DECISIONS.md#layer-2-the-page) has more of them |
 

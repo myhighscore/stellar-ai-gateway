@@ -53,14 +53,14 @@ The corrections and the short README were merged after the fifth round of tests 
 
 ## Group B: Layer 3, EURC and XLM
 
-State: in progress on the branch `layer3`, not on `main`. It started at 22:04, after the price-feed check D1 at 22:03 found both feeds fresh: Reflector's prices of XLM and EURC were 208 seconds old, and RedStone's price of XLM was 0.14% away. Merge by **29 Dec 08:00**, or leave it out.
+State: built on the branch `layer3`, for the allowance only, with the engineers' own tests (364 automated tests, and payments in XLM, EURC and DUSD on testnet). The independent test, step B4, is pending. Not on `main`. It started at 22:04, after the price-feed check D1 at 22:03 found both feeds fresh: Reflector's prices of XLM and EURC were 208 seconds old, and RedStone's price of XLM was 0.14% away. Merge by **29 Dec 08:00**, or leave it out.
 
 | Step | Task | Owner | Proof | Budget |
 |---|---|---|---|---|
 | B1 | D1: read price feeds and their ages. Stop here if stale. Done at 22:03 | Engineering | Printed prices and ages | 20 min |
-| B2 | D2: `OracleRates` with freshness, then the second XLM source (FR-21) | Engineering | A-L3-1 to A-L3-8 | 2 h |
-| B3 | D3: asset header, a permission per asset, page selector | Engineering | FR-19, FR-20 | 2 h |
-| B4 | D4: section 6 tests, smoke test in USDC, gate, merge | Quality, judge, lead | Run log, judge's scores | 1.5 h |
+| B2 | D2: `OracleRates` with freshness, then the second XLM source (FR-21). Done on 28 Dec | Engineering | A-L3-1 to A-L3-8: engineers' results | 2 h |
+| B3 | D3: asset header, a permission per asset, page selector. Done on 28 Dec, for the allowance. A rule per asset for smart accounts is not built | Engineering | FR-19, FR-20: engineers' results | 2 h |
+| B4 | D4: section 6 tests, smoke test in USDC, gate, merge. Open | Quality, judge, lead | Run log, judge's scores | 1.5 h |
 
 ## Group C: submission readiness
 
@@ -69,7 +69,7 @@ State: started. Always runs. Complete by **29 Dec 12:00**.
 | Step | Task | Owner | Proof | Done |
 |---|---|---|---|---|
 | C1 | README, AGENTS.md, STATUS.md, SUBMISSION.md, `L2_PASSKEY_TEST.md` | Release | TEST_CASES section 8 | 15:42, and again after each round, last at 23:20, after the fifth round. SUBMISSION.md: a first draft at 23:25, with the places that Layer 3 changes marked. README does not link to it yet |
-| C2 | Bring REQUIREMENTS, DEV and ARCHITECTURE into line with what shipped | Release | Read against the code | Layers 1 and 2: 22:42. Layer 3: open |
+| C2 | Bring REQUIREMENTS, DEV and ARCHITECTURE into line with what shipped | Release | Read against the code | Layers 1 and 2: 22:42. Layer 3: 28 Dec, 23:56, on `layer3`, together with README, DETAILS, TEST_CASES, DECISIONS, STATUS and SUBMISSION |
 | C3 | Secret scan, fresh-clone run, every hash looked up | Quality | Commands and output | Fresh clone and hashes: 21:16. Secret scan: 19:26. All due again after the last commit |
 | C4 | Final run by the reviewer, fixes, second run | Reviewer, engineering | Both sets of scores | Open |
 | C5 | `FINAL_REPORT.md` | Lead | Reports only what was run | Open |

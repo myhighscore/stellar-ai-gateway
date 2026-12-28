@@ -13,12 +13,21 @@ You need Python 3.11 or later, Node.js 22.12 or later and an internet connection
 | `python3 demo.py --serve` | The gateway and the page at <http://localhost:8000>, without the customer. Add `--smart-account` for the page with a passkey |
 | `python3 demo.py --test` | The automated tests, in about 20 seconds. They need no network after the first run |
 
-`tests/browser` checks the page in Google Chrome against testnet. The first lines of `page.mjs` say how to run it.
+`tests/browser` checks the page in Google Chrome against testnet. The first lines of `page.mjs` say how to run it. It reads these variables:
+
+| Variable | Meaning |
+|---|---|
+| `PAGE` | The gateway's address, if its `PORT` is not 8000 |
+| `WALLET` | For the suite `eurc`: a file `{"address", "secret"}` of a testnet wallet that holds EURC and allows the gateway some. It holds a key, so keep it in `data/` |
+| `SCREENSHOT` | A file for a picture of the page with rows in two assets, taken by the suite `assets` |
+| `CHROME`, `CHROME_FLAGS` | The browser's path, and extra flags separated by spaces |
+
+`PRICE_MAX_AGE_SECONDS` in `.env` (900, from 1 to 3600) is the oldest price of EURC or XLM that the gateway charges with. The suite `stale-price` needs it at 1.
 
 ## Where things are
 
 - `demo.py` sets up, starts and stops everything.
-- `gateway/chat.py` runs one question from start to finish. `gateway/billing.py` has prices and charges.
+- `gateway/chat.py` runs one question from start to finish. `gateway/billing.py` has prices and charges. `gateway/rates.py` reads the prices of XLM and EURC from the price feeds on Stellar.
 - `gateway/payments/` has one class for each layer. Both follow the interface in `base.py` and send a payment again while testnet is busy. `gateway/sending.py` does the same for every transaction that does not pay for an answer.
 - `web/src/` is the page. `web/src/permission/` has one file for each layer.
 - `customer/` has the simulated customers. `tools/` creates the testnet accounts and checks that Stellar enforces the limits.
