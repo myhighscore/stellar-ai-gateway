@@ -177,6 +177,8 @@ On Windows, start it with `py` in place of `python3`. Open <http://localhost:800
 
 An explorer may show only that a payment failed. For about seven days after a transaction, the Stellar CLI also shows the error number: `stellar tx fetch events --network testnet --hash HASH`.
 
+These contracts were on testnet on 28 December 2026:
+
 | Contract | Address on testnet | Deployed by |
 |---|---|---|
 | Recipient policy: pay only listed addresses | [`CDG4KCV4A7WEV4RKGJMYCCBCGX7WMQN3H5VOT5UV4IMYJBPYYQE2SKIS`](https://stellar.expert/explorer/testnet/contract/CDG4KCV4A7WEV4RKGJMYCCBCGX7WMQN3H5VOT5UV4IMYJBPYYQE2SKIS) | Us |
