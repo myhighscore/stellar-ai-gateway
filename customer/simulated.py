@@ -14,7 +14,7 @@ from decimal import Decimal
 
 import openai
 import requests
-from stellar_sdk import Keypair, SorobanServer, scval
+from stellar_sdk import Asset, Keypair, SorobanServer, scval
 from stellar_sdk.contract import ContractClient
 from stellar_sdk.contract.exceptions import TransactionStillPendingError
 from stellar_sdk.exceptions import SdkError
@@ -29,24 +29,33 @@ KEY_FILE = ROOT / "data" / "demo_customer.json"
 SAVED_CONFIG = ROOT / "data" / "demo_config.json"
 EXPLORER = "https://stellar.expert/explorer/testnet/tx/"
 GRANT_UNITS = 1_000_000  # 0.10
+# 0.5 XLM. One answer needs a cap of about 0.11, nearly all of it for the highest possible fee.
+XLM_GRANT_UNITS = 5_000_000
 SEVEN_DAYS_IN_LEDGERS = 120_960  # one ledger takes about five seconds
 QUESTIONS = ["How do I pay for this answer?", "Who can stop the payments?"]
+XLM_QUESTION = "Can I pay for this answer in XLM?"
 
 
 class Customer:
     def __init__(self, config: dict):
         self.key = Keypair.from_secret(json.loads(KEY_FILE.read_text())["secret"])
         self._config = config
-        client = PatientClient()
-        self._server = SorobanServer(config["rpc_url"], client)
-        self._token_contract = ContractClient(
-            config["assets"][0]["contract"], config["rpc_url"], config["network_passphrase"], client
+        self._client = PatientClient()
+        self._server = SorobanServer(config["rpc_url"], self._client)
+        self._dollar = self._token(config["assets"][0]["contract"])
+        # XLM's contract has one address on a network, so a cancel needs no gateway to name it.
+        self._xlm = self._token(Asset.native().contract_id(config["network_passphrase"]))
+
+    def _token(self, contract: str) -> ContractClient:
+        config = self._config
+        return ContractClient(
+            contract, config["rpc_url"], config["network_passphrase"], self._client
         )
 
-    def approve(self, units: int, lifetime_ledgers: int) -> str:
+    def approve(self, units: int, lifetime_ledgers: int, in_xlm: bool = False) -> str:
         """Set how much the gateway may take, and until which ledger. 0 cancels."""
         live_until = self._server.get_latest_ledger().sequence + lifetime_ledgers
-        call = self._token_contract.invoke(
+        call = (self._xlm if in_xlm else self._dollar).invoke(
             "approve",
             [
                 scval.to_address(self.key.public_key),
@@ -61,8 +70,12 @@ class Customer:
         submit(call)
         return EXPLORER + call.built_transaction.hash_hex()
 
-    def cancel(self) -> str:
-        return self.approve(0, 0)
+    def cancel(self) -> list[str]:
+        """Close the permission in dollars and the one in XLM. Returns both links.
+
+        Also when this run gave none in XLM: one of an earlier run can still be open.
+        """
+        return [self.approve(0, 0), self.approve(0, 0, in_xlm=True)]
 
 
 @contextmanager
@@ -123,15 +136,18 @@ def run_demo(gateway: str, keep_grant: bool) -> None:
     print(f"2. Allowed the gateway to take up to 0.10 {asset} for seven days\n   {link}")
 
     show_paid_answers(gateway, token, asset, first_step=3)
+    show_answer_paid_in_xlm(gateway, token, customer, config)
 
     if keep_grant:
-        print("5. Kept the permission open, as asked. The customer's gateway token is:")
+        print("7. Kept the permissions open, as asked. The customer's gateway token is:")
         print(f"   {token}")
         return
 
-    link = customer.cancel()
-    print(f"5. Cancelled the permission directly on Stellar\n   {link}")
-    show_refusal(gateway, token, step=6)
+    links = customer.cancel()
+    print(f"7. Cancelled both permissions, for {asset} and for XLM, directly on Stellar")
+    for link in links:
+        print(f"   {link}")
+    show_refusal(gateway, token, step=8)
     print("\nTo see a daily budget in the user's own smart account, stop the gateway with Ctrl+C.")
     print("Then run: python3 demo.py --smart-account")
 
@@ -141,18 +157,49 @@ def show_paid_answers(gateway: str, token: str, asset: str, first_step: int) -> 
     for number, question in enumerate(QUESTIONS, start=first_step):
         reply = ask(client, question)
         print(f"{number}. Asked: {question}")
-        print(f"   {reply.choices[0].message.content[:60]}...")
-        record = wait_until_paid(gateway, token, reply.id)
+        show_payment(gateway, token, reply, asset)
+
+
+def show_payment(gateway: str, token: str, reply, asset: str) -> dict:
+    """Print the answer and, once Stellar has it, what was paid for it. Returns the record."""
+    print(f"   {reply.choices[0].message.content[:60]}...")
+    record = wait_until_paid(gateway, token, reply.id)
+    print(
+        f"   AI cost {record['ai_cost']} + network fee {record['network_fee']} "
+        f"= {record['total']} {asset}"
+    )
+    if Decimal(record["fee_credit"]):
         print(
-            f"   AI cost {record['ai_cost']} + network fee {record['network_fee']} "
-            f"= {record['total']} {asset}"
+            "   Credit from an earlier payment, which cost less than estimated, "
+            f"lowered this fee by {record['fee_credit']}"
         )
-        if Decimal(record["fee_credit"]):
-            print(
-                "   Credit from an earlier payment, which cost less than estimated, "
-                f"lowered this fee by {record['fee_credit']}"
-            )
-        print(f"   {record['explorer_url']}")
+    print(f"   {record['explorer_url']}")
+    return record
+
+
+def show_answer_paid_in_xlm(gateway: str, token: str, customer: Customer, config: dict) -> None:
+    """Steps 5 and 6. A price that is missing or old must not end the demonstration."""
+    if "XLM" not in [asset["code"] for asset in config["assets"]]:
+        print(
+            "5. Left out the payment in XLM (steps 5 and 6): when the gateway started, "
+            "Stellar's price feeds gave it no recent price for XLM."
+        )
+        return
+    link = customer.approve(XLM_GRANT_UNITS, SEVEN_DAYS_IN_LEDGERS, in_xlm=True)
+    print(f"5. Allowed the gateway to take up to 0.50 XLM for seven days\n   {link}")
+    try:
+        reply = ask(openai_client(gateway, token), XLM_QUESTION, pay_in="XLM")
+    except openai.APIStatusError as error:
+        if error.code != "price_unavailable":
+            raise
+        print(f"6. Asked to pay in XLM and was refused: {error.body['message']}")
+        return
+    print(f"6. Asked: {XLM_QUESTION}")
+    record = show_payment(gateway, token, reply, "XLM")
+    print(
+        f"   Price used: 1 XLM = {record['asset_usd']} dollars, which the price feed on Stellar "
+        f"published at {record['rate_time']}"
+    )
 
 
 def show_refusal(gateway: str, token: str, step: int) -> None:
@@ -171,9 +218,12 @@ def openai_client(gateway: str, token: str) -> openai.OpenAI:
     return openai.OpenAI(base_url=f"{gateway}/v1", api_key=token, max_retries=0)
 
 
-def ask(client: openai.OpenAI, question: str):
+def ask(client: openai.OpenAI, question: str, pay_in: str | None = None):
+    """Ask one question. Without an asset to pay in, the gateway takes its dollar."""
     return client.chat.completions.create(
-        model="demo-model", messages=[{"role": "user", "content": question}]
+        model="demo-model",
+        messages=[{"role": "user", "content": question}],
+        extra_headers={"X-Payment-Asset": pay_in} if pay_in else None,
     )
 
 
@@ -189,8 +239,9 @@ def main() -> None:
         except FileNotFoundError:
             raise SystemExit("There is nothing to cancel yet. Run python3 demo.py first.") from None
         with say_if_still_open():
-            link = Customer(json.loads(saved)).cancel()
-        print(f"Cancelled directly on Stellar, without the gateway:\n{link}")
+            links = Customer(json.loads(saved)).cancel()
+        print("Cancelled directly on Stellar, without the gateway, in dollars and in XLM:")
+        print("\n".join(links))
     else:
         run_demo(f"http://localhost:{load_settings().port}", options.keep_grant)
 
