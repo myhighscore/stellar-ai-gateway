@@ -233,6 +233,20 @@ async function allowance() {
     return [granted, paid, cancelled];
   });
   await test('FR-18b', 'The usage row has the usual columns and adds up', () => checkUsageRow(page));
+
+  await test('FR-8', 'Cancel without the gateway, and keep seeing the result', async () => {
+    const granted = await allow(page, '0.10');
+    await page.route(`${PAGE}/**`, (route) => route.abort());
+    await notice(page, 'The gateway cannot be reached');
+    await page.click('#cancel');
+    const cancelled = await notice(page, REMOVED);
+    await page.waitForTimeout(6000); // the page asks the gateway again every five seconds
+    const shown = await page.textContent('#notice');
+    check(shown.startsWith(REMOVED), `now the page says "${shown}"`);
+    await page.unroute(`${PAGE}/**`);
+    await shows(page, 'cap', '0.00');
+    return [granted, cancelled];
+  });
 }
 
 const suites = { 'smart-account': smartAccount, 'remove-midway': removeMidway, allowance };

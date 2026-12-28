@@ -176,8 +176,8 @@ async function refresh() {
     // Old numbers stay visible but faded, so they are not mistaken for current ones.
     account.classList.add('stale');
     if (error.status === 401) signOut();
-    // Saying it again would cover the result of removing access, which needs no gateway.
-    else if (usesSmartAccount() && alreadySaid) return;
+    // Saying it again would cover the result of cancelling, which needs no gateway.
+    else if (alreadySaid) return;
     notify(error.message, { problem: true });
   }
 }
