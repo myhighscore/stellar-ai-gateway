@@ -20,10 +20,13 @@ Run in one cloud Linux session (Python 3.13.18, Node 22.24.0, Google Chrome for 
 | The page with a smart account: `node page.mjs` in `tests/browser`, with Chrome's simulated passkey device | `df3bdb9` | All 11 checks pass |
 | The same with `remove-midway`: an unpaid answer blocks its wallet, and no other, until it is paid | `df3bdb9` | All 5 checks pass |
 | The page with an allowance: `node page.mjs allowance` | `df3bdb9` | All 3 checks pass |
+| The gateway killed five times, at different moments around a payment from a smart account | `df3bdb9` | Five answers, five payments, and the account lost exactly the sum of the five totals |
 | [L2_PASSKEY_TEST.md](L2_PASSKEY_TEST.md), steps 4 to 21, with the same simulated device | `df3bdb9` | Pass. Every quoted sentence is what the page shows |
 | The recipient policy built again from OpenZeppelin's commit `bb10b0a` | | Its hash equals that of the program on testnet |
 
 One earlier run, on `ece9c6c`, stopped because Stellar's server was busy. The same command run again paid the open answer first and finished. Since `26cca6f` the programs ask a busy server again by themselves.
+
+In a later run, one payment did not reach Stellar's ledger, and we stopped the gateway while it was waiting. After the restart it waited until that transaction had expired. Then it sent one new payment, which went through: [49f648bd…](https://stellar.expert/explorer/testnet/tx/49f648bdad39fd82813a6a2db2df3cb64af687fc0d80f3665dcd9d1ea12ee025).
 
 Layer 2 tests, with their names from `requirements/TEST_CASES.md`:
 
