@@ -1,6 +1,6 @@
 # Architecture: pay-as-you-go AI gateway on Stellar
 
-Version 1, 26 December 2026, written before the build. Layers 1 and 2 are built. On 28 December 2026, this document was brought into line with them; Layer 3 is still only a design here. It follows `REQUIREMENTS.md` (the FR and NFR numbers) and `DEVELOPER_REQUIREMENTS.md` (called **DEV** below).
+Version 1, 26 December 2026, written before the build. Layers 1 and 2 are built. On 28 December 2026, this document was brought into line with them; Layer 3 is built on the branch `layer3`, for the allowance only, and sections 3.5, 4.2, 4.3 and 10 say what its code does. No tester has run it yet. It follows `REQUIREMENTS.md` (the FR and NFR numbers) and `DEVELOPER_REQUIREMENTS.md` (called **DEV** below).
 
 **Words used.** *Unit*: the smallest amount of an asset, 0.0000001. *Stroop*: the same thing for XLM, the coin that pays Stellar's fees. *Ledger*: one Stellar block, about 5 seconds. *Simulate*: ask a Stellar server what a transaction would do and cost, without sending it. *Passkey*: a key locked in a phone or laptop, used by fingerprint, face or PIN. *Cap*: the most the user lets us take.
 
@@ -278,6 +278,8 @@ sequenceDiagram
 
 Only the price changes. The payment call is the same one, with a different `asset`.
 
+As built: EURC and XLM can be paid only with `PAYMENT_METHOD=allowance`. With a smart account the gateway uses `FixedRates` and offers only the dollar, because the page's code for budgets removes every other rule of the gateway (see [DECISIONS.md](../DECISIONS.md)).
+
 ```mermaid
 sequenceDiagram
   participant A as User's app
@@ -307,8 +309,12 @@ sequenceDiagram
 
 | Step | What can go wrong | What happens |
 |---|---|---|
-| First price | Stale, missing, dated in the future, or sources disagree | Refused before the model runs. USDC still works |
-| Second price | Stale after the answer was served | The earlier price is used and its time is recorded. This is the option you chose |
+| Start | No feed answers when the gateway starts | It starts with `FixedRates`, offers only the dollar until the next start, and the 400 for another asset says why |
+| Any price | The server answers slowly | Prices are asked through a client of their own, with a limit of 2 seconds and no second try. After that the price counts as missing. Only the two reads at the start use the patient client |
+| First price | Stale (older than `PRICE_MAX_AGE_SECONDS`, 900), missing, more than 60 seconds in the future, not above zero, or the two XLM prices are more than 2% of the lower one apart (RedStone's at most 25 hours old) | Refused with 503 `price_unavailable` before the model runs. The dollar still works: it never needs a feed, and without a fresh price its fee uses the fixed XLM price of `config/prices.json` |
+| First price | Accepted | It is fixed for this request (`Cover`), and saved in the billing row together with the answer: `asset_usd`, `xlm_usd`, `rate_time` |
+| Second price | Stale or missing after the answer was served | The saved price is used and its time stays recorded, also after a restart. This is the option you chose |
+| Second price | Fresh | The AI cost in EURC or XLM is worked out again from the row's tokens at the new price, and the row gets the new price. A row in dollars keeps its AI cost |
 | Charge | The price rose more than 5% in between | It may exceed the cap. Then 3.3 applies |
 
 ## 4. Interfaces
@@ -396,7 +402,7 @@ class RateSource(Protocol):
 
 - **Adding a model** from a company we already support: one entry in `config/prices.json`.
 - **Adding a company:** one new file with `complete`, and one line in the provider list.
-- `RateSource` has two versions: `FixedRates` (Layers 1 and 2) and `OracleRates` (Layer 3).
+- `RateSource` has two versions: `FixedRates` (Layers 1 and 2; it raises `PriceUnavailable` for anything but a dollar) and `OracleRates` (Layer 3, allowance only).
 
 ### 4.3 HTTP endpoints
 
@@ -406,9 +412,9 @@ Request and response shapes are in DEV section 4 and stay as they are, except wh
 |---|---|---|---|
 | `POST /auth/challenge` | no | Get a message to sign | none |
 | `POST /auth/token` | no | Swap the signature for a token | none |
-| `POST /v1/chat/completions` | yes | Ask a model | none |
+| `POST /v1/chat/completions` | yes | Ask a model | Layer 3 adds the header `X-Payment-Asset`; without it the dollar pays. An asset that is not offered gets 400 |
 | `GET /v1/models` | no | List usable models | none |
-| `GET /v1/usage` | yes | Balance, cap, records | Layer 3 adds `?asset=XLM`; the default is unchanged |
+| `GET /v1/usage` | yes | Balance, cap, records | Layer 3 adds `?asset=XLM`; the default is unchanged. Balance, cap and unpaid amount are in that asset, and the records list every asset |
 | `GET /config` | no | Public settings for the page | adds `receiver_address` |
 | `GET /healthz` | no | Is it running? | none |
 | `POST /demo/fund` | no | Test dollars, demo mode only | none |
@@ -614,21 +620,23 @@ You have already made these, and they are not reopened here: Python gateway, sig
 
 | Component | Layer 1 | Layer 2 | Layer 3 |
 |---|---|---|---|
-| `main` | New | Changed: one more choice of payment method | Changed: picks the oracle rates |
+| `main` | New | Changed: one more choice of payment method | Changed: picks the oracle rates, builds the list of assets, reads the header `X-Payment-Asset` and `?asset=` |
 | `auth` | New | Untouched | Untouched |
-| `chat` | New | Untouched | Changed: reads the asset header, adds the 5% margin |
+| `chat` | New | Untouched | Changed: takes the asset from `main`, and passes the price agreed at acceptance on to the record |
 | `providers` | New | Untouched | Untouched |
-| `billing` | New | Untouched | Changed: falls back to the earlier price if the new one is stale |
-| `rates` | New: fixed rate | Untouched | Changed: adds `OracleRates` |
+| `billing` | New | Untouched | Changed: fixes the price at acceptance, adds the 5% margin, saves the price with the answer, and falls back to it if the new one is stale |
+| `rates` | New: fixed rate | Untouched | Changed: adds `OracleRates`. `FixedRates` now refuses EURC and XLM |
 | Payment interface | New | Untouched | Untouched |
 | `AllowancePayment` | New | Untouched | Changed: keeps back the XLM an account must hold |
 | `SmartAccountPayment` | absent | New | Untouched: already takes an asset |
 | `store` | New | Changed: two more tables | Untouched |
-| Page core | New | Untouched | Changed: asset selector |
-| Page permission module | New: allowance | New second version; the first is untouched | Changed: grant per asset |
-| `demo.py` | New | Changed: Layer 2 checks | Untouched |
+| Page core (`index.html`, `main.js`, `stellar.js`, `gateway.js`, `style.css`) | New | Untouched | Changed: the selector **Pay in**, the price in the usage table, a trustline for EURC |
+| Page permission module | New: allowance | New second version; the first is untouched | Untouched: `approve` goes to the contract of the chosen asset, so each asset has its own cap |
+| `demo.py` | New | Changed: Layer 2 checks | Changed: one line of its usage text |
 
-**Cutting a layer.** Layer 2 only adds files and two unused tables, so setting `PAYMENT_METHOD=allowance` gives back Layer 1. Layer 3 edits a few shared files, so it is built on its own branch and merged only when it passes. USDC then still takes the fixed-rate path if no oracle is set.
+Layer 3 also changed four files that are not in this table: `gateway/settings.py` with `.env.example` (`PRICE_MAX_AGE_SECONDS`), `customer/simulated.py` (a permission and one paid answer in XLM, and the cancel closes both permissions), `tools/testnet.py` (a EURC trustline on the receiving account) and `tools/prove.py` (the proof of the cap names its asset, the dollar).
+
+**Cutting a layer.** Layer 2 only adds files and two unused tables, so setting `PAYMENT_METHOD=allowance` gives back Layer 1. Layer 3 edits a few shared files, so it is built on its own branch and merged only when it passes. With a smart account, or when no feed answers at the start, the gateway takes the fixed-rate path and offers only the dollar.
 
 ## 11. Requirements coverage
 

@@ -1,6 +1,6 @@
 # Developer requirements: pay-as-you-go AI gateway on Stellar
 
-Version 1, 26 December 2026. Companion to `REQUIREMENTS.md`; the FR and NFR numbers match. On 28 December 2026, the sections on Layers 1 and 2 were brought into line with the code. Sections 12 and 14 stay as they were written, as the plan and the research of 26 December. Written for the two founders and for a Claude Code session with no other context.
+Version 1, 26 December 2026. Companion to `REQUIREMENTS.md`; the FR and NFR numbers match. On 28 December 2026, the sections on Layers 1 and 2 were brought into line with the code, and then those on Layer 3 (4.2, 4.3, 4.5, 5.2, 5.3, 6.4, 10.2, 10.3), which is built on the branch `layer3` for the allowance only and has not been tested independently. Sections 12 and 14 stay as they were written, as the plan and the research of 26 December. Written for the two founders and for a Claude Code session with no other context.
 
 **Status labels.** *Confirmed*: read in a primary source. *Unconfirmed*: test it before relying on it. "Decision:" marks an engineering choice the founders can overrule.
 
@@ -155,7 +155,7 @@ A challenge lasts five minutes and works once. A token lasts seven days and is s
 | `stream` | Only `false` or absent |
 | Anything else | Refused with `unsupported_parameter`, naming the field |
 
-Header `X-Payment-Asset` chooses the asset: `USDC` (default), or `EURC` or `XLM` in Layer 3.
+Header `X-Payment-Asset` chooses the asset. Without it, the gateway's dollar pays: `DUSD` in demo mode, `USDC` otherwise. In Layer 3, `EURC` and `XLM` are offered too, with `PAYMENT_METHOD=allowance` and only if the price feed answered when the gateway started. `GET /config` lists the assets offered now. Any other value gets 400 `invalid_request` before anything else is done, and the message lists the assets offered.
 
 Response (standard OpenAI shape, plus header `X-Gateway-Request-Id`):
 ```json
@@ -172,7 +172,7 @@ Response (standard OpenAI shape, plus header `X-Gateway-Request-Id`):
 | Request | Returns |
 |---|---|
 | `GET /v1/models` | `{"object":"list","data":[{"id":"demo-model","object":"model","owned_by":"demo (simulated)","input_usd_per_million":"0.10","output_usd_per_million":"0.50"}]}`. Lists only models that can be used now |
-| `GET /v1/usage` (token) | `{"address":"G...","payer":"G...","asset":"USDC","balance":"4.9995281","cap_remaining":"0.0995281","expires_ledger":null,"unpaid":null,"records":[...]}`. `unpaid` is a decimal string or null. Latest 50 records, in the public form shown in 5.2 |
+| `GET /v1/usage` (token) | `{"address":"G...","payer":"G...","asset":"USDC","balance":"4.9995281","cap_remaining":"0.0995281","expires_ledger":null,"unpaid":null,"records":[...]}`. `unpaid` is a decimal string or null. Latest 50 records, in the public form shown in 5.2. Layer 3: `?asset=XLM` or `?asset=EURC` gives `balance`, `cap_remaining`, `expires_ledger` and `unpaid` in that asset, with the same check as the header. Without it they are in the dollar. `records` always lists the answers in every asset. The XLM `balance` leaves out what the account must keep |
 | `GET /config` | Public settings: `network_passphrase`, `rpc_url`, `gateway_address`, `payment_method`, `demo_mode`, `receiver_address`, `friendbot_url`, and `assets` (code, contract, issuer). In Layer 2 also `account_wasm_hash`, `webauthn_verifier`, `ed25519_verifier`, `spending_limit_policy` and `recipient_policy`. The last is never null: there is no setting that switches the recipient limit off |
 | `GET /healthz` | `{"status":"ok"}` |
 | `POST /demo/fund` (demo mode only) | Body `{"address":"G... or C..."}`. Sends 5 DUSD; returns `{"tx_hash":"..."}`. A `G...` address must already have a trustline |
@@ -196,10 +196,10 @@ Same shape as OpenAI's: `{"error": {"message": "...", "type": "...", "code": "..
 | 402 | `insufficient_balance` | The balance of the paying account is too small; the message names that account by its first and last four characters |
 | 402 | `unpaid_balance` | An earlier answer is unpaid and could not be collected; the message gives the AI cost and the highest network fee |
 | 413 | `request_too_large` | Body over 16 KB |
-| 429 | `previous_charge_pending` | The last charge has not settled after a 15-second wait, or three requests of this wallet are waiting already; `Retry-After: 5` |
-| 502 | `provider_error` | The model call failed, or the answer is not JSON; nothing is charged |
+| 429 | `previous_charge_pending` | An earlier request of this wallet is still being answered, its charge has not settled after a 15-second wait, or three requests of this wallet are waiting already; `Retry-After: 5`. The message names no payment, because a wallet that never paid gets it too while its first answer is being written |
+| 502 | `provider_error` | The model call failed, the answer is not JSON, or it is JSON with holes (no token counts, a choice without a message, `content` null); a `failed` row, and nothing is charged |
 | 503 | `stellar_unavailable` | Balance or cap cannot be read; no model is called |
-| 503 | `price_unavailable` | Layer 3: price too old or sources disagree |
+| 503 | `price_unavailable` | Layer 3: the price of EURC or XLM is missing, too old, from the future, or the two XLM prices disagree; no model is called, and the message says that the dollar can still pay |
 
 ## 5. Pricing and billing
 
@@ -240,7 +240,7 @@ Prices are US dollars per million tokens. Both real models cost more for very lo
   "fee_actual_stroops": 21000, "error": null
 }
 ```
-The public form shows amounts as decimal strings (`ai_cost`, `network_fee`, `total`) and adds `explorer_url`. Prompts and answers are never stored.
+The public form shows amounts as decimal strings (`ai_cost`, `network_fee`, `total`) and adds `explorer_url`. `asset_usd` and `xlm_usd` are decimal strings in both forms. `rate_time` is kept as the feed's time in seconds, and the public form gives it as text like `created_at` (`"2026-12-28T22:40:00Z"`), or null for the fixed rate. The row holds the price fixed at acceptance until the charge, and then the price that was charged with. Prompts and answers are never stored.
 
 ### 5.3 Arithmetic
 
@@ -255,6 +255,8 @@ total       = ai_cost + fee_units
 ```
 
 - Round up once for each part, never in between. In Layers 1 and 2, `asset_usd` is 1 and `xlm_usd` is `xlm_usd_fixed`.
+- Layer 3: for a dollar, `asset_usd` is still 1, and `xlm_usd` is the feed's price if it is fresh and `xlm_usd_fixed` if not. For EURC and XLM both come from the feed.
+- Layer 3: the price is fixed when the request is accepted and saved with the answer. At the charge it is read again, and for EURC and XLM `ai_cost` is worked out again from the row's tokens. If no usable price comes then, or the price table has changed since, the saved price is used.
 - After payment, convert `fee_estimate - fee_actual` to units, rounded **down**, and carry it as credit for that wallet and asset (FR-11). Unused credit carries on.
 - When `asset` is XLM, `asset_usd` equals `xlm_usd`, so the fee needs no conversion.
 
@@ -276,6 +278,7 @@ max_input  = UTF-8 bytes of all message content + 16 per message + 64
 worst_case = cost(max_input, 0 cached, max_completion_tokens) + fee(max_fee_stroops)
 allow only if min(balance, cap_remaining) >= worst_case
 ```
+For EURC and XLM, `worst_case` is multiplied by 1.05 and rounded up (6.4). For XLM, `balance` is without the reserve that the account must keep.
 The 16 and 64 cover hidden formatting tokens and are my estimate. *Unconfirmed*: log a warning whenever a real count exceeds `max_input`.
 
 ### 5.4 States and avoiding double charges
@@ -427,17 +430,19 @@ Interface: [SEP-40](https://github.com/stellar/stellar-protocol/blob/master/ecos
 | Need | Testnet contract | Call |
 |---|---|---|
 | XLM/USD | Reflector external feed `CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63` | `lastprice(Asset::Other("XLM"))` |
-| EUR/USD | Reflector fiat feed `CCSSOHTBL3LEWUCBBEB5NJFC2OKFRC74OWEIJIZLRJBGAAU4VMU5NV4W` | `lastprice(Asset::Other("EUR"))` |
-| XLM/USD second source (FR-21) | RedStone adapter `CBIHT4HVRIT5OMVLSXZ44J2ZAXYBDDGOSCN3LTN2DOC6SWHDS5IP6BK3` | Check its interface first |
+| EURC/USD | The same Reflector feed. As built, the fiat feed `CCSSOHTBL3LEWUCBBEB5NJFC2OKFRC74OWEIJIZLRJBGAAU4VMU5NV4W` is not used | `lastprice(Asset::Other("EURC"))` |
+| XLM/USD second source (FR-21) | RedStone adapter `CBIHT4HVRIT5OMVLSXZ44J2ZAXYBDDGOSCN3LTN2DOC6SWHDS5IP6BK3` | `read_price_data_for_feed("XLM")`: 8 decimals, time in milliseconds. It has no `decimals()` |
 
 - Read `decimals()` and `base()` from the contract; do not hard-code them. Price = `price / 10^decimals`.
 - Reflector [updates every 5 minutes](https://github.com/reflector-network/reflector-contract). Refuse a price older than `PRICE_MAX_AGE_SECONDS` (default 900) or dated in the future by more than 60 seconds.
 - RedStone may go [12 to 24 hours](https://developers.stellar.org/docs/data/oracles/oracle-providers) between updates when prices are calm, so use a 25-hour limit for the second source only.
-- **Decision:** one EURC is valued as one euro.
+- **Decision, changed in ARCHITECTURE.md section 9 and built so:** EURC is charged at the feed's own price for EURC, not as one euro. One feed then serves both assets. On 28 December that price was 1.067 dollars.
+- The second source checks XLM only. The two prices may differ by at most 2% of the lower one. RedStone's price is never charged.
+- The age of a price is measured by this computer's clock. Prices are not cached. They are asked through a client with a 2-second limit and no second try. If the feed does not answer when the gateway starts, only the dollar is offered until the next start.
 - **Decision:** add 5% to the highest possible cost for EURC and XLM, because the price can move before the charge.
 - USDC charges use the live XLM rate for the fee when it is fresh, and the fixed rate otherwise.
-- With smart accounts, each asset needs its own rule and daily limit.
-- *Unconfirmed*: that these testnet feeds are updating and list these symbols. Task D1 checks this before any other Layer 3 work.
+- With smart accounts, each asset would need its own rule and daily limit. **Not built:** with `PAYMENT_METHOD=smart_account` only the dollar is offered, and Layer 2 has no rule per asset ([DECISIONS.md](../DECISIONS.md)).
+- *Confirmed* on testnet on 28 December (task D1): the feeds are updating, Reflector lists XLM and EURC, and RedStone lists XLM.
 
 ## 7. Data storage
 
@@ -461,7 +466,7 @@ The chain is the only truth for balances and caps; never store them. The simulat
 | FR-1 | **DR-1.1** `/v1/chat/completions` as in 4.2. **DR-1.2** `examples/chat.py` uses the official `openai` package with only `base_url` and `api_key` changed |
 | FR-2 | **DR-2.1** Three adapters return `(text, finish_reason, usage)`. **DR-2.2** OpenAI: `reasoning_effort="none"`. Anthropic: `thinking={"type":"disabled"}`. Both avoid paying for hidden reasoning. **DR-2.3** A model is listed only if its key is set; the demo model is always listed. **DR-2.4** Demo answers begin with "[Simulated answer]" and records have `simulated: true` |
 | FR-3 | **DR-3.1** Verify with `Keypair.from_public_key(address).verify_message(message, signature)` ([SEP-53](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0053.md)). **DR-3.2** Mark the challenge used in the same database step that creates the token. **DR-3.3** 32 random bytes per token |
-| FR-4 | **DR-4.1** The page builds `approve` with the user as source and Varial's `signTransaction`. **DR-4.2** Default cap 0.10, expiry seven days; both editable |
+| FR-4 | **DR-4.1** The page builds `approve` with the user as source and Varial's `signTransaction`. **DR-4.2** Default cap 0.10, expiry seven days; both editable. In Layer 3 the page first offers 1.00 for XLM, because the network fee of one answer alone can be 0.1 XLM |
 | FR-5 | **DR-5.1** Arithmetic in 5.3, `Decimal` only. **DR-5.2** `AllowancePayment.charge` calls `transfer_from` |
 | FR-6 | **DR-6.1** Check in 5.3 before any provider call. **DR-6.2** If the chain cannot be read, refuse |
 | FR-7 | **DR-7.1** One lock per wallet, held until the charge is `paid` or `unpaid`. **DR-7.2** Collect earlier amounts first; otherwise 402 |
@@ -558,13 +563,13 @@ RECIPIENT_POLICY=CDG4KCV4A7WEV4RKGJMYCCBCGX7WMQN3H5VOT5UV4IMYJBPYYQE2SKIS
 PRICE_MAX_AGE_SECONDS=900
 ```
 
-The last two lines are for Layer 3 and are not in the file yet. An empty value means "not set", and the default applies. So an empty `RECIPIENT_POLICY=`, as in an `.env` from before FR-16, means our contract, not "no limit".
+The last two lines are for Layer 3. They are in the file on the branch `layer3`: 1 to 3600 seconds. An empty value means "not set", and the default applies. So an empty `RECIPIENT_POLICY=`, as in an `.env` from before FR-16, means our contract, not "no limit".
 
 In demo mode, DUSD takes the place of USDC and is labelled DUSD on the page. **Decision:** we issue DUSD ourselves so a fresh clone needs no website visit. Alternative: Circle's testnet USDC only, with a manual faucet step.
 
 ### 10.3 Testnet accounts
 - **Gateway account:** made by `demo.py` and funded with test XLM by Friendbot. It needs no trustline.
-- **Receiving account:** made by `demo.py`, with a trustline for DUSD and for USDC. Its key is in `data/receiver.json`, which the gateway never opens.
+- **Receiving account:** made by `demo.py`, with a trustline for DUSD and for USDC, and in Layer 3 one for EURC, which every start adds if it is missing. Without it, each payment in EURC would be refused after the answer. XLM needs none. Its key is in `data/receiver.json`, which the gateway never opens.
 - **Circle's testnet USDC:** by hand from [faucet.circle.com](https://faucet.circle.com/), 20 USDC per address every two hours. The page lists Stellar Testnet. Whether it gives **EURC** on Stellar is *unconfirmed*.
 
 ### 10.4 The one command

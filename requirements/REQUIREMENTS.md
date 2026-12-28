@@ -1,6 +1,6 @@
 # Requirements: pay-as-you-go AI gateway on Stellar
 
-Version 1, 26 December 2026. Companion document: `DEVELOPER_REQUIREMENTS.md`, which says how each item here is met. Layers 1 and 2 are built. On 28 December 2026, the text on them was brought into line with the code.
+Version 1, 26 December 2026. Companion document: `DEVELOPER_REQUIREMENTS.md`, which says how each item here is met. Layers 1 and 2 are built. On 28 December 2026, the text on them was brought into line with the code. Layer 3 is built on the branch `layer3`, for the allowance only, and has not been tested independently.
 
 **How to read this.** "Must" means the layer is not finished without it. "Should" means we try, and drop it at the cut line. "Decision:" marks a choice the engineer made that the founders did not; overrule any of them. Times are given in UTC and in Amman time (UTC+3), which we assume is the founders' time zone.
 
@@ -78,6 +78,8 @@ Layer 2 is a different way of paying, not an addition to the allowance. The user
 | FR-21 | Should | The XLM price is compared with a second source and refused if they disagree by more than 2%. | A test with two disagreeing prices results in a refusal. |
 
 In Layer 3 each asset has its own permission and its own cap. A single combined budget across assets is not offered.
+
+**As built on 28 December.** EURC and XLM can be paid only from an allowance (Layer 1). With a smart account only the dollar can be used: a budget per asset is not built. FR-20: the price is fixed when the request is accepted, read again at the charge, and the earlier one is used if the feed fails then. The dollar never waits for a price. If no feed answers when the gateway starts, it offers only the dollar until the next start. In demo mode the dollar is DUSD, not USDC.
 
 ## 5. Non-functional requirements
 
@@ -167,7 +169,7 @@ Wording for the README, to be trimmed to match what ships:
 - The one-command demo uses DUSD, a test dollar we issue ourselves on testnet. It is not Circle's USDC and has no value. The project can also be set to use Circle's testnet USDC.
 - The simulated customer in the demo is a script with its own throwaway key. The gateway never sees that key.
 - Prices for AI models are copied by hand from the providers' pages, with the date shown.
-- Until Layer 3, the XLM price used to convert the network fee is a fixed number in a settings file.
+- The XLM price used to convert the network fee is a fixed number in a settings file with a smart account, and with an allowance whenever the price feed gives no fresh one. Otherwise Layer 3 reads it from the feed.
 - We top up our AI provider accounts by hand.
 - The smart account and daily-budget contracts were written by OpenZeppelin and deployed by the Smart Account Kit team, not by us. These kits have not been publicly audited.
 - Testnet only. AI provider terms on resale would have to be settled before any commercial use.
