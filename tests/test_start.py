@@ -278,7 +278,10 @@ def test_our_own_gateway_is_recognised(settings, tmp_path):
     running = threading.Thread(target=server.run, args=([listener],))
     running.start()
     try:
-        assert demo.our_gateway_answers(listener.getsockname()[1])
+        port = listener.getsockname()[1]
+        assert demo.our_gateway_answers(port, settings.receiver_address)
+        # The gateway of another folder is paid at another address.
+        assert not demo.our_gateway_answers(port, Keypair.random().public_key)
     finally:
         server.should_exit = True
         running.join()
@@ -324,13 +327,14 @@ def test_a_port_that_is_in_use_is_left_alone(monkeypatch, another_program):
 def test_a_port_that_was_taken_after_we_looked(serve, another_program, monkeypatch, capsys):
     looks = iter([False])  # free the first time, and in use from then on
     monkeypatch.setattr(demo, "is_in_use", lambda port: next(looks, True))
-    with pytest.raises(SystemExit, match="The gateway did not start. The reason is above."):
+    said = "The gateway did not start. The reason is above. Another program took port .* PORT"
+    with pytest.raises(SystemExit, match=said):
         serve("raise SystemExit(1)", another_program)
     assert "The page is at" not in capsys.readouterr().out
 
 
 def test_a_gateway_that_ends_by_itself_is_noticed(serve, monkeypatch, capsys):
-    monkeypatch.setattr(demo, "our_gateway_answers", lambda port: True)
+    monkeypatch.setattr(demo, "our_gateway_answers", lambda port, receiver: True)
     with pytest.raises(SystemExit, match="The gateway has ended"):
         serve("")
     assert "The page is at" in capsys.readouterr().out
@@ -338,7 +342,7 @@ def test_a_gateway_that_ends_by_itself_is_noticed(serve, monkeypatch, capsys):
 
 def test_a_gateway_that_localhost_does_not_reach_is_given_up(serve, monkeypatch):
     """Such as with another address of this computer as HOST in .env."""
-    monkeypatch.setattr(demo, "our_gateway_answers", lambda port: False)
+    monkeypatch.setattr(demo, "our_gateway_answers", lambda port, receiver: False)
     monkeypatch.setattr(demo, "START_SECONDS", 1)
     with pytest.raises(SystemExit, match="HOST in .env"):
         serve("import time; time.sleep(30)")
