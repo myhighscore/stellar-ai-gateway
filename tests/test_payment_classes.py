@@ -7,7 +7,7 @@ from stellar_sdk import Keypair
 from stellar_sdk.exceptions import ConnectionError as StellarConnectionError
 from stellar_sdk.soroban_rpc import SendTransactionStatus
 
-from gateway.payments.allowance import AllowancePayment
+from gateway.payments.allowance import TRANSACTION_LIFETIME_SECONDS, AllowancePayment
 from gateway.payments.base import ChargeResult, PaymentRefused, PaymentUnavailable
 from gateway.payments.smart_account import SmartAccountPayment
 from gateway.store import Store
@@ -157,8 +157,10 @@ def test_an_unknown_payment_is_pending_until_stellars_clock_passes_its_expiry(pa
 
 
 def test_never_call_a_payment_expired_when_stellar_forgot_that_time(payment, rpc):
-    valid_until = rpc.oldest - 1
-    assert payment.resolve("ab" * 32, valid_until).status == "pending"
+    """From the moment it was signed it could enter a ledger, not only when it expired."""
+    signed_with_the_oldest_ledger = rpc.oldest + TRANSACTION_LIFETIME_SECONDS
+    assert payment.resolve("ab" * 32, signed_with_the_oldest_ledger - 1).status == "pending"
+    assert payment.resolve("ab" * 32, signed_with_the_oldest_ledger).error == "expired"
 
 
 def test_without_xlm_for_the_fee_the_answer_stays_owed(paying_gateway, rpc, wallet):  # A-PAY-12

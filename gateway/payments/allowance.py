@@ -104,9 +104,11 @@ class AllowancePayment:
 
         if found.status == GetTransactionStatus.NOT_FOUND:
             expired = found.latest_ledger_close_time > valid_until + EXPIRY_MARGIN_SECONDS
-            # The server forgets old ledgers (about seven days). If it no longer covers
-            # this payment, "not found" proves nothing, so never charge again.
-            still_covered = found.oldest_ledger_close_time <= valid_until
+            # The server forgets old ledgers (about seven days). The payment can be in any ledger
+            # since it was signed. If the server no longer has all of those, "not found" proves
+            # nothing, so never charge again.
+            signed_at = valid_until - TRANSACTION_LIFETIME_SECONDS
+            still_covered = found.oldest_ledger_close_time <= signed_at
             if expired and still_covered:
                 return ChargeResult("failed", None, error="expired")
             return pending
