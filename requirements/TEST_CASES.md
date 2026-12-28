@@ -266,7 +266,7 @@ If the faucet gives no EURC, mark the EURC part Blocked and say in the README th
 | NFR-7b | M | Run it with a version of Node that is too old, or none | It names what is missing and how to install it | Pass |
 | NFR-8a | M | Disconnect from the internet and run `python3 demo.py --test` | All pass | Pass |
 | NFR-9a | M | Read the README and try to confirm every claim | Each is true today, or listed as mocked, manual or unfinished | Blocked: the README was still being changed |
-| NFR-10a | M | Set the passphrase to `Public Global Stellar Network ; September 2015` and start | Refuses to start, and says it is testnet only | Pass. With that passphrase `--prove-cap` ends in a traceback instead, and sends nothing |
+| NFR-10a | M | Set the passphrase to `Public Global Stellar Network ; September 2015` and start | Refuses to start, and says it is testnet only | Pass, also for `--prove-cap`, `--prove-cancelled` and `--prove-recipient` at `2cbbe33`. At `5a1222c`, `--prove-cap` ended in a traceback with that passphrase, and sent nothing |
 | NFR-10b | M | Keep the testnet passphrase, but point `RPC_URL` at a mainnet server | Refuses to start | Pass, with a local stand-in for a mainnet server |
 
 **Secret scan**
@@ -448,6 +448,7 @@ One row per testing session.
 | 28 Dec 2026, 18:32 to 19:29 | Second round: the smoke test and Layer 2 again, a busy or broken testnet, and attempts to break the page and the payments. `654e8da`, `5a1222c`, `750c075` and `56c4412` | C | 54 / 10 / 0 / 0 | NFR-6a, BUSY-3 to BUSY-6, BREAK-8 to BREAK-10, BREAK-13, BREAK-14 |
 | 28 Dec 2026, 18:32 to 19:26 | Second round: Layer 1 and security again, start and stop on a strange computer, and the code broken on purpose. `654e8da`, `5a1222c` and `56c4412` | D | 67 / 14 / 0 / 0 | BREAK-OWN, NFR-6a, START-6, START-8, START-11 to START-15, START-19, START-21, START-22, START-24, START-30 |
 | 28 Dec 2026, 20:27 to 21:06 | Third round: is what the page says true, also on a busy testnet? `4590991` | E | 22 / 20 / 0 / 0 | BREAK-11, BUSY-4, BUSY-5, BREAK-E1 to BREAK-E12, BREAK-E15, BREAK-E19, BREAK-E21, BREAK-E22, BREAK-E26 |
+| 28 Dec 2026, 21:08 to 21:29 | Fourth round: start and stop on a strange computer again, an update from Layer 1, and the code broken on purpose. `2cbbe33` | F | 30 / 10 / 0 / 0 | START-21, START-F2 to START-F6, START-F10, START-F12, BREAK-OWN, BREAK-OWN-2 |
 
 The testers are AI agents, the quality managers in [PLAN.md](../PLAN.md). None of them wrote the code. Each worked alone, in clones of its own, on one cloud computer with Linux, Python 3.13, Node 22 and Chrome, against Stellar testnet and with the demo model.
 
@@ -463,13 +464,13 @@ The testers are AI agents, the quality managers in [PLAN.md](../PLAN.md). None o
 | 8 Submission | 0 | 0 | 8 | 0 | 8 |
 | 9 Automated tests | 56 | 0 | 0 | 8 | 64 |
 | **Planned tests** | **142** | **1** | **15** | **18** | **176** |
-| 12 Checks that are not in the plan | 109 | 37 | 0 | 0 | 146 |
+| 12 Checks that are not in the plan | 134 | 34 | 0 | 0 | 168 |
 
 - **Blocked:** 8 rows wait for the last commit (section 8). The other 7 need a provider key, the Varial extension, more than 24 hours, or a finished README.
 - **Cut:** 16 rows belong to Layer 3, which is not built. FR-11b and FR-16c apply only if a feature was dropped, and neither was.
-- **Payments:** in the second and the third round no answer was paid twice, and no payment was lost. Tester C compared 159 paid rows with Stellar: 159 transfers, and 0.5485610 DUSD on both sides. Tester E did the same with 48 rows and 48 transfers.
+- **Payments:** in the second and the third round no answer was paid twice, and no payment was lost. Tester C compared 159 paid rows with Stellar: 159 transfers, and 0.5485610 DUSD on both sides. Tester E did the same with 48 rows and 48 transfers. In the fourth round, two answers that were open when the gateway was killed were paid once each.
 
-**Open faults: 38 rows, 1 of them in the plan.** The worst come first.
+**Open faults: 35 rows, 1 of them in the plan.** The worst come first.
 
 | Fault | Tests | State |
 |---|---|---|
@@ -477,18 +478,20 @@ The testers are AI agents, the quality managers in [PLAN.md](../PLAN.md). None o
 | After signing out in the middle of a step, the next wallet in that tab sees the first one's result, question and answer | BREAK-E5, BREAK-E26 | Being fixed |
 | The page shows a daily budget of 0.00, without a notice, while one is open on Stellar | BUSY-5, BREAK-11, BREAK-E3, BREAK-E4, BREAK-E15 | Being fixed |
 | "Nothing was granted" or "Not cancelled", although an earlier step can still arrive, or has | BREAK-E21, BREAK-E22 | Being fixed |
-| Another user of the same computer can read the testnet keys in the moment in which they are made | START-24 | Being fixed |
+| `demo.py` deletes the files in a folder that a linked `.venv` leads to | START-F6 | Corrected in `1d43721` |
+| `--cancel` says that there is nothing to cancel while a permission is open (Python 3.14, files of another user) | START-F4 | Corrected in `bd1710e` |
 | The gateway stands still for everybody when one wallet sends 45 questions at once | EXTRA-5 | Corrected in `0b9d48a` |
 | "Cancelled" or "There was nothing to remove" is on the page while another budget is open: of another tab, account, layer or gateway key | BREAK-E2, BREAK-E6 to BREAK-E8, BREAK-E11 | BREAK-E2, BREAK-E7, BREAK-E11: known limit. BREAK-E6, BREAK-E8: being fixed |
 | Refusals that name a wrong cause, a wrong account or a wrong amount | NFR-6a, BUSY-4, EXTRA-19 | Corrected in `7fed9c0` |
-| `demo.py` ends in a traceback, or gives advice that does not help: started twice, after `kill -9`, with an old `.venv`, with files of another user, or with an unusual port or setting | START-6, START-8, START-11 to START-15, START-19, START-21, START-22, START-30 | Being fixed |
-| The automated tests do not notice 30 of 76 changes that break the code | BREAK-OWN | Being fixed |
+| The automated tests do not notice 2 of 30 earlier and 9 of 33 new changes that break the code | BREAK-OWN, BREAK-OWN-2 | BREAK-OWN: open. BREAK-OWN-2: corrected in `7d6621e` for three of the nine, the worst among them |
+| After an update from Layer 1, a second gateway can start beside the old one, and `data/` stays open to other users of the computer | START-F2, START-F3 | Known limit |
+| `demo.py` ends in a traceback or an error of npm: a file named `.venv`, a database of another user, damaged lock files, or `kill -9` during npm | START-21, START-F5, START-F10, START-F12 | START-21: corrected in `1d43721`. START-F5, START-F10, START-F12: open |
 | Smaller false sentences: who can remove access, whether it is still open, and whether the gateway accepted a budget | BREAK-E10, BREAK-E12, BREAK-E19 | BREAK-E10, BREAK-E19: being fixed. BREAK-E12: known limit |
 | Each new budget starts its own 24 hours, so two in one day allow more than one of them says | BREAK-E9 | Known limit |
 | An AI company's answer that is not JSON gives error 500, not 502 | EXTRA-27 | Corrected in `1e500a0` |
 | A second tab waits for a transaction that can never arrive | BREAK-10 | Known limit |
 
-"Being fixed" means that no result after the fix is in this file yet. "Corrected in" means that the engineer who merged the correction, an AI agent too, tested it again at `57820be`, but none of the testers did. So these rows still count as failed. For the START rows and BREAK-OWN the code was changed up to `2cbbe33`, and they are being tested again. For the page it was changed after `4590991`. "Known limit" means that it stays as it is. [DECISIONS.md](../DECISIONS.md#layer-2-the-page) names these limits, except BREAK-E12: there the page warns of access that is already gone.
+"Being fixed" means that no result after the fix is in this file yet. "Corrected in" means that the engineer who merged the correction, an AI agent too, tested it again at `57820be`, but none of the testers did. So these rows still count as failed. For START-21, START-F4, START-F6 and BREAK-OWN-2, "corrected in" means only that the commit has the correction and an automated test for it. For the page the code was changed after `4590991`. "Open" means that no commit up to `69a8ece` corrects it. "Known limit" means that it stays as it is. [DECISIONS.md](../DECISIONS.md#layer-2-the-page) names these limits, and those of START-F2 and START-F3 [among the choices about the start](../DECISIONS.md#choices-made-while-building).
 
 This counts the results in the tables, by section:
 
@@ -502,8 +505,8 @@ awk '/^## / {s = $2}
 **How to read the results**
 
 - **Two results in one row.** The test failed and was run again after a fix. The newest result comes first, each with its commit. [STATUS.md](../STATUS.md#independent-check) names the commits with the fixes.
-- **Run in more than one round:** the smoke test, FR-4a, FR-4b, FR-5a, FR-5c, FR-6b, FR-6c, FR-6e, FR-7a to FR-7e, FR-8a to FR-8e, FR-11a, FR-12a, FR-12b, FR-14a to FR-14g, FR-15a, FR-15b, FR-16a, FR-16b, FR-17a to FR-17c, FR-18a to FR-18c, L2-7, NFR-2a, NFR-3a to NFR-3d, NFR-5a to NFR-5c, NFR-6a, NFR-7a, NFR-8a, NFR-10a, A-BILL-13, A-STR-1, A-STR-3, A-STR-4, and of section 12 FIRST-CONTACT-L2, FINAL-TEST, FINAL-DEMO, ATTACK-15, BUSY-3 to BUSY-6, BREAK-8, BREAK-9, BREAK-11, BREAK-13, BREAK-14, EXTRA-7, EXTRA-10, EXTRA-12, EXTRA-13, EXTRA-17, EXTRA-18, EXTRA-24, EXTRA-25, EXTRA-30. All other results are from one round. The testers' lists have 409 rows together. A test that was run more than once is one row here.
-- **Commits.** What was run only in the first round was run at `a315eb0` by tester B and at `64b7a73` by tester A. The exceptions: the attacks, FR-15c-short and Layer 2 of NFR-5c at `a315eb0`, and A-PRE-6, A-PAY-12, A-PAY-13, EXTRA-14 and the rows that say so at `64b7a73`. In the second round, `demo.py`, `gateway/payments/allowance.py`, `tools/testnet.py` and tests changed between `654e8da` and `5a1222c`, and after that only documents. The third round was run at `4590991`, and was about the page. It repeated BUSY-3 to BUSY-6, BREAK-8, BREAK-9, BREAK-11, BREAK-13, BREAK-14 and FINAL-TEST. After `4590991` the code changed again, to correct the open faults. Results for that are not in this file yet.
+- **Run in more than one round:** the smoke test, FR-4a, FR-4b, FR-5a, FR-5c, FR-6b, FR-6c, FR-6e, FR-7a to FR-7e, FR-8a to FR-8e, FR-11a, FR-12a, FR-12b, FR-14a to FR-14g, FR-15a, FR-15b, FR-16a, FR-16b, FR-17a to FR-17c, FR-18a to FR-18c, L2-7, NFR-2a, NFR-3a to NFR-3d, NFR-5a to NFR-5c, NFR-6a, NFR-7a, NFR-8a, NFR-10a, A-BILL-13, A-STR-1, A-STR-3, A-STR-4, and of section 12 FIRST-CONTACT-L2, FINAL-TEST, FINAL-DEMO, ATTACK-15, BUSY-3 to BUSY-6, BREAK-8, BREAK-9, BREAK-11, BREAK-13, BREAK-14, EXTRA-7, EXTRA-10, EXTRA-12, EXTRA-13, EXTRA-17, EXTRA-18, EXTRA-24, EXTRA-25, EXTRA-30, BREAK-OWN, START-6, START-8, START-11 to START-15, START-19, START-21, START-22, START-24, START-30. All other results are from one round. The testers' lists have 449 rows together. A test that was run more than once is one row here.
+- **Commits.** What was run only in the first round was run at `a315eb0` by tester B and at `64b7a73` by tester A. The exceptions: the attacks, FR-15c-short and Layer 2 of NFR-5c at `a315eb0`, and A-PRE-6, A-PAY-12, A-PAY-13, EXTRA-14 and the rows that say so at `64b7a73`. In the second round, `demo.py`, `gateway/payments/allowance.py`, `tools/testnet.py` and tests changed between `654e8da` and `5a1222c`, and after that only documents. The third round was run at `4590991`, and was about the page. It repeated BUSY-3 to BUSY-6, BREAK-8, BREAK-9, BREAK-11, BREAK-13, BREAK-14 and FINAL-TEST. After `4590991` the code changed again, to correct the open faults. The fourth round was run at `2cbbe33`, and was about `demo.py`, the start and the automated tests. It repeated FR-8b, FR-12a, NFR-2a, NFR-3a, EXTRA-17, BREAK-OWN and the START rows that had failed. Results for the changes to the page and for commits after `2cbbe33` are not in this file yet.
 - **No real passkey was used.** On the page, Chrome's virtual authenticator took its place: "simulated passkey". The scripted customer signed with a software key. The attacks used software keys too.
 - **Not run on 28 December:** an OpenAI or Claude model, the Varial extension, Windows, macOS, a new computer, a phone, or a browser other than Chrome. Where a row says "stand-in", the tester's own small program took the place of the AI companies, of Varial or of a mainnet server.
 - **Run earlier by the founders,** on their own Windows computer: Layer 1 from a fresh clone, and three questions to Claude Haiku 5.5, two of them paid in Circle's testnet USDC by a script, without Varial. [VERIFICATION.md](../VERIFICATION.md) has the details. Nobody has run the OpenAI model, Varial or a passkey on a real device so far ([STATUS.md](../STATUS.md)), and there is no record of a run on macOS.
@@ -521,14 +524,14 @@ awk '/^## / {s = $2}
 | NFR-6a, both layers | Failed in the first two rounds | Asked again after an unpaid answer | The refusal names the amount that is collected | It named the AI cost without the network fee. Layer 2: 0.0000221 named and 0.0118221 collected, and 0.0000513 and 0.0107051. Layer 1: 0.0000227 and 0.0003075. A new allowance of exactly the named amount was refused again | `req_e38746b8de50e86aff332346` [f622ed4e…](https://stellar.expert/explorer/testnet/tx/f622ed4e440ffba58cecae3051c3c13a398151d02a43fc5975fb2698987af02b), `req_f670176ef08dfc5e5f571d2d` [01374645…](https://stellar.expert/explorer/testnet/tx/013746450b773b8840836ba24da7a5046654a9194f658c54c63ebeb39e17f910). Layer 1: [d8ebe3bd…](https://stellar.expert/explorer/testnet/tx/d8ebe3bdf25052d0563b8b9e20fb9736a4d204574b9b6bf0c4bff8ca4c93b813), and the allowance [26d05abd…](https://stellar.expert/explorer/testnet/tx/26d05abd8f228ef8d71c872e4c5e60e9ab25df706044675b69dda8bfb2162c1a) |
 | NFR-6a, Layer 2 | Failed in the first two rounds | Asked with an empty smart account, in the first round while the wallet held 5 test dollars | A refusal that says which account is empty | "Your wallet holds 0.0000000 …". The wallet was not empty, the smart account was | None in the refusal. The 5 test dollars in the wallet: [438900a4…](https://stellar.expert/explorer/testnet/tx/438900a46dc830d7b351ea8df10186286795d10fb518aa565f29266877f210b5) |
 | NFR-6a, both layers | Failed in the first two rounds | Asked while testnet took no transactions (BUSY-4, also in the third round), or while the gateway had no XLM (EXTRA-19) | A refusal that names the cause | "Make sure your wallet holds enough, grant permission again". Neither was the cause | None in the refusal. The answer that was owed in BUSY-4: `req_80b2c4f976820fd5d9bee0d7` |
-| NFR-6a, messages of `demo.py` | Failed in the second round | START-8, START-11, START-12, START-13 and START-30 in section 12, and a start without a network | A message that names the cause and helps | They name another cause, or a step that cannot help. Without a network: "Stellar testnet did not answer as expected. Wait a minute and run the same command again." These are being fixed too | |
+| NFR-6a, messages of `demo.py` | Failed in the second round | START-8, START-11, START-12, START-13 and START-30 in section 12, and a start without a network | A message that names the cause and helps | They name another cause, or a step that cannot help. Without a network: "Stellar testnet did not answer as expected. Wait a minute and run the same command again." All of them passed at `2cbbe33` | |
 | A-BILL-13 | Failed at `64b7a73`, passed at `654e8da` | Worked out the fee and the AI cost with floats, in a copy | The test fails | All tests passed. The test looked at 24 of the 277 lines of `billing.py` | |
 | A-STR-1 | Failed at `64b7a73`, passed at `654e8da` | Used a payment class in `chat.py`, in a copy, after `from gateway.payments import smart_account` | The test fails | All tests passed | |
 | A-STR-4 | Failed at `64b7a73`, passed at `654e8da` | Removed the next step from a message, and gave every error the same type, in a copy | The test fails | All tests passed | |
 
 **Transactions behind the Must tests**
 
-Where a test was run in two rounds, these are the transactions of the second. The third round has none of these tests. FR-16a is a Should, and FR-4d is blocked. Both were in this table from the start. Amounts are in DUSD, our own test dollar, except in FR-4d. All of these succeeded on Stellar, except the five that are marked as failed.
+Where a test was run in two rounds, these are the transactions of the second. The third round has none of these tests. The fourth repeated FR-8b, FR-12a and NFR-2a with the same result. The 53 transactions that tester F names were read from Stellar's RPC server for this log: 45 succeeded, and 8 failed as intended, with errors 9, 3221 and 3245. FR-16a is a Should, and FR-4d is blocked. Both were in this table from the start. Amounts are in DUSD, our own test dollar, except in FR-4d. All of these succeeded on Stellar, except the five that are marked as failed.
 
 | Test | What it shows | Transactions | 28 Dec 2026, UTC |
 |---|---|---|---|
@@ -580,7 +583,7 @@ Where a test was run in two rounds, these are the transactions of the second. Th
 
 ## 12. Checks that are not in the plan
 
-The testers also tried 146 things that no row above asks for. ATTACK, CONTRACT and EXTRA are from the first round, and what failed there was run again in the second, except EXTRA-5, EXTRA-19 and EXTRA-27, which only the engineer ran again. BUSY, BREAK and START are from the second round, and BREAK-E, PAGE and L1-BY-HAND from the third.
+The testers also tried 168 things that no row above asks for. ATTACK, CONTRACT and EXTRA are from the first round, and what failed there was run again in the second, except EXTRA-5, EXTRA-19 and EXTRA-27, which only the engineer ran again. BUSY, BREAK and START are from the second round, and BREAK-E, PAGE and L1-BY-HAND from the third. START-F, START-22-HOME, BREAK-OWN-2, DB-RIGHTS, PY-VERSIONS, NO-NETWORK, FR-15-DEMO-L2, L2-PROOFS, L2-PROVE-CAP and PROVE-CAP-MAINNET are from the fourth.
 
 ### The first and the last runs
 
@@ -589,6 +592,10 @@ The testers also tried 146 things that no row above asks for. ATTACK, CONTRACT a
 | FIRST-CONTACT-L2 | A new clone with only the README to go by: `python3 demo.py --smart-account` | Pass, 137 seconds. Each of the seven transactions does what the printed line says |
 | FINAL-TEST | `python3 demo.py --test` at the end of each round | Pass at `4590991`: 198 tests. Before that, 197 at `56c4412` and 138 at `64b7a73` |
 | FINAL-DEMO | `python3 demo.py --smart-account` at the end of each round, and `python3 demo.py` at the end of the second | Pass: 62 seconds at `750c075`, and 28.5 at `56c4412`. In the first round, an answer left open by an interrupted demonstration was paid once |
+| FR-15-DEMO-L2 | `python3 demo.py --smart-account` in a new clone, after the demonstration of Layer 1 | Pass: two answers paid, and the payments above the budget and to another address failed on Stellar with errors 3221 and 3245 |
+| L2-PROOFS | Layer 2: `--keep-grant`, `--prove-recipient`, `--cancel`, and `--prove-cancelled` before and after it | Pass: error 3245 on Stellar. Before the cancel `--prove-cancelled` reports a problem, after it the rule is gone |
+| L2-PROVE-CAP | Layer 2: `--keep-grant`, then `--prove-cap` | Pass: error 3221 on Stellar. A first try stopped, because the tester used the same keys in several runs at once |
+| PROVE-CAP-MAINNET | The passphrase of the main network, with every command that starts or proves something | Pass: each refuses to start, without a traceback |
 | PAGE-MJS | `node page.mjs` in `tests/browser`, Layer 2 | Pass: all 17 lines |
 | PAGE-ALLOWANCE | `node page.mjs allowance`, Layer 1 | Pass |
 | PAGE-REMOVE-MIDWAY | `node page.mjs remove-midway`: access removed while an answer is on its way | Pass |
@@ -696,7 +703,8 @@ One change at a time in a copy of the code, then `python3 demo.py --test`. Pass 
 | BREAK-CODE-2 | Open payments are not finished after a restart | Pass: noticed |
 | BREAK-CODE-3 | The fee credit is given twice | Pass: noticed |
 | BREAK-CODE-4 | An unpaid answer no longer blocks its wallet when Stellar was away | Pass: noticed |
-| BREAK-OWN | 76 other changes | Fail at `5a1222c`: 30 were not noticed, and 31 at `654e8da`. With the worst of them one answer would be paid twice. Being fixed |
+| BREAK-OWN | 76 other changes | Fail at `2cbbe33`: two are still not noticed: `demo.py` does not end a gateway that ignores the stop signal, and a payment is looked for only once after each sending. In the second round it was 30. Open |
+| BREAK-OWN-2 | 33 more changes | Fail at `2cbbe33`: nine were not noticed. The worst: a payment that was sent is called expired 60 seconds too early, so an answer could be paid twice. Corrected in `7d6621e` for this one and for two about `--smart-account`. The other six are open |
 
 ### Start and stop
 
@@ -707,31 +715,48 @@ One change at a time in a copy of the code, then `python3 demo.py --test`. Pass 
 | START-3 | `kill` at nine moments of the first run | Pass: every next run went on |
 | START-4 | `kill -9` at nine moments of the first run | Pass: the last run served the page. pip or npm can go on working in the folder for a while |
 | START-5 | Ctrl+C at 13 moments of the demonstration with new keys | Pass: every next run went on |
-| START-6 | `kill -9` at 13 moments of the demonstration with new keys | Fail at `654e8da`: one next run ended in a traceback, because the set-up of the killed run was still working. The run after it worked. Being fixed |
+| START-6 | `kill -9` at 13 moments of the demonstration with new keys | Pass at `2cbbe33`: eight tries, no traceback. While the set-up of the killed run was still working, the next run said so and stopped. Fail at `654e8da`: one next run ended in a traceback, because the set-up of the killed run was still working. The run after it worked |
 | START-7 | Ctrl+C, `kill`, or the window closed during an answer that takes 30 seconds | Pass: the answer was lost and not charged, or it was paid once |
-| START-8 | `kill -9` of `demo.py` while it serves the page | Fail at `56c4412`: its gateway stays, and the next run says to press Ctrl+C in a window that no longer exists. Being fixed |
+| START-8 | `kill -9` of `demo.py` while it serves the page | Pass at `2cbbe33`: the gateway still stays, but the next run says that one is running, and what to do if its window is gone. It does not name the process. Fail at `56c4412`: its gateway stays, and the next run says to press Ctrl+C in a window that no longer exists |
 | START-9 | `kill -9` of the gateway alone | Pass: `demo.py` ends, but without a word. The next run works |
 | START-10 | The window closed while the page is served | Pass: nothing stays behind, and the next run works |
-| START-11 | Two starts at the same instant in a new folder, ten tries | Fail at `56c4412`: a traceback in one try, a message that does not name the cause in seven, and in two both said that they serve the page. The next run always worked. Being fixed |
-| START-12 | Two starts at the same instant in a finished folder | Fail at `5a1222c`: one gateway runs, but both windows say that they serve the page. Being fixed |
-| START-13 | Another program takes the port just before the gateway does | Fail at `56c4412`: the other program's page is announced as ours, or the message says to wait a minute. Being fixed |
-| START-14 | `data/` belongs to another user, as after a first run with `sudo`, or cannot be written | Fail at `56c4412`: a traceback, and no word on what to do. Being fixed |
-| START-15 | The same for `.venv`, `.env` or the whole folder | Fail at `56c4412`: a traceback. After the repair the next run works. Being fixed |
+| START-11 | Two starts at the same instant in a new folder, ten tries | Pass at `2cbbe33`: four tries. One start serves, the other ends with one sentence. Fail at `56c4412`: a traceback in one try, a message that does not name the cause in seven, and in two both said that they serve the page. The next run always worked |
+| START-12 | Two starts at the same instant in a finished folder | Pass at `2cbbe33`: five tries. One start serves, the other ends with one sentence. Fail at `5a1222c`: one gateway runs, but both windows say that they serve the page |
+| START-13 | Another program takes the port just before the gateway does | Pass at `2cbbe33`: three tries. The start ends with "address already in use", and does not announce the page. Fail at `56c4412`: the other program's page is announced as ours, or the message says to wait a minute |
+| START-14 | `data/` belongs to another user, as after a first run with `sudo`, or cannot be written | Pass at `2cbbe33`: one sentence that names the file and the command `sudo chown`. For Python 3.14 see START-F4. Fail at `56c4412`: a traceback, and no word on what to do |
+| START-15 | The same for `.venv`, `.env` or the whole folder | Pass at `2cbbe33`: one sentence that names the file and the command `sudo chown`. Fail at `56c4412`: a traceback. After the repair the next run works |
 | START-16 | The database cannot be written, or the disk is full, while the gateway runs | Pass: the question gets 500 and is not charged, and the gateway goes on when it can write again. The message does not name the cause |
 | START-17 | A folder with spaces, Arabic letters, brackets and an apostrophe in its name | Pass |
 | START-18 | `.env` with Windows line ends, quotes, spaces, empty lines, or `PORT` twice | Pass: all read correctly |
-| START-19 | `export PORT=...` in `.env` | Fail at `56c4412`: ignored without a word. Being fixed |
+| START-19 | `export PORT=...` in `.env` | Pass at `2cbbe33`: read correctly. Fail at `56c4412`: ignored without a word |
 | START-20 | A `.venv` made by hand with Python 3.13: with pip, without pip, and by uv | Pass |
-| START-21 | A `.venv` made by hand with Python 3.10 or 3.9, or a file with that name | Fail at `56c4412`: an error from pip, or a traceback. Nothing says to delete `.venv`. Being fixed |
-| START-22 | The Python that made `.venv` is gone, as after an upgrade (simulated) | Fail at `56c4412`: every run ends in a fatal error of Python. Nothing says to delete `.venv`. Being fixed |
+| START-21 | A `.venv` made by hand with Python 3.10 or 3.9, or a file with that name | Fail at `2cbbe33`: an environment of Python 3.10 or 3.9 is made again and works, but a file named `.venv` still gives a traceback on every run. Corrected in `1d43721` |
+| START-22 | The Python that made `.venv` is gone, as after an upgrade (simulated) | Pass at `2cbbe33`: `.venv` is made again, and the page is served. Fail at `56c4412`: every run ends in a fatal error of Python. Nothing says to delete `.venv` |
 | START-23 | Another user of the computer opens the finished files | Pass: the files with keys are closed. The database can be read: wallets, amounts and times, but no questions and no tokens |
-| START-24 | Another user of the computer reads the keys while they are being made | Fail at `5a1222c`: in three first runs that user got a testnet key from 8 of 9 files. Being fixed |
+| START-24 | Another user of the computer reads the keys while they are being made | Pass at `2cbbe33`: in three first runs that user could open none of the files. Fail at `5a1222c`: in three first runs that user got a testnet key from 8 of 9 files |
 | START-25 | The finished folder renamed, and `demo.py` started from another folder | Pass |
 | START-26 | No network in the first two runs | Pass: each stops with the reason. With the network back, the same command works |
 | START-27 | The disk full during the first run | Pass: it stops with the reason, once at the end of a traceback. With enough room the same command works |
 | START-28 | `HOST` empty, `localhost`, `0.0.0.0`, or an address that does not exist | Pass: it serves the page, or stops with a message |
 | START-29 | `data/`, `.env`, `web/dist` or `node_modules` deleted | Pass: made again, or a plain message says what to do |
-| START-30 | `PORT` changed in `.env.example` before the first run | Fail at `56c4412`: the gateway uses the new port, but `demo.py` waits at port 8000. The next run works. Being fixed |
+| START-30 | `PORT` changed in `.env.example` before the first run | Pass at `2cbbe33`: `demo.py` and the gateway both use the new port. Fail at `56c4412`: the gateway uses the new port, but `demo.py` waits at port 8000. The next run works |
+| START-22-HOME | The same with only the folder of Python changed in `.venv/pyvenv.cfg` | Pass: `.venv` was made again |
+| DB-RIGHTS | The rights of `data/`, its files and `.env` in a new clone (Linux) | Pass: closed to other users, the database too |
+| PY-VERSIONS | Python 3.14, 3.10 and 3.9 | Pass: with 3.14 the first run and all 251 tests work. The older ones are refused with the version that is needed |
+| NO-NETWORK | No network at all: a first run, all later steps, `--cancel` and `--prove-cap` | Pass: each stops with the reason, and says to check the internet connection. `--cancel` worked when the network was back |
+| START-F1 | The Layer 1 version `0d09459` run, then the same folder updated to `2cbbe33` | Pass: the same keys and database served both demonstrations |
+| START-F2 | The same update while the old gateway still runs, and another `PORT` | Fail at `2cbbe33`: a second gateway starts on the same database without a word. Known limit |
+| START-F3 | The rights of `data/` after that update | Fail at `2cbbe33`: still open to other users of the computer: wallets, amounts and times, but no keys. Known limit |
+| START-F4 | `--cancel` with Python 3.14 when `data/` belongs to another user, in both layers | Fail at `2cbbe33`: "There is nothing to cancel", but the permission is open. Corrected in `bd1710e` |
+| START-F5 | Only `data/gateway.db` belongs to another user | Fail at `2cbbe33`: a traceback, without the name of the file. Open |
+| START-F6 | `.venv` is a link to an environment elsewhere that has no pip or an old Python | Fail at `2cbbe33`: `demo.py` deletes everything in the linked folder, then ends in a traceback. Corrected in `1d43721` |
+| START-F7 | `0d09459` ended with `kill -9` right after an answer, then the update | Pass: both open answers were paid once |
+| START-F8 | `kill -9` at eight moments while `.venv` is made or made again | Pass: the same command at once served each time |
+| START-F9 | Two `--test` and a `--cancel` at once in a new folder, and a start after Ctrl+Z | Pass: one works, the others stop with one sentence |
+| START-F10 | The lock files deleted or damaged by hand | Fail at `2cbbe33`: deleted, with another `PORT`: a second gateway starts. Damaged: a traceback on every run. Open |
+| START-F11 | `.env` is a link to a file elsewhere | Pass: it works, but `demo.py` replaces the link by a file of its own without a word |
+| START-F12 | `kill -9` while npm installs, then the same command at once | Fail at `2cbbe33`: in two of three tries the page could not be built, because the old npm was still working. The run after it served. Open |
+| START-F13 | `kill -9` while the accounts are made, then the same command at once | Pass: the next run says that another start is still setting up the folder |
 
 ### What else a stranger might meet
 
@@ -753,7 +778,7 @@ One change at a time in a copy of the code, then `python3 demo.py --test`. Pass 
 | EXTRA-14 | Python 3.11.15, 3.12.3 and 3.14.6, and Node 22.12.0 | Pass: the full demonstration with 3.11.15, only the automated tests with the other two, and only the build of the page with this Node |
 | EXTRA-15 | `--prove-cap`, `--prove-cancelled` and `--cancel` before the first demonstration | Pass at `64b7a73`: a plain message. At `a315eb0` a traceback |
 | EXTRA-16 | A mistyped `GATEWAY_SECRET` | Pass at `64b7a73`: the value is not shown. At `a315eb0` it was printed in full |
-| EXTRA-17 | Wrong values in `.env`, such as `PORT=abc` | Pass at `654e8da`: a plain message each time. But a wrong `PAYMENT_METHOD` is noticed only after the accounts are checked. Fail at `64b7a73`: tracebacks, and one did not name the setting |
+| EXTRA-17 | Wrong values in `.env`, such as `PORT=abc` | Pass at `2cbbe33`: a plain message each time, for a wrong `PAYMENT_METHOD` too, before anything is installed. Fail at `64b7a73`: tracebacks, and one did not name the setting |
 | EXTRA-18 | Three people ask for a throwaway test wallet at the same moment | Pass at `654e8da`: in three tries, each of the nine wallets got its test money. Fail at `a315eb0`: two were told that Stellar cannot be reached. A second try signed them in without money and did not say so |
 | EXTRA-19 | The gateway's account has no XLM left for fees | Fail at `a315eb0`: nothing was lost or paid twice, but customers waited 69 seconds and were told to check their own wallet. Corrected in `7fed9c0` and `e01944b`, tested again by the engineer at `57820be`: the refusal says that the payment did not get through on Stellar, and the log names `txINSUFFICIENT_BALANCE`. The answer was paid when the account had XLM again. Customers still wait: for the first minute they get 429, and the request after that took over a minute |
 | EXTRA-20 | A faulty server between us and Stellar: lost replies, silence, outages | Pass: seven answers, seven payments |
