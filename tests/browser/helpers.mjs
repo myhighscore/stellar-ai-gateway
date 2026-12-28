@@ -44,9 +44,12 @@ export async function finish() {
   process.exitCode = failures ? 1 : 0;
 }
 
-/** A new browser profile, with a passkey device that approves everything unless told not to. */
-export async function openPage(address = PAGE) {
-  const context = await browser.newContext();
+/**
+ * A new browser profile, or one more tab in that of `sibling`. Each has a passkey device of its
+ * own, which approves everything unless told not to.
+ */
+export async function openPage(address = PAGE, sibling = undefined) {
+  const context = sibling?.context() ?? await browser.newContext();
   const page = await context.newPage();
   const devtools = await context.newCDPSession(page);
   await devtools.send('WebAuthn.enable');
@@ -81,6 +84,22 @@ export async function notice(page, text) {
 export async function signIn(page) {
   await page.click('#connect-throwaway');
   await notice(page, 'Signed in');
+}
+
+/** Sign in with the throwaway wallet of another browser, like one wallet on two computers. */
+export async function signInAs(other, page) {
+  const wallet = 'throwaway-test-wallet';
+  const key = await other.evaluate((name) => localStorage.getItem(name), wallet);
+  await page.evaluate(([name, value]) => localStorage.setItem(name, value), [wallet, key]);
+  await signIn(page);
+}
+
+/** Create a smart account with 5 test dollars. Returns the hashes of both transactions. */
+export async function createAccount(page) {
+  await page.click('#create-account');
+  const created = await notice(page, 'Your smart account is ready');
+  await page.click('#add-test-money');
+  return [created, await notice(page, 'Added 5 test dollars')];
 }
 
 export async function allow(page, amount) {
@@ -130,6 +149,12 @@ export async function readRule(account, id) {
   if (simulation.error?.includes('Error(Contract, #3000)')) return null;
   check(!simulation.error, `rule ${id} cannot be read: ${simulation.error}`);
   return result;
+}
+
+/** Does the gateway have a rule on this account? Without one, only the owner's rule is there. */
+export async function gatewayHasAccess(account) {
+  const client = await contract.Client.from({ contractId: account, ...network });
+  return (await client.get_context_rules_count()).result > 1;
 }
 
 /** Everyone whom the recipient policy lets this rule of the account pay. */

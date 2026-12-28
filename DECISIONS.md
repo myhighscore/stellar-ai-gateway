@@ -161,13 +161,15 @@ Made on 28 December 2026. "The kit" is smart-account-kit 0.11.1.
 | The kit prepares the new account and each change of its rules, and collects the passkey's signature. The page then puts them into a transaction of its own and sends that | The kit offers only the minimum fee of 100 stroops, for which it has no setting, and sends once. The passkey signs the call, its one-time number and an expiry, not the transaction around them |
 | The page's transactions are valid for 180 seconds. After sending one, the page waits up to 60 seconds | A person needs time to read the wallet's window and to type a password |
 | If a step is still not on the ledger then, the page says that it is not confirmed. It asks to wait three minutes and to look at the numbers before trying again | The transaction can still arrive until its 180 seconds are over, so "nothing was granted" could be false |
-| Until an account is linked, the page reads its balance from Stellar | The gateway does not know the account yet and would show 0 after money was added |
+| Until an account is linked, the page reads its balance from Stellar and shows a budget of 0 | The gateway does not know the account yet and would show 0 after money was added. If it is linked to another account, it would show that one's budget next to our balance |
+| A browser keeps one smart account for each wallet and never replaces it. The page looks for it when the button is pressed, and again just before it saves a new one | Only the browser that made an account can remove the gateway's access to it. A second tab once replaced the first tab's account. Nobody could close that budget any more |
+| "Cancelled" is said only after a rule was removed, and only about the account of this browser. If the gateway has access to an account of another browser, the page names it | The page once said "The gateway can take nothing more" while the gateway was paid from the other account |
 | With a smart account, the throwaway wallet gets no money | It only signs in. The money goes to the smart account |
 | In both layers, while the gateway is stopped, "cannot be reached" is shown once, not every five seconds | It would cover the message that access was removed, which works without the gateway |
 | `tests/browser` drives a real Chrome with Chrome's own simulated passkey device | It signs like a real one, and Stellar checks the signature. "Declining" means the device reports that it did not recognise its user |
 
 **Known limits.**
-- An account can be managed only in the browser that made it. Any other browser shows its address and says so.
+- An account can be managed only in the browser that made it. Any other browser shows its address and says so. It can make an account of its own; then each browser removes the access to its own account.
 - Before each change, the kit looks up the transaction that created the account. Stellar's RPC server keeps it for about seven days. After that the kit asks Stellar's Horizon server. We tested that only with a simulated answer.
 - The page cannot move money back out of the smart account. The documents do not ask for it.
 - When testnet is busy, a step on the page can take up to a minute, and may then have to be repeated. The page offers up to 10,000 stroops, like our own programs. Transactions that offer more go first.

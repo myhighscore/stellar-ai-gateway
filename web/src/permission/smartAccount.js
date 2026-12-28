@@ -39,8 +39,15 @@ function save(walletAddress, changes) {
   localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts));
 }
 
-/** Make a passkey, and a smart account that only this passkey controls. */
+/**
+ * Make a passkey, and a smart account that only this passkey controls. Never takes the place of
+ * an account that this browser already has for the wallet: only here can its access be removed.
+ */
 export async function createAccount({ stellar, wallet, say }) {
+  const existing = savedAccount(wallet.address);
+  if (existing) {
+    throw new Error(`This browser already has one for your wallet: ${shortAddress(existing.account)}.`);
+  }
   if (!window.PublicKeyCredential) {
     throw new Error('This browser has no passkey support. Open the page in a current Chrome, Edge, Safari or Firefox.');
   }
@@ -55,6 +62,12 @@ export async function createAccount({ stellar, wallet, say }) {
   const { txHash, ledger } = await sendAsOwn(stellar, creation);
   // Before every change the kit looks at the transaction that created the account.
   await storage.update(credentialId, { creationTransactionHash: txHash, creationLedger: ledger });
+  const faster = savedAccount(wallet.address);
+  if (faster) {
+    throw new PartlyDone(
+      `Another tab of this browser was faster: your smart account is ${shortAddress(faster.account)}. The one made here is empty and will not be used.`,
+    );
+  }
   save(wallet.address, { account, credentialId, config: stellar.config });
   return txHash;
 }
@@ -100,8 +113,14 @@ export async function grant({ stellar, wallet, units, days, token, say }) {
   return added.txHash;
 }
 
-/** Takes effect on Stellar. The gateway is not asked and need not be running. */
+/**
+ * Takes effect on Stellar. The gateway is not asked and need not be running. Returns what was
+ * done. "Cancelled" is said only if a rule was there and is gone now.
+ */
 export async function cancel({ stellar, wallet, say }) {
+  if (!savedAccount(wallet.address)) {
+    return { result: 'There was nothing to remove: this browser has no smart account for your wallet.' };
+  }
   const kit = await connect(stellar, wallet);
   let txHash;
   for (const id of await gatewayRules(stellar, kit)) {
@@ -109,7 +128,10 @@ export async function cancel({ stellar, wallet, say }) {
     ({ txHash } = await removeRule(stellar, kit, id));
   }
   save(wallet.address, { ruleId: null });
-  return txHash; // undefined if there was nothing to remove
+  if (!txHash) {
+    return { result: 'There was nothing to remove: the gateway has no access to this smart account.' };
+  }
+  return { result: 'Cancelled. The gateway can take nothing more from this smart account.', txHash };
 }
 
 function removeRule(stellar, kit, id) {

@@ -19,7 +19,7 @@ const $ = (id) => document.getElementById(id);
 let config;
 let stellar;
 let permission;
-let session = null; // { wallet, token }
+let session = null; // { wallet, token, usage }, where usage is the gateway's last answer
 let refreshProblem; // what refresh() last said in the notice
 
 function notify(message, { problem = false, txHash, more } = {}) {
@@ -102,6 +102,7 @@ function signOut() {
   $('balance').textContent = '…';
   $('cap').textContent = '…';
   $('answer').hidden = true;
+  $('linked-elsewhere').hidden = true;
   $('connect').hidden = false;
   $('signed-in').hidden = true;
 }
@@ -136,10 +137,26 @@ function showSmartAccount() {
   const saved = savedAccount();
   $('no-account').hidden = Boolean(saved);
   $('has-account').hidden = !saved;
-  if (saved) {
-    const { account } = saved;
-    $('account-address').replaceChildren(link(`${EXPLORER}/contract/${account}`, account));
-  }
+  if (saved) showAddress('account-address', saved.account);
+}
+
+/** Not if it is there already: somebody may be selecting it to copy it. */
+function showAddress(id, account) {
+  if ($(id).textContent === account) return;
+  $(id).replaceChildren(link(`${EXPLORER}/contract/${account}`, account));
+}
+
+/** Is the gateway linked to a smart account that this browser does not have? */
+function isElsewhere({ address, payer }) {
+  return payer !== address && payer !== savedAccount()?.account;
+}
+
+/** A sentence for the user if the gateway can take money from such an account. */
+function accessElsewhere() {
+  const usage = session?.usage; // no session: the gateway is gone, so we cannot know
+  // No expiry: its access was removed.
+  if (!usage?.expires_ledger || !isElsewhere(usage)) return '';
+  return ` The gateway still has access to smart account ${shortAddress(usage.payer)}, which this browser does not have. Only the browser that made it can remove it.`;
 }
 
 /** Without the gateway, its access can still be removed for accounts made in this browser. */
@@ -167,13 +184,17 @@ function listSavedAccounts() {
 async function refresh() {
   const current = session;
   if (!current) return;
+  showSmartAccount(); // it may have been made in another tab
   try {
     const usage = await call('/v1/usage', { token: current.token });
     const saved = savedAccount();
-    // Until an account is linked, the gateway does not know it. Its balance comes from Stellar.
+    // The gateway tells us about the account it is linked to. If that is not the one we show,
+    // ours has no budget, and its balance comes from Stellar.
     if (saved && usage.payer !== saved.account) {
       usage.balance = formatUnits(await stellar.balanceOf(saved.account));
+      usage.cap_remaining = formatUnits(0n);
     }
+    current.usage = usage;
     if (session === current) showUsage(usage);
   } catch (error) {
     if (session !== current) return;
@@ -202,8 +223,8 @@ function showUsage(usage) {
   account.classList.remove('stale');
   $('balance').textContent = shortAmount(usage.balance);
   $('cap').textContent = shortAmount(usage.cap_remaining);
-  $('linked-elsewhere').hidden = usage.payer === usage.address;
-  $('linked-account').textContent = usage.payer;
+  $('linked-elsewhere').hidden = !isElsewhere(usage);
+  if (isElsewhere(usage)) showAddress('linked-account', usage.payer);
   $('records').replaceChildren(...usage.records.map(usageRow));
   $('no-records').hidden = usage.records.length > 0;
 }
@@ -302,6 +323,7 @@ onAction('remove-access', 'submit', async () => {
 onAction('grant', 'submit', async () => {
   const units = parseUnits($('grant-amount').value);
   if (units === 0n) throw new Error(`Enter an amount above zero, or use ${$('cancel').innerText.trim()}.`);
+  const elsewhere = accessElsewhere(); // before this budget takes its place at the gateway
   notify('Waiting for your wallet and for Stellar.');
   try {
     const txHash = await permission.grant({
@@ -313,7 +335,8 @@ onAction('grant', 'submit', async () => {
       say: notify,
     });
     const period = usesSmartAccount() ? ' in any 24 hours' : '';
-    notify(`Allowed up to ${shortAmount($('grant-amount').value)}${period}.`, { txHash });
+    const amount = shortAmount($('grant-amount').value);
+    notify(`Allowed up to ${amount}${period}.${elsewhere}`, { txHash });
   } catch (error) {
     throw nothingDone('Nothing was granted.', error);
   }
@@ -324,8 +347,8 @@ onAction('cancel', 'click', () => removeAccess(stellar, session.wallet));
 async function removeAccess(network, wallet) {
   notify('Waiting for your wallet and for Stellar.');
   try {
-    const txHash = await permission.cancel({ stellar: network, wallet, say: notify });
-    notify('Cancelled. The gateway can take nothing more.', { txHash });
+    const { result, txHash } = await permission.cancel({ stellar: network, wallet, say: notify });
+    notify(`${result}${accessElsewhere()}`, { txHash });
   } catch (error) {
     throw nothingDone('Not cancelled. Try again.', error);
   }

@@ -11,5 +11,6 @@ export async function grant({ stellar, wallet, units, days }) {
 
 /** Takes effect on Stellar. The gateway is not asked and need not be running. */
 export async function cancel({ stellar, wallet }) {
-  return stellar.approve(wallet, 0n, await stellar.latestLedger());
+  const txHash = await stellar.approve(wallet, 0n, await stellar.latestLedger());
+  return { result: 'Cancelled. The gateway can take nothing more.', txHash };
 }

@@ -65,16 +65,17 @@
 
         <section class="step" data-method="smart_account" hidden>
           <h2>Smart account</h2>
+          <p id="linked-elsewhere" hidden>
+            The gateway uses another smart account of your wallet, which this browser does not have:
+            <code id="linked-account"></code>. Only the browser that made it can change its budget
+            or remove access.
+          </p>
           <div id="no-account">
             <p>A separate account for your AI money. A passkey (fingerprint, face or device PIN) controls it.</p>
-            <p id="linked-elsewhere" hidden>
-              Your wallet already pays from <code id="linked-account"></code>, made in another browser.
-              Only that browser can change its budget or remove access.
-            </p>
             <button id="create-account">Create smart account</button>
           </div>
           <div id="has-account" hidden>
-            <p>Its address: <code id="account-address"></code></p>
+            <p>The smart account of this browser: <code id="account-address"></code></p>
             <p>Add money to it. The gateway can take only what you allow in the next step.</p>
             <button id="add-test-money" hidden>Add 5 test dollars</button>
             <form id="add-money" hidden>

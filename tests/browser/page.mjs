@@ -12,23 +12,23 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { StrKey } from '@stellar/stellar-sdk';
 import {
-  EXPLORER, PAGE, allow, ask, callIn, check, config, finish, newestPayment, notice, openPage,
-  readRecipients, readRule, savedAccount, shows, signIn, test,
+  EXPLORER, PAGE, allow, ask, callIn, check, config, createAccount, finish, gatewayHasAccess,
+  newestPayment, notice, openPage, readRecipients, readRule, savedAccount, shows, signIn, signInAs,
+  test,
 } from './helpers.mjs';
 
 const DIST = fileURLToPath(new URL('../../web/dist', import.meta.url));
 const FILES = 'http://127.0.0.1:8123'; // serves the page without a gateway
 const NO_BUDGET = 'insufficient_permission';
-const REMOVED = 'Cancelled. The gateway can take nothing more.';
+const CANCELLED = 'Cancelled. The gateway can take nothing more.'; // Layer 1
+const REMOVED = 'Cancelled. The gateway can take nothing more from this smart account.';
+const NOTHING = 'There was nothing to remove';
+const STELLAR = `${config.rpc_url}/**`;
 
 /** Create a smart account with money and a budget. */
 async function setUp(page) {
   await signIn(page);
-  await page.click('#create-account');
-  const created = await notice(page, 'Your smart account is ready');
-  await page.click('#add-test-money');
-  const funded = await notice(page, 'Added 5 test dollars');
-  return [created, funded, await allow(page, '0.10')];
+  return [...await createAccount(page), await allow(page, '0.10')];
 }
 
 /** FR-18b: the same check runs under both payment methods. */
@@ -131,6 +131,11 @@ async function smartAccount() {
     return [hash];
   });
 
+  await test('L2-8a', 'With nothing to remove, the page does not say "Cancelled"', async () => {
+    check(!(await gatewayHasAccess(account)), 'there is a rule to remove');
+    await removeNothing(page);
+  });
+
   await test('FR-17c', 'Remove access while only a file server serves the page', async () => {
     const granted = await allow(page, '0.10');
     // The README's command, on another port because the gateway has 8000. Everything the page
@@ -169,6 +174,103 @@ async function smartAccount() {
     await notice(other, 'Open this page here instead');
     check((await other.getAttribute('#notice a', 'href')) === PAGE, 'wrong link');
     check(!(await other.isVisible('#connect')), 'signing in is still offered');
+  });
+}
+
+/** Press "Remove access" where the gateway has none. Returns what the page says. */
+async function removeNothing(page) {
+  const before = page.passkeysUsed;
+  await page.click('#cancel');
+  await notice(page, NOTHING);
+  check(page.passkeysUsed === before, 'the passkey was requested');
+  const said = await page.textContent('#notice');
+  check(!said.includes('Cancelled'), `the page says "${said}"`);
+  return said;
+}
+
+async function twoTabs() {
+  const first = await openPage();
+  const second = await openPage(PAGE, first);
+  let account;
+
+  await test('L2-8b', 'Two tabs create an account at the same time, and only one is kept', async () => {
+    await signIn(first);
+    await signIn(second);
+    // The second tab starts first, but gets no answer from Stellar until the first is ready.
+    let release;
+    const ready = new Promise((resolve) => { release = resolve; });
+    await second.route(STELLAR, (route) => ready.then(() => route.continue()));
+    await second.click('#create-account');
+    await first.bringToFront(); // Chrome asks for a passkey only in the tab that is in front
+    const hashes = await createAccount(first);
+    await second.bringToFront();
+    release();
+    await notice(second, 'Another tab of this browser was faster');
+    ({ account } = await savedAccount(first));
+    for (const tab of [first, second]) {
+      check((await tab.textContent('#account-address')) === account, 'a tab shows another account');
+    }
+    return hashes;
+  });
+
+  await test('L2-8c', 'A second tab follows the first, and cannot replace its account', async () => {
+    await first.bringToFront();
+    const granted = await allow(first, '0.10');
+    await shows(second, 'cap', '0.10');
+    check(!(await second.isVisible('#linked-elsewhere')), 'it speaks of another browser');
+    // The button is hidden by now. It would still work if somebody pressed it a moment earlier.
+    await second.evaluate(() => document.getElementById('create-account').click());
+    await notice(second, 'This browser already has one');
+    check((await savedAccount(second)).account === account, 'the account was replaced');
+    await first.click('#cancel');
+    const removed = await notice(first, REMOVED);
+    check(!(await gatewayHasAccess(account)), 'the gateway still has access');
+    await shows(second, 'cap', '0.00');
+    return [granted, removed];
+  });
+}
+
+async function twoBrowsers() {
+  const [home, office] = [await openPage(), await openPage()];
+  const short = (address) => `${address.slice(0, 4)}…${address.slice(-4)}`;
+  let atHome;
+  let atOffice;
+
+  await test('L2-8d', 'In a second browser, the page names the account that still pays', async () => {
+    const hashes = await setUp(home);
+    ({ account: atHome } = await savedAccount(home));
+    await signInAs(home, office);
+    await office.locator('#linked-elsewhere', { hasText: atHome }).waitFor();
+    check((await removeNothing(office)).includes(short(atHome)), 'the other account is not named');
+
+    hashes.push(...await createAccount(office));
+    ({ account: atOffice } = await savedAccount(office));
+    await shows(office, 'balance', '5.00');
+    await shows(office, 'cap', '0.00'); // this account has no budget, although the other one has
+    await office.locator('#linked-elsewhere', { hasText: atHome }).waitFor();
+    check((await removeNothing(office)).includes(short(atHome)), 'the other account is not named');
+    check(await gatewayHasAccess(atHome), 'the page was wrong: there is no access left');
+    return hashes;
+  });
+
+  await test('L2-8e', 'Each browser removes the access to its own account', async () => {
+    const granted = await allow(office, '0.10');
+    const said = await office.textContent('#notice');
+    check(said.includes(`still has access to smart account ${short(atHome)}`), `it says "${said}"`);
+    await shows(office, 'cap', '0.10');
+
+    await shows(home, 'cap', '0.00');
+    await home.click('#cancel');
+    const first = await notice(home, REMOVED);
+    check((await home.textContent('#notice')).includes(short(atOffice)), 'it names no other account');
+    check(!(await gatewayHasAccess(atHome)), 'the gateway still has access at home');
+
+    check(await gatewayHasAccess(atOffice), 'the access at the office is gone too');
+    await office.click('#cancel');
+    const second = await notice(office, REMOVED);
+    check(!(await gatewayHasAccess(atOffice)), 'the gateway still has access at the office');
+    check((await ask(office)) === NO_BUDGET, 'expected a refusal');
+    return [granted, first, second];
   });
 }
 
@@ -227,7 +329,7 @@ async function allowance() {
     const paid = await newestPayment(page, 1, 'paid');
     check((await callIn(paid))[0] === 'transfer_from', 'not paid from the allowance');
     await page.click('#cancel');
-    const cancelled = await notice(page, REMOVED);
+    const cancelled = await notice(page, CANCELLED);
     await shows(page, 'cap', '0.00');
     check((await ask(page)) === NO_BUDGET, 'expected a refusal');
     return [granted, paid, cancelled];
@@ -239,17 +341,21 @@ async function allowance() {
     await page.route(`${PAGE}/**`, (route) => route.abort());
     await notice(page, 'The gateway cannot be reached');
     await page.click('#cancel');
-    const cancelled = await notice(page, REMOVED);
+    const cancelled = await notice(page, CANCELLED);
     await page.waitForTimeout(6000); // the page asks the gateway again every five seconds
     const shown = await page.textContent('#notice');
-    check(shown.startsWith(REMOVED), `now the page says "${shown}"`);
+    check(shown.startsWith(CANCELLED), `now the page says "${shown}"`);
     await page.unroute(`${PAGE}/**`);
     await shows(page, 'cap', '0.00');
     return [granted, cancelled];
   });
 }
 
-const suites = { 'smart-account': smartAccount, 'remove-midway': removeMidway, allowance };
+const suites = {
+  'smart-account': async () => { await smartAccount(); await twoTabs(); await twoBrowsers(); },
+  'remove-midway': removeMidway,
+  allowance,
+};
 const chosen = process.argv[2] ?? 'smart-account';
 const method = chosen === 'allowance' ? 'allowance' : 'smart_account';
 const ready = await test('Start', `Tests "${chosen}" with PAYMENT_METHOD=${method}`, () => {
