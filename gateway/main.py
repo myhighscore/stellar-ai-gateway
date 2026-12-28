@@ -20,7 +20,7 @@ from gateway.chat import ChatService
 from gateway.demo_fund import DemoFund
 from gateway.errors import GatewayError, invalid_request
 from gateway.patient_client import PatientClient
-from gateway.payments.allowance import AllowancePayment
+from gateway.payments.allowance import INCLUSION_FEE_STROOPS, AllowancePayment
 from gateway.payments.base import PaymentMethod, PaymentUnavailable
 from gateway.payments.linking import Linking
 from gateway.payments.smart_account import SmartAccountPayment
@@ -327,6 +327,9 @@ def main() -> None:
     linking = None
     if isinstance(payment, SmartAccountPayment):
         linking = Linking(payment, store, settings, asset.code, contract)
+    demo_fund = None
+    if settings.demo_mode:
+        demo_fund = DemoFund(settings, contract, INCLUSION_FEE_STROOPS)
     prices = load_prices(ROOT / "config" / "prices.json")
     billing = Billing(prices, FixedRates(prices.xlm_usd_fixed), payment, store, asset.code)
     chat = ChatService(billing, store, build_providers(settings))
@@ -339,7 +342,7 @@ def main() -> None:
         store=store,
         asset=asset.code,
         public_config=public_config(settings, asset, contract),
-        demo_fund=DemoFund(settings, contract) if settings.demo_mode else None,
+        demo_fund=demo_fund,
         linking=linking,
     )
     uvicorn.run(app, host=settings.host, port=settings.port, log_level="warning")

@@ -27,6 +27,7 @@ from customer.simulated import (
     sign_in,
 )
 from gateway.patient_client import PatientClient
+from gateway.payments.allowance import INCLUSION_FEE_STROOPS
 from gateway.payments.smart_account import (
     SIGNATURE_LIFETIME_LEDGERS,
     ed25519_signer,
@@ -62,6 +63,7 @@ class SmartAccount:
             wallet,
             SorobanServer(config["rpc_url"], PatientClient()),
             [scval.to_vec([first_signer]), no_policies],
+            base_fee=INCLUSION_FEE_STROOPS,
         )
         return cls(config, address, owner)
 
@@ -123,6 +125,7 @@ class SmartAccount:
             args,
             source=self._wallet.public_key,
             signer=self._wallet,
+            base_fee=INCLUSION_FEE_STROOPS,
         )
         owner_signer = smart_account_signer(
             self.address, OWNER_RULE, self._owner, self._config["ed25519_verifier"]

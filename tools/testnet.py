@@ -21,6 +21,7 @@ from stellar_sdk.soroban_rpc import GetTransactionStatus
 
 from gateway.main import require_testnet
 from gateway.patient_client import PatientClient
+from gateway.payments.allowance import INCLUSION_FEE_STROOPS
 from gateway.settings import ENV_FILE, ROOT, Settings, load_settings, read_env_file
 
 RECEIVER_FILE = ROOT / "data" / "receiver.json"
@@ -133,7 +134,9 @@ def new_transaction(
     server: SorobanServer, settings: Settings, source: Keypair
 ) -> TransactionBuilder:
     account = server.load_account(source.public_key)
-    return TransactionBuilder(account, settings.network_passphrase, base_fee=1000).set_timeout(60)
+    return TransactionBuilder(
+        account, settings.network_passphrase, base_fee=INCLUSION_FEE_STROOPS
+    ).set_timeout(60)
 
 
 def submit(server: SorobanServer, transaction: TransactionEnvelope, signer: Keypair) -> str:

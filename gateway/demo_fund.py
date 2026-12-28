@@ -16,8 +16,9 @@ FUND_UNITS = 50_000_000  # 5 DUSD
 
 
 class DemoFund:
-    def __init__(self, settings: Settings, contract: str):
+    def __init__(self, settings: Settings, contract: str, inclusion_fee: int):
         self._issuer = Keypair.from_secret(settings.demo_issuer_secret)
+        self._inclusion_fee = inclusion_fee
         self._client = ContractClient(
             contract, settings.rpc_url, settings.network_passphrase, PatientClient()
         )
@@ -38,6 +39,7 @@ class DemoFund:
                 ],
                 source=self._issuer.public_key,
                 signer=self._issuer,
+                base_fee=self._inclusion_fee,
             )
             transfer.sign_and_submit()
         except SimulationFailedError as error:

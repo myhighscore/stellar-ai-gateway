@@ -15,6 +15,7 @@ from stellar_sdk import Keypair, SorobanServer, scval
 from stellar_sdk.contract import ContractClient
 
 from gateway.patient_client import PatientClient
+from gateway.payments.allowance import INCLUSION_FEE_STROOPS
 from gateway.settings import ROOT, load_settings
 
 KEY_FILE = ROOT / "data" / "demo_customer.json"
@@ -48,6 +49,7 @@ class Customer:
             ],
             source=self.key.public_key,
             signer=self.key,
+            base_fee=INCLUSION_FEE_STROOPS,
         )
         call.sign_and_submit()
         return EXPLORER + call.send_transaction_response.hash
