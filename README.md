@@ -214,7 +214,7 @@ First payments also pay rent for storage on Stellar. You are charged an estimate
 **Simulated or done by hand**
 - **The demo model is fake.** It returns fixed text, calls no AI and has an invented price. It is labelled as simulated in the model list, in its answers and on the page. The payments for it are real testnet transactions.
 - **DUSD is our own test dollar**, issued by `demo.py`. It is not Circle's USDC.
-- **The scripted smart-account demo uses a software key in place of a passkey.** The page uses a real passkey.
+- **The customer in the demo is a script** with its own throwaway wallet. For the smart account it uses a software key in place of a passkey. The page uses a real passkey.
 - **Fixed prices.** Model prices are copied by hand, with the date. The XLM price that converts the network fee is a fixed number in the same file. We top up our accounts at the AI companies by hand.
 
 **Not tested**
@@ -235,7 +235,7 @@ First payments also pay rent for storage on Stellar. You are charged an estimate
 - **Not built:** Layer 3, payment in EURC or XLM.
 
 **To settle before any real use**
-- **The contracts have not been audited in the versions used here.** [The kit's security page](https://github.com/stellar/smart-account-kit/blob/main/SECURITY.md) says that OpenZeppelin's audit covers an earlier version and that the kit itself has had none. The recipient policy is newer still: it is in OpenZeppelin's release candidate v0.9.0-rc.1, not in a full release.
+- **The smart account contracts have not been audited in the versions used here.** [The kit's security page](https://github.com/stellar/smart-account-kit/blob/main/SECURITY.md) says that OpenZeppelin's audit covers an earlier version and that the kit itself has had none. The recipient policy is newer still: it is in OpenZeppelin's release candidate v0.9.0-rc.1, not in a full release.
 - **Reselling model access.** [Anthropic's terms](https://www.anthropic.com/legal/commercial-terms?facet2=pdf) forbid it without approval, and [OpenAI's](https://openai.com/policies/business-terms) forbid reselling access to an account.
 
 ## Code
