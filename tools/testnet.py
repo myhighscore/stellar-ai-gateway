@@ -5,6 +5,7 @@ customer, and deploys Stellar's built-in token contract for DUSD.
 """
 
 import json
+import time
 from pathlib import Path
 
 import requests
@@ -22,12 +23,14 @@ from stellar_sdk.soroban_rpc import GetTransactionStatus
 from gateway.main import require_testnet
 from gateway.patient_client import PatientClient
 from gateway.payments.allowance import INCLUSION_FEE_STROOPS
-from gateway.plain_errors import plain_errors
+from gateway.plain_errors import no_answer, plain_errors
 from gateway.settings import ENV_FILE, ROOT, Settings, load_settings, read_env_file
 
 RECEIVER_FILE = ROOT / "data" / "receiver.json"
 CUSTOMER_FILE = ROOT / "data" / "demo_customer.json"
 CUSTOMER_FUNDS = "5"
+FRIENDBOT_TRIES = 4
+FRIENDBOT_WAIT_SECONDS = 5
 
 
 def main() -> None:
@@ -92,12 +95,31 @@ def fill_env_file(values: dict[str, str]) -> None:
 
 
 def fund_with_xlm(server: SorobanServer, settings: Settings, address: str, label: str) -> None:
+    """Have Friendbot, Stellar's own testnet service, create the account and put XLM in it."""
+    if account_exists(server, address):
+        return
+    for attempt in range(1, FRIENDBOT_TRIES + 1):
+        try:
+            reply = requests.get(settings.friendbot_url, params={"addr": address}, timeout=60)
+            reply.raise_for_status()
+            break
+        except requests.RequestException as error:
+            # Look before asking again: a request that timed out may have worked after all.
+            time.sleep(FRIENDBOT_WAIT_SECONDS)
+            if account_exists(server, address):
+                break
+            if attempt == FRIENDBOT_TRIES:
+                raise no_answer("Friendbot, which creates testnet accounts,", error) from error
+            print(f"  Friendbot has not created the {label} yet. Asking again")
+    print(f"  Created the {label} {address}")
+
+
+def account_exists(server: SorobanServer, address: str) -> bool:
     try:
         server.load_account(address)
     except AccountNotFoundException:
-        reply = requests.get(settings.friendbot_url, params={"addr": address}, timeout=60)
-        reply.raise_for_status()
-        print(f"  Created the {label} {address}")
+        return False
+    return True
 
 
 def add_trustline(server: SorobanServer, settings: Settings, holder: Keypair, asset: Asset) -> bool:

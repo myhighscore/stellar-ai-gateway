@@ -1,6 +1,7 @@
 """What we do when Stellar's testnet services are busy or broken. No network, no real waits."""
 
 import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import httpx2
@@ -11,6 +12,7 @@ from stellar_sdk import SorobanServer
 from stellar_sdk.client.requests_client import RequestsClient
 from stellar_sdk.client.response import Response
 from stellar_sdk.exceptions import (
+    AccountNotFoundException,
     BadResponseError,
     Ed25519SecretSeedInvalidError,
     SorobanRpcErrorResponse,
@@ -18,6 +20,8 @@ from stellar_sdk.exceptions import (
 
 from gateway.patient_client import SERVER_BUSY, PatientClient
 from gateway.plain_errors import plain_errors
+from gateway.settings import load_settings
+from tools.testnet import FRIENDBOT_TRIES, fund_with_xlm
 
 NETWORK = {"result": {"passphrase": "a test network", "protocolVersion": 30}}
 BUSY = {"error": {"code": SERVER_BUSY, "message": "preflight queue full; retry later"}}
@@ -72,6 +76,42 @@ def test_nothing_else_is_repeated(stellar, reply, error):
     with pytest.raises(error):
         stellar.get_network()
     assert stellar.calls == 1
+
+
+@pytest.fixture
+def friendbot(monkeypatch, waits):
+    """Answers 503 to every request. Request number `works_at` creates the account anyway."""
+    friendbot = SimpleNamespace(requests=0, works_at=None)
+
+    def get(url, params, timeout):
+        friendbot.requests += 1
+        reply = requests.Response()
+        reply.status_code = 503
+        return reply
+
+    def load_account(address):
+        if friendbot.works_at is None or friendbot.requests < friendbot.works_at:
+            raise AccountNotFoundException(address)
+
+    monkeypatch.setattr("requests.get", get)
+    settings = load_settings(Path("no such file"))
+    server = SimpleNamespace(load_account=load_account)
+    friendbot.create = lambda: fund_with_xlm(server, settings, "G123", "gateway account")
+    return friendbot
+
+
+def test_friendbot_is_asked_until_the_account_exists(friendbot, capsys):
+    friendbot.works_at = 3
+    friendbot.create()
+    assert friendbot.requests == 3
+    assert "Created the gateway account G123" in capsys.readouterr().out
+
+
+def test_a_friendbot_that_never_works_is_named(friendbot, capsys):
+    with pytest.raises(SystemExit, match="Friendbot.*run the same command again"):
+        friendbot.create()
+    assert friendbot.requests == FRIENDBOT_TRIES
+    assert "Created" not in capsys.readouterr().out
 
 
 REFUSAL = httpx2.Response(
