@@ -49,7 +49,7 @@ Reason: error 3245 (recipient not allowed)
 11. Asked again and was refused: Your remaining cap is 0.0000000 and this request could cost up to 0.0120649 DUSD. Grant a higher cap, or ask for a shorter answer.
 ```
 
-If testnet does not answer, the demo stops and says so. After any stop, also Ctrl+C in the middle, run the same command again. The set-up goes on where it stopped, an unpaid answer is paid first, and the demonstration starts again. If `.venv` is broken, for example after an upgrade of Python, the next run makes it again. Only one start at a time works in a folder.
+If testnet does not answer, the demo stops and says so. After any stop, also Ctrl+C in the middle, run the same command again. If the program was killed (`kill -9`), wait a minute first. The set-up goes on where it stopped, an unpaid answer is paid first, and the demonstration starts again. If `.venv` is broken, for example after an upgrade of Python, the next run makes it again. Only one start at a time works in a folder.
 
 | Command | What it does |
 |---|---|
