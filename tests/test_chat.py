@@ -275,7 +275,10 @@ def test_only_a_few_requests_of_a_wallet_wait(gateway, wallet, token, monkeypatc
     first, _ = ask_at_once(gateway, token, 1)
     wait_until(lambda: gateway.provider.calls == 1)
     for _ in range(MAX_WAITING + 1):  # each waits until its time is over, and frees its place
-        assert error_of(gateway.ask(token)) == (429, "previous_charge_pending")
+        reply = gateway.ask(token)
+        assert error_of(reply) == (429, "previous_charge_pending")
+        # This wallet has paid for nothing yet, so the sentence must not name a payment of its own.
+        assert "is still being answered or paid" in reply.json()["error"]["message"]
 
     monkeypatch.setattr("gateway.chat.WAIT_FOR_LAST_CHARGE_SECONDS", 10)
     others, statuses = ask_at_once(gateway, token, 10)

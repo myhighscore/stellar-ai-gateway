@@ -295,6 +295,8 @@ def payment_pending() -> GatewayError:
     return GatewayError(
         429,
         "previous_charge_pending",
-        "The payment for your last answer has not settled yet. Wait a few seconds and try again.",
+        # Also said to a wallet that never paid, while its first answer is still being written.
+        "An earlier request of this wallet is still being answered or paid. "
+        "Wait a few seconds and try again.",
         headers={"Retry-After": "5"},
     )
