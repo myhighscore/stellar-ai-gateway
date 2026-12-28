@@ -4,6 +4,7 @@ import argparse
 import dataclasses
 import json
 import logging
+import os
 import sqlite3
 import threading
 import time
@@ -294,6 +295,10 @@ def public_config(settings: Settings, asset: Asset, contract: str) -> dict:
 
 
 def build_providers(settings: Settings) -> dict[str, Provider]:
+    # The companies' libraries would also take headers, and with them a key, from the shell.
+    for name in list(os.environ):
+        if name.startswith(("OPENAI_", "ANTHROPIC_")):
+            del os.environ[name]
     providers: dict[str, Provider] = {"demo": DemoProvider(settings.demo_delay_seconds)}
     if settings.openai_api_key:
         providers["openai"] = OpenAIProvider(settings.openai_api_key)
