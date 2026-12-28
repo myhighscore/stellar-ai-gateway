@@ -1,12 +1,30 @@
-"""How the gateway starts, and when it refuses to."""
+"""How demo.py and the gateway start and stop, and when they refuse to start."""
 
+import ast
+import os
+import signal
+import socket
 import subprocess
 import sys
+import urllib.request
 
 import pytest
 
+import demo
 from gateway.main import lock_folder
 from gateway.settings import ROOT
+
+
+def test_an_older_python_can_read_demo_py():
+    """There, demo.py has to say which Python is needed."""
+    source = (ROOT / "demo.py").read_text(encoding="utf-8")
+    first_import = next(
+        node
+        for node in ast.parse(source, feature_version=(3, 8)).body
+        if isinstance(node, ast.ImportFrom)
+    )
+    assert (first_import.module, first_import.names[0].name) == ("__future__", "annotations")
+
 
 HOLD_THE_LOCK = """
 import sys, time
@@ -26,3 +44,59 @@ def test_only_one_gateway_runs_in_a_folder(tmp_path):
             lock_folder(tmp_path)
         first.kill()  # it cannot tidy up, as after a crash
     lock_folder(tmp_path)
+
+
+RUN_A_PROGRAM = """
+import sys, demo
+demo.stop_on_signals()
+demo.run(sys.executable, "-c", "import os, time; print(os.getpid(), flush=True); time.sleep(60)")
+"""
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows ends a program without telling it")
+@pytest.mark.parametrize("name", ["SIGTERM", "SIGINT"])
+def test_a_stopped_demo_leaves_no_program_behind(name):
+    command = [sys.executable, "-c", RUN_A_PROGRAM]
+    pipes = {"stdout": subprocess.PIPE, "stderr": subprocess.DEVNULL}
+    with subprocess.Popen(command, cwd=ROOT, text=True, **pipes) as running:
+        its_program = int(running.stdout.readline())
+        running.send_signal(getattr(signal, name))
+        running.wait(timeout=20)
+    with pytest.raises(ProcessLookupError):
+        os.kill(its_program, 0)
+
+
+def test_a_program_that_does_not_speak_http_is_noticed():
+    with socket.create_server(("127.0.0.1", 0)) as other:
+        port = other.getsockname()[1]
+        assert demo.is_in_use(port)
+    assert not demo.is_in_use(port)
+
+
+@pytest.fixture
+def proxies(monkeypatch):
+    """The computer's own proxy variables, taken away for one test."""
+    for name in os.environ:
+        if name.lower().endswith("_proxy"):
+            monkeypatch.delenv(name)
+    return monkeypatch
+
+
+def test_our_own_gateway_is_reached_without_the_proxy(proxies):
+    proxies.setenv("http_proxy", "http://proxy.example:3128")
+    proxies.setenv("NO_PROXY", ".example")
+    demo.reach_ourselves_without_a_proxy()
+    for host in ("localhost:8000", "127.0.0.1", "intranet.example"):
+        assert urllib.request.proxy_bypass_environment(host), host
+    assert not urllib.request.proxy_bypass_environment("friendbot.stellar.org")
+
+
+@pytest.mark.parametrize("before", [{}, {"http_proxy": "http://proxy.example", "no_proxy": "*"}])
+def test_other_proxy_settings_stay_as_they_are(proxies, before):
+    for name, value in before.items():
+        proxies.setenv(name, value)
+    demo.reach_ourselves_without_a_proxy()
+    assert urllib.request.getproxies_environment() == {
+        name.removesuffix("_proxy").replace("no_proxy", "no"): value
+        for name, value in before.items()
+    }

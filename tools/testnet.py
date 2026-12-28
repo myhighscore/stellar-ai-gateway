@@ -63,7 +63,9 @@ def main() -> None:
     fund_with_xlm(server, settings, issuer.public_key, "DUSD issuer")
     fund_with_xlm(server, settings, customer.public_key, "simulated customer")
     add_trustline(server, settings, receiver, dusd)
-    if add_trustline(server, settings, customer, dusd):
+    add_trustline(server, settings, customer, dusd)
+    # Ask Stellar, because an earlier start may have been interrupted just before this payment.
+    if not units_held(server, customer, dusd):
         payment = new_transaction(server, settings, issuer).append_payment_op(
             customer.public_key, dusd, CUSTOMER_FUNDS
         )
@@ -76,8 +78,8 @@ def load_or_create_key(path: Path) -> Keypair:
     if not path.exists():
         path.parent.mkdir(exist_ok=True)
         key = Keypair.random()
-        path.write_text(json.dumps({"address": key.public_key, "secret": key.secret}, indent=2))
-        path.chmod(0o600)
+        text = json.dumps({"address": key.public_key, "secret": key.secret}, indent=2)
+        write_private_file(path, text)
     return Keypair.from_secret(json.loads(path.read_text())["secret"])
 
 
@@ -90,8 +92,15 @@ def fill_env_file(values: dict[str, str]) -> None:
             continue
         lines = [line for line in lines if line.partition("=")[0].strip() != name]
         lines.append(f"{name}={value}")
-    ENV_FILE.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    ENV_FILE.chmod(0o600)
+    write_private_file(ENV_FILE, "\n".join(lines) + "\n")
+
+
+def write_private_file(path: Path, text: str) -> None:
+    """Write a file for this user only, whole or not at all, because we can be stopped any time."""
+    unfinished = path.with_name(path.name + ".new")
+    unfinished.write_text(text, encoding="utf-8")
+    unfinished.chmod(0o600)
+    unfinished.replace(path)
 
 
 def fund_with_xlm(server: SorobanServer, settings: Settings, address: str, label: str) -> None:
@@ -122,20 +131,27 @@ def account_exists(server: SorobanServer, address: str) -> bool:
     return True
 
 
-def add_trustline(server: SorobanServer, settings: Settings, holder: Keypair, asset: Asset) -> bool:
-    """Let an account hold an asset. Returns False if it already could."""
+def units_held(server: SorobanServer, holder: Keypair, asset: Asset) -> int | None:
+    """How much of an asset an account has. None if it cannot hold it yet."""
     trustline = xdr.LedgerKey(
         xdr.LedgerEntryType.TRUSTLINE,
         trust_line=xdr.LedgerKeyTrustLine(
             holder.xdr_account_id(), asset.to_trust_line_asset_xdr_object()
         ),
     )
-    if server.get_ledger_entries([trustline]).entries:
-        return False
+    entries = server.get_ledger_entries([trustline]).entries
+    if not entries:
+        return None
+    return xdr.LedgerEntryData.from_xdr(entries[0].xdr).trust_line.balance.int64
+
+
+def add_trustline(server: SorobanServer, settings: Settings, holder: Keypair, asset: Asset) -> None:
+    """Let an account hold an asset, if it cannot yet."""
+    if units_held(server, holder, asset) is not None:
+        return
     change = new_transaction(server, settings, holder).append_change_trust_op(asset)
     submit(server, change.build(), holder)
     print(f"  {holder.public_key[:6]}... can now hold {asset.code}")
-    return True
 
 
 def deploy_token_contract(

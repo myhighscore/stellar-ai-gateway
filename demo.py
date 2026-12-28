@@ -16,15 +16,19 @@ daily budget. Without it, PAYMENT_METHOD in .env decides. --prove-recipient exis
 Uses only Python's standard library, because it runs before anything is installed.
 """
 
+# An older Python must be able to read this file, because it tells people which one they need.
+from __future__ import annotations
+
 import argparse
 import hashlib
 import os
 import re
 import shutil
+import signal
+import socket
 import subprocess
 import sys
 import time
-import urllib.error
 import urllib.request
 import venv
 from pathlib import Path
@@ -34,6 +38,7 @@ WEB = ROOT / "web"
 VENV = ROOT / ".venv"
 PYTHON = VENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 MINIMUM_NODE = (22, 12)
+STOP_SECONDS = 10
 
 
 def main() -> None:
@@ -50,37 +55,42 @@ def main() -> None:
         sys.exit(
             "Python 3.11 or later is needed. Install it from https://www.python.org/downloads/"
         )
-    install_python_packages()
+    stop_on_signals()
+    write_lines_at_once()
+    reach_ourselves_without_a_proxy()
 
     if options.test:
-        sys.exit(run("-m", "pytest", "-q"))
+        install_python_packages()
+        sys.exit(run(PYTHON, "-m", "pytest", "-q"))
 
     from gateway.settings import load_settings  # standard library only, like this file
 
-    smart_account = options.smart_account or load_settings().payment_method == "smart_account"
+    settings = load_settings()  # first, so that a mistake in .env is reported at once
+    install_python_packages()
+
+    smart_account = options.smart_account or settings.payment_method == "smart_account"
     customer = "customer.smart_account" if smart_account else "customer.simulated"
     prover = "tools.prove_smart_account" if smart_account else "tools.prove"
     if options.cancel:
-        sys.exit(run("-m", customer, "--cancel"))
+        sys.exit(run(PYTHON, "-m", customer, "--cancel"))
     if options.prove_cap:
-        sys.exit(run("-m", prover, "--cap"))
+        sys.exit(run(PYTHON, "-m", prover, "--cap"))
     if options.prove_recipient:
         if not smart_account:
             sys.exit(
                 "An allowance limits how much the gateway takes. It cannot limit where the money "
                 "goes. A smart account can. Run: python3 demo.py --smart-account --prove-recipient"
             )
-        sys.exit(run("-m", prover, "--recipient"))
+        sys.exit(run(PYTHON, "-m", prover, "--recipient"))
     if options.prove_cancelled:
-        sys.exit(run("-m", prover, "--cancelled"))
+        sys.exit(run(PYTHON, "-m", prover, "--cancelled"))
 
     build_page()
     if not (ROOT / ".env").exists():
         shutil.copy(ROOT / ".env.example", ROOT / ".env")
     print("Checking testnet accounts")
-    if run("-m", "tools.testnet") != 0:
+    if run(PYTHON, "-m", "tools.testnet") != 0:
         sys.exit("Could not set up the testnet accounts. The reason is above.")
-    settings = load_settings()
     gateway_options = ["--payment-method", "smart_account"] if smart_account else []
     demo = None if options.serve else ["-m", customer]
     if demo and options.keep_grant:
@@ -91,37 +101,99 @@ def main() -> None:
     serve(settings.port, gateway_options, demo)
 
 
-def run(*arguments: str) -> int:
-    return subprocess.run([PYTHON, *arguments], cwd=ROOT).returncode
+def stop_on_signals() -> None:
+    """Let `kill` and a closed window do what Ctrl+C does, so that no gateway stays behind."""
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
+    # A script that starts us in the background has switched Ctrl+C off.
+    signal.signal(signal.SIGINT, signal.default_int_handler)
+    window_closed = getattr(signal, "SIGHUP", None)  # Windows has no such signal
+    if window_closed and signal.getsignal(window_closed) != signal.SIG_IGN:  # nohup ignores it
+        signal.signal(window_closed, signal.default_int_handler)
+
+
+def write_lines_at_once() -> None:
+    """Python would keep them back when they go to a file or a pipe."""
+    sys.stdout.reconfigure(line_buffering=True)
+    os.environ["PYTHONUNBUFFERED"] = "1"  # for the programs we start
+
+
+def reach_ourselves_without_a_proxy() -> None:
+    """A proxy cannot reach our gateway, because "localhost" means another computer there."""
+    proxies = urllib.request.getproxies_environment()
+    exceptions = proxies.get("no", "")
+    # Without any proxy variable, Python uses the proxy in the system's settings. It would stop
+    # doing so if we set no_proxy. And "*" already means: never use a proxy.
+    if proxies and exceptions != "*":
+        exceptions = ",".join(filter(None, [exceptions, "localhost", "127.0.0.1"]))
+        os.environ["no_proxy"] = os.environ["NO_PROXY"] = exceptions
+
+
+def start(*command: str | Path, folder: Path = ROOT) -> subprocess.Popen:
+    """Start a program that does not see Ctrl+C. We do, and then stop it without a traceback.
+
+    For that it gets a session of its own. Windows has none: every program sees Ctrl+C there.
+    """
+    return subprocess.Popen(command, cwd=folder, start_new_session=True)
+
+
+def run(*command: str | Path, folder: Path = ROOT) -> int:
+    """Run a program to its end and return its exit code."""
+    program = start(*command, folder=folder)
+    try:
+        return program.wait()
+    except KeyboardInterrupt:
+        end_at_once(program)
+        raise
+
+
+def end_at_once(program: subprocess.Popen) -> None:
+    """End it and the programs that it started. The next run repeats what was not finished."""
+    if program.poll() is not None:
+        return
+    if os.name == "nt":
+        program.kill()
+    else:
+        os.killpg(program.pid, signal.SIGKILL)  # its session has the same number
+    program.wait()
 
 
 def install_python_packages() -> None:
     stamp = VENV / "installed.txt"
     wanted = fingerprint([ROOT / "requirements.txt"])
-    if stamp.exists() and stamp.read_text() == wanted:
+    found = stamp.read_text() if stamp.exists() else ""
+    if found == wanted:
         return
     print("Installing Python packages into .venv")
-    if not PYTHON.exists():
+    if not has_pip():
         create_environment()
-    if (
-        run(
-            "-m",
-            "pip",
-            "install",
-            "--quiet",
-            "--disable-pip-version-check",
-            "-r",
-            "requirements.txt",
-        )
-        != 0
-    ):
+    install = ["-m", "pip", "install", "--quiet", "--disable-pip-version-check"]
+    if found == "unfinished":
+        # pip takes a package that it was still unpacking for an installed one.
+        install.append("--ignore-installed")
+    stamp.write_text("unfinished")
+    if run(PYTHON, *install, "-r", "requirements.txt") != 0:
         sys.exit("Installing the Python packages failed. The reason is above.")
     stamp.write_text(wanted)
 
 
+def has_pip() -> bool:
+    """Does .venv have a whole pip? A start that was interrupted leaves a part of it, or nothing.
+
+    The file INSTALLER is written after all files of a package.
+    """
+    check = (
+        "import importlib.metadata, sys;"
+        "sys.exit(not importlib.metadata.distribution('pip').read_text('INSTALLER'))"
+    )
+    try:
+        return subprocess.run([PYTHON, "-c", check], capture_output=True).returncode == 0
+    except OSError:
+        return False  # there is no Python in it either
+
+
 def create_environment() -> None:
     try:
-        venv.create(VENV, with_pip=True)
+        venv.create(VENV, with_pip=True, clear=True)
     except (subprocess.CalledProcessError, SystemExit):  # Ubuntu's Python 3.12 exits by itself
         shutil.rmtree(VENV)  # it has no pip, and the next run would take it for a finished one
         sys.exit(
@@ -140,7 +212,7 @@ def build_page() -> None:
     npm = require_node()
     print("Building the page")
     for arguments in (["ci", "--no-audit", "--no-fund"], ["run", "build"]):
-        if subprocess.run([npm, *arguments, "--loglevel=error"], cwd=WEB).returncode != 0:
+        if run(npm, *arguments, "--loglevel=error", folder=WEB) != 0:
             sys.exit("Building the page failed. The reason is above.")
     stamp.write_text(wanted)
 
@@ -167,37 +239,43 @@ def fingerprint(files: list[Path]) -> str:
 def serve(port: int, gateway_options: list[str], demo: list[str] | None) -> None:
     """Run the gateway until Ctrl+C. First run the demonstration, if there is one."""
     address = f"http://localhost:{port}"
-    if answers(address):
+    if is_in_use(port):
         sys.exit(
             f"Something is already running at {address}. If it is this gateway, stop it with "
             "Ctrl+C in its window. If it is another program, choose another PORT in .env."
         )
-    gateway = subprocess.Popen([PYTHON, "-m", "gateway.main", *gateway_options], cwd=ROOT)
+    gateway = start(PYTHON, "-m", "gateway.main", *gateway_options)
     try:
-        while not answers(address):
+        while not is_in_use(port):
             if gateway.poll() is not None:
                 sys.exit("The gateway did not start. The reason is above.")
             time.sleep(0.5)
-        if demo and run(*demo) != 0:
+        if demo and run(PYTHON, *demo) != 0:
             sys.exit("The demonstration did not finish. The reason is above.")
         print(f"\nThe page is at {address}\nPress Ctrl+C to stop.")
         gateway.wait()
     except KeyboardInterrupt:
         print("\nStopping")
     finally:
+        signal.signal(signal.SIGINT, signal.SIG_IGN)  # a second Ctrl+C must not interrupt this
         gateway.terminate()
-        gateway.wait()
+        try:
+            gateway.wait(STOP_SECONDS)  # it may be in the middle of an answer
+        except subprocess.TimeoutExpired:
+            gateway.kill()
 
 
-def answers(address: str) -> bool:
+def is_in_use(port: int) -> bool:
+    """Does any program listen on this port? It need not be ours, or speak HTTP."""
     try:
-        urllib.request.urlopen(f"{address}/healthz", timeout=2)
+        socket.create_connection(("localhost", port), timeout=2).close()
         return True
-    except urllib.error.HTTPError:
-        return True  # something else is using this port
     except OSError:
         return False
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except KeyboardInterrupt:
+        sys.exit("\nStopped. To go on, run the same command again.")

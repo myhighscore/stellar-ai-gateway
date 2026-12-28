@@ -149,6 +149,12 @@ def test_our_own_mistakes_are_not_blamed_on_others(error):
         raise error
 
 
+def test_ctrl_c_ends_a_program_without_a_traceback():
+    with pytest.raises(SystemExit) as end, plain_errors():
+        raise KeyboardInterrupt
+    assert end.value.code == 130
+
+
 def test_a_mistyped_secret_key_is_never_shown():
     mistyped = Keypair.random().secret[:-1]
     with pytest.raises(SystemExit, match="secret key in .env is missing or not valid") as end:

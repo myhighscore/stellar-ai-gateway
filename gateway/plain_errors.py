@@ -15,6 +15,8 @@ def plain_errors() -> Iterator[None]:
     """Put this around a program's main(). A mistake in our own code keeps its traceback."""
     try:
         yield
+    except KeyboardInterrupt:  # Ctrl+C
+        raise SystemExit(130) from None  # the usual exit code for it. demo.py says that it stops
     except (openai.APIStatusError, requests.HTTPError) as error:
         raise no_answer("The gateway", error.response.json()["error"]["message"]) from error
     except (openai.APIConnectionError, requests.RequestException) as error:
