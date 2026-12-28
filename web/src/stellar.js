@@ -30,7 +30,7 @@ export function plainError(error) {
   }
   const [refusal] = /Error\(\w+, #?\w+\)/.exec(error.message) ?? []; // a long event log follows it
   if (refusal) return new Error(`Stellar refused: ${refusal}.`);
-  return new Error(`Something went wrong: ${error.message} Try again in a minute.`);
+  return new Error(`Something went wrong. Try again in a minute. Details: ${error.message}`);
 }
 
 /** Turn "0.10" into 1000000n without using floating point. */
