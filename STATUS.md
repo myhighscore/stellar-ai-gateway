@@ -1,56 +1,81 @@
 # Status
 
-Written 28 December 2026 for commit `5a1222c`. Everything is on Stellar testnet.
+Written 28 December 2026 for commit `2cbbe33`. Everything is on Stellar testnet.
 
 **Both layers work end to end with the demo model and DUSD, our own test dollar.** Layer 1 is the allowance. It has also worked with Claude Haiku 5.5 paid in Circle's testnet USDC. Layer 2 is the smart account with a daily budget. It has run only on Linux, and only with a software key or Chrome's simulated passkey device.
 
 **Never run:** the OpenAI model, the Varial extension, a passkey on a real device, a smart account that pays for a real model or in Circle's USDC, Layer 2 on Windows, and anything on macOS.
 
-## Both layers, 28 December
-
-Run on one cloud Linux computer (Python 3.13.18, Node 22.24.0, Google Chrome for Testing 159) by the release manager of [PLAN.md](PLAN.md), who is an AI agent. The port was changed from 8000 to 8010.
-
-| What | Commit | Result |
-|---|---|---|
-| Every `demo.py` command in the README, in a fresh clone with empty package caches. The first `python3 demo.py` took 2 minutes 45 seconds, the first `--smart-account` 59 seconds | `5a1222c` | Pass. The transactions are [below](#28-december-both-layers) |
-| `python3 demo.py --test` | `5a1222c` | 197 passed, in 14 to 17 seconds, also without a network |
-| [L2_PASSKEY_TEST.md](L2_PASSKEY_TEST.md), steps 4 to 21, with the simulated device | `5a1222c` | Pass. Every quoted sentence is what the page shows |
-| [WALLET_TEST.md](WALLET_TEST.md), steps 8 to 18, in Circle's testnet USDC. A small program of ours took the place of Varial, so this says nothing about Varial itself | `5a1222c` | Pass. Every quoted text is what the page shows |
-| Ctrl+C in the first run while it made `.venv`, installed, built the page and checked the accounts, and right after an answer | `654e8da`, and with `--smart-account` after an answer `5a1222c` | Pass. The same command went on each time, and the open answer was paid first |
-| The page in Chrome: `node page.mjs` in `tests/browser`, then with `remove-midway` (an unpaid answer blocks its wallet, and no other, until it is paid), then with `allowance` | `5a1222c` | All 11, 5 and 3 checks pass |
-| Stellar away at the start, and all transactions lost during a payment | `5a1222c` | Pass. The demo stopped and said so. The next run paid the open answer first and finished |
-| A second gateway in the same folder, and `kill` | `5a1222c` | Pass. The second one did not start. `kill` stopped the demo and its gateway |
+**Automated tests:** 251 passed with `python3 demo.py --test`, in 18 seconds.
 
 ## Independent check
 
-Two testers, AI agents who wrote none of the code, ran the tests of [TEST_CASES.md](requirements/TEST_CASES.md#11-run-log) and 56 of their own, on commits `a315eb0` and `64b7a73`. Of 222 checks, 194 passed, 19 found a fault, and 9 were blocked or cut. NFR-6a failed for both, so these are 18 faults:
+Five testers, all AI agents who wrote none of the code, tested in three rounds on 28 December. The project also has AI agents as engineers and as release manager, who wrote this file ([PLAN.md](PLAN.md)). [TEST_CASES.md](requirements/TEST_CASES.md#11-run-log) has every result, with its commit.
 
-| Fault | Fixed in | Tested again |
+| | Pass | Fail | Blocked | Cut |
+|---|---|---|---|---|
+| The 176 tests of the plan | 142 | 1 | 15 | 18 |
+| 146 more checks | 109 | 37 | 0 | 0 |
+
+A test that was run again counts once, with its newest result. In the second and third round no answer was paid twice, and no payment was lost.
+
+### Open faults
+
+These 38 rows are the open faults of that count. [The list with every test](requirements/TEST_CASES.md#11-run-log) is in the run log.
+
+| Fault | State |
+|---|---|
+| The page can say something false about a budget, for example "0.00" while 0.10 is open, or another amount than the one that was allowed. It happens after a reload, a sign-out or a change of the form in the middle of a step, or when a transaction arrives late. No money was taken without an open permission | Being corrected. Not tested again yet |
+| `demo.py` gave a traceback or useless advice after `kill -9`, with an old `.venv`, with files of another user, or when started twice at once. Another user of the computer could read a new key for a moment | Corrected up to `2cbbe33`. Not tested again yet |
+| The automated tests missed 30 of 76 mistakes that a tester built into the code | Tests added up to `2cbbe33`. Not tested again yet |
+| 45 or 90 questions at once from one wallet stop the gateway for everybody, for 14 to 30 seconds (EXTRA-5) | Corrected on the branch `layer1-fixes`, which follows Layer 2 |
+| Some refusals name the wrong cause or amount: after an unpaid answer, with an empty smart account, or when the gateway has no XLM (NFR-6a, BUSY-4, EXTRA-19) | The same branch |
+| If an AI company answers with something that is not JSON, the error is 500 and not 502 (EXTRA-27). Nothing is charged | The same branch |
+| A sentence on the page can be out of date after a change in another tab, another browser or the other layer, or after the gateway got a new key. Each new budget starts its own 24 hours | Known limits, in [DECISIONS.md](DECISIONS.md#layer-2-the-page) |
+
+### Corrected faults
+
+Each of these failed in one round and passed in a later one.
+
+| Fault | Corrected in | Passed at |
 |---|---|---|
-| Two gateways started in one folder collected one answer twice (EXTRA-7) | `bc6a71e` | In progress |
-| On a busy testnet, the page's transactions were lost (FR-14a) | `3b8f411` | In progress |
-| A budget that renews every two minutes was accepted as a daily one (ATTACK-15) | `71f3050` | In progress |
-| Ctrl+C in the first seconds spoiled every later run (EXTRA-12). Tracebacks with Python 3.9 (EXTRA-13), or with another program on the port (EXTRA-24). A proxy setting hid the gateway (EXTRA-25) | `1be4ced` | In progress |
-| Tracebacks for wrong values in `.env` (EXTRA-17). Its first line was ignored after a byte-order mark (EXTRA-10) | `c04fe99`, `ed6d273` | In progress |
-| Three people asked for test money at once, and two got none (EXTRA-18) | `6f54331` | In progress |
-| On a computer whose clock was slow, no payment succeeded, and nothing named the cause (EXTRA-30) | `523b8be` | In progress |
-| Three automated tests passed although the code was broken on purpose (A-BILL-13, A-STR-1, A-STR-4) | `4d6a991` | In progress |
-| Refusals that name the wrong cause or amount (NFR-6a) | In part, with EXTRA-18 and EXTRA-30 | In progress |
-| 45 or 90 questions at once from one wallet stop the gateway for everybody, for 14 to 30 seconds (EXTRA-5) | Not fixed | |
-| A gateway without XLM for fees keeps customers waiting 69 seconds and tells them to check their own wallet (EXTRA-19) | Not fixed | |
-| If an AI company answers with something that is not JSON, the error is 500 and not 502 (EXTRA-27). Nothing is charged | Not fixed | |
+| Two gateways started in one folder collected one answer twice (EXTRA-7) | `bc6a71e` | `654e8da` |
+| On a busy testnet, the page's transactions were lost (FR-14a) | `3b8f411` | `654e8da` |
+| A budget that renews every two minutes was accepted as a daily one (ATTACK-15) | `71f3050` | `654e8da` |
+| Ctrl+C in the first seconds spoiled every later run (EXTRA-12). Tracebacks with Python 3.9 (EXTRA-13), or with another program on the port (EXTRA-24). A proxy setting hid the gateway (EXTRA-25) | `1be4ced` | `654e8da`, EXTRA-24 at `56c4412` |
+| Tracebacks for wrong values in `.env` (EXTRA-17). Its first line was ignored after a byte-order mark (EXTRA-10) | `c04fe99`, `ed6d273` | `654e8da` |
+| Three people asked for test money at once, and two got none (EXTRA-18) | `6f54331` | `654e8da` |
+| On a computer whose clock was slow, no payment succeeded, and nothing named the cause (EXTRA-30) | `523b8be` | `654e8da` |
+| Three automated tests passed although the code was broken on purpose (A-BILL-13, A-STR-1, A-STR-4) | `4d6a991` | `654e8da` |
+| The page said "Cancelled" while the gateway could still take the daily budget (BREAK-8, BREAK-9, BREAK-14) | `c70bbde`, `bd47225` | `4590991` |
+| When every reply of Stellar's server was lost, finished steps were called unfinished (BUSY-3) | `6d4551e` | `4590991` |
+| When Stellar's server was busy, **Remove access** worked in 4 of 90 tries (BUSY-6) | `fdc8d01` | `4590991` |
+| When the browser had lost the passkey's record, the page did not say so (BREAK-13) | `96a8eda` | `4590991` |
 
-What is left of NFR-6a: with an empty smart account the refusal speaks of "your wallet", and the refusal after an unpaid answer names the AI cost without the network fee.
+## Our own runs
+
+The release manager ran these on one cloud Linux computer (Python 3.13.18, Node 22.24.0, Google Chrome for Testing 159), with the port changed from 8000 to 8010.
+
+| What | Commit | Result |
+|---|---|---|
+| A fresh clone: `python3 demo.py`, ready after 86 seconds, then `--smart-account`, after 61 | `1185c89` | Pass. Each of the 11 transactions did on Stellar what the program printed: for example [6fdd3b8c…](https://stellar.expert/explorer/testnet/tx/6fdd3b8cb604288604e3ed3399e75696e78a17bb4e584ae800e3afb7d436d913), a payment from an allowance, and [2a8edc06…](https://stellar.expert/explorer/testnet/tx/2a8edc062aa9b98486cdf15195635958c3cd03bc6fb45e22039f37de53db8029), one from a smart account |
+| `python3 demo.py --serve` in the same folder while the first start was running | `1185c89` | Pass. It stopped with a plain message |
+| `python3 demo.py --test`, after the Python in `.venv` had been taken away | `1185c89` | Pass. `.venv` was made again, and 251 tests passed |
+| [L2_PASSKEY_TEST.md](L2_PASSKEY_TEST.md), steps 4 to 21, with the simulated device | `5a1222c` | Pass. Every quoted sentence was what the page showed |
+| [WALLET_TEST.md](WALLET_TEST.md), steps 8 to 18, in Circle's testnet USDC. A small program of ours took the place of Varial, so this says nothing about Varial itself | `5a1222c` | Pass. Every quoted text was what the page showed |
+| Every `demo.py` command in the README, in a fresh clone with empty package caches. The first `python3 demo.py` took 2 minutes 45 seconds, the first `--smart-account` 59 seconds | `5a1222c` | Pass. The transactions are [below](#28-december-both-layers) |
+| Ctrl+C in the first run while it made `.venv`, installed, built the page and checked the accounts, and right after an answer | `654e8da`, and with `--smart-account` after an answer `5a1222c` | Pass. The same command went on each time, and the open answer was paid first |
+| Stellar away at the start, and all transactions lost during a payment | `5a1222c` | Pass. The demo stopped and said so. The next run paid the open answer first and finished |
 
 ## Layer 1, 26 December
 
-It ran in a cloud Linux session on 26 December, and on 27 December on the founders' own Windows computer, with Claude Haiku 5.5 and with Circle's testnet USDC. [VERIFICATION.md](VERIFICATION.md) is the record of that day.
+It ran on a cloud Linux computer on 26 December, and on 27 December on the founders' own Windows computer, with Claude Haiku 5.5 and with Circle's testnet USDC. [VERIFICATION.md](VERIFICATION.md) is the record of that day.
 
 **Correction.** The payment above the cap of 26 December, [01549eb5…](https://stellar.expert/explorer/testnet/tx/01549eb5355e37d67f1a1a9dfdfe2f46f08716eb367f81565a5c121e01df288e), does not show that the cap holds. Its approval named another amount, and Stellar refused it for that, before it looked at the allowance. Since `fa8ca5a`, `python3 demo.py --prove-cap` approves exactly what it sends, and reads the reason from the payment itself. Stellar refused [6dde44e3…](https://stellar.expert/explorer/testnet/tx/6dde44e3e86eb3aa915a92e83487ad2b247329f81f9661903f0e8090ead04f7e) and [670ad8dd…](https://stellar.expert/explorer/testnet/tx/670ad8dd48fdf57cbc38f91b00631d9135fc702755a5883c35e75efd7ad0d5a9) with error 9, "not enough allowance".
 
 ## On testnet
 
-Every transaction in this file and in VERIFICATION.md was looked up again on Stellar's RPC server on 28 December. Each one exists, with the status and amount given here. The server keeps them for about seven days.
+Every transaction in this file and in VERIFICATION.md was looked up on Stellar's RPC server on 28 December. Each one exists, with the status and amount given here. The server keeps them for about seven days. Those of the testers are in [TEST_CASES.md](requirements/TEST_CASES.md#11-run-log).
 
 ### 28 December, both layers
 
@@ -76,15 +101,6 @@ The recipient policy was put on testnet the same day: [191ad37b…](https://stel
 ### 26 December, Layer 1
 
 DUSD token contract: [`CA2YQVGOTRBZCHEPRFADJVZSIP5OSOKYQFCCGIGGP3UQ5NPSV3ZMWEXF`](https://stellar.expert/explorer/testnet/contract/CA2YQVGOTRBZCHEPRFADJVZSIP5OSOKYQFCCGIGGP3UQ5NPSV3ZMWEXF). It is Stellar's built-in token contract, switched on for our test dollar. Each fresh clone makes its own.
-
-| Account | Address |
-|---|---|
-| Gateway | `GAK3DKE32UZWAVVPSZF7BFGNDPJFEI4KTGHVVKU4AQ3N7HSXE6WEQCPE` |
-| Receiving | `GDIKY24DA5ZGU5LMHAC7KVGEOW4IW3I6FJQ7U4JQXZKI4FVDLRRG4SGY` |
-| DUSD issuer | `GBZFHOP6OCQ7QQWXZPL5COEWKX4DZRSCYCD7QLVGODXFDIAOAINIYOMP` |
-| Simulated customer | `GAGCVD2WGMJBHEZ7RNKC2EUXRCEE6HKBOPALIO4WHKSQB6KGRRN4ZGDA` |
-
-On 27 December these transactions were also fetched from Horizon, Stellar's public API, on a second computer. Each one exists and matches its description: amount, asset, sender and receiver. [VERIFICATION.md](VERIFICATION.md) has the details.
 
 | What | Transaction |
 |---|---|
@@ -125,16 +141,10 @@ With Claude Haiku 5.5 and Circle's testnet USDC at 22:35 UTC, on Circle's token 
 | USDC: second payment, 0.0001318 | [d9450081…](https://stellar.expert/explorer/testnet/tx/d945008169966a7b662b2299f5435e6998684eea7f7241106503def8a99771aa) |
 | USDC: cancel | [9126d361…](https://stellar.expert/explorer/testnet/tx/9126d3616da228ab5aaaf933949ed5be8317f6f01c7bda961ed0e15d6aa7d01d) |
 
-**Measured fee, Layer 1.** A payment usually costs 9,333 to 9,335 stroops, about 0.0009 XLM or $0.0001. The testers also saw 10,233 and 10,234. The gateway charges an estimate of 24,129 or 24,130 and credits the difference to the next charge. This answers open item 2 in DEV section 14. The fees of Layer 2 are in [DECISIONS.md](DECISIONS.md#the-recipient-limit-fr-16).
-
-## Blocked
-
-- **The OpenAI model.** We have no OpenAI key. The adapter passes tests against sample replies we wrote. Whether `gpt-6-luna` accepts the answer limit with reasoning off is still unconfirmed.
-- **Varial.** There was no wallet extension to test with. The code follows the types in `@stellar/varial-sdk` 7.0.0. The same sign-in format works with the throwaway wallet.
-- **A passkey on a real device.** It needs a person with a fingerprint reader, a camera, a PIN or a phone.
+**Measured fee, Layer 1.** A payment usually costs 9,333 to 9,335 stroops, about 0.0009 XLM or $0.0001. The testers also saw 10,233 and 10,234. The gateway charges an estimate of 24,129 or 24,130 and credits the difference to the next charge. The fees of Layer 2 are in [DECISIONS.md](DECISIONS.md#the-recipient-limit-fr-16).
 
 ## What to do next
 
-1. Do [L2_PASSKEY_TEST.md](L2_PASSKEY_TEST.md) on a real device. It also runs Layer 2 on Windows for the first time.
-2. Test Varial with Circle's testnet USDC (FR-4d): [WALLET_TEST.md](WALLET_TEST.md).
-3. If we get an OpenAI key, add it to `.env`, run `python3 demo.py --serve`, and ask `gpt-6-luna` one short question (FR-2c, FR-5b).
+1. Do [L2_PASSKEY_TEST.md](L2_PASSKEY_TEST.md) on a real device. It needs a person with a fingerprint reader, a camera, a PIN or a phone. It also runs Layer 2 on Windows for the first time.
+2. Test Varial with Circle's testnet USDC (FR-4d): [WALLET_TEST.md](WALLET_TEST.md). The code follows the types in `@stellar/varial-sdk` 7.0.0.
+3. If we get an OpenAI key, add it to `.env`, run `python3 demo.py --serve`, and ask `gpt-6-luna` one short question (FR-2c, FR-5b). Whether that model accepts the answer limit with reasoning off is still unconfirmed.
