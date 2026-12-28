@@ -31,6 +31,7 @@ TRANSACTION_LIFETIME_SECONDS = 60
 # Extra wait before we believe an expired payment can no longer appear.
 EXPIRY_MARGIN_SECONDS = 5
 WAIT_FOR_RESULT_SECONDS = 90
+SEND_AGAIN_SECONDS = 5
 # The most we offer to get into a ledger, on top of the resource fee. When testnet was full, some
 # payments that offered 1,000 never got in. Stellar takes only the lowest offer that did.
 INCLUSION_FEE_STROOPS = 10_000
@@ -92,14 +93,7 @@ class AllowancePayment:
             tx_hash = transaction.hash_hex()
             valid_until = transaction.transaction.preconditions.time_bounds.max_time
             on_signed(tx_hash, valid_until)
-
-            # From here on the payment may exist, whatever send_transaction answers. Only
-            # the ledger, or the expiry time, can tell us what happened.
-            try:
-                self._server.send_transaction(transaction)
-            except SdkError:
-                pass
-            return self._wait_for_result(tx_hash, valid_until)
+            return self._send_until_known(transaction, valid_until)
 
     def resolve(self, tx_hash: str, valid_until: int) -> ChargeResult:
         pending = ChargeResult("pending", tx_hash)
@@ -123,13 +117,25 @@ class AllowancePayment:
             return ChargeResult("paid", tx_hash, fee)
         return ChargeResult("failed", tx_hash, fee, error="failed_on_chain")
 
-    def _wait_for_result(self, tx_hash: str, valid_until: int) -> ChargeResult:
+    def _send_until_known(self, transaction: TransactionEnvelope, valid_until: int) -> ChargeResult:
+        """Send the payment, and again every five seconds until we know what became of it.
+
+        A busy server can refuse it or lose it. Sending it again cannot pay twice: it is the same
+        transaction with the same sequence number, so it can enter the ledger only once.
+        """
         deadline = time.monotonic() + WAIT_FOR_RESULT_SECONDS
         while True:
-            result = self.resolve(tx_hash, valid_until)
-            if result.status != "pending" or time.monotonic() > deadline:
-                return result
-            time.sleep(1)
+            # From here on the payment may exist, whatever send_transaction answers. Only
+            # the ledger, or the expiry time, can tell us what happened.
+            try:
+                self._server.send_transaction(transaction)
+            except SdkError:
+                pass
+            for _ in range(SEND_AGAIN_SECONDS):
+                result = self.resolve(transaction.hash_hex(), valid_until)
+                if result.status != "pending" or time.monotonic() > deadline:
+                    return result
+                time.sleep(1)
 
     def _read_amount(self, asset: str, function: str, args: list[xdr.SCVal]) -> int:
         """Call a read-only function by simulating it. Nothing is sent and it is free."""

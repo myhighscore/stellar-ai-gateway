@@ -18,6 +18,7 @@ from stellar_sdk.contract import ContractClient
 from gateway.patient_client import PatientClient
 from gateway.payments.allowance import INCLUSION_FEE_STROOPS
 from gateway.plain_errors import no_answer, plain_errors
+from gateway.sending import submit
 from gateway.settings import ROOT, load_settings
 
 KEY_FILE = ROOT / "data" / "demo_customer.json"
@@ -53,8 +54,8 @@ class Customer:
             signer=self.key,
             base_fee=INCLUSION_FEE_STROOPS,
         )
-        call.sign_and_submit()
-        return EXPLORER + call.send_transaction_response.hash
+        submit(call)
+        return EXPLORER + call.built_transaction.hash_hex()
 
     def cancel(self) -> str:
         return self.approve(0, 0)

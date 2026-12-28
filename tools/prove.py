@@ -18,6 +18,7 @@ from stellar_sdk.soroban_rpc import GetTransactionStatus
 from gateway.main import payment_asset
 from gateway.patient_client import PatientClient
 from gateway.plain_errors import no_answer, plain_errors
+from gateway.sending import send
 from gateway.settings import load_settings
 from tools.testnet import CUSTOMER_FILE, new_transaction
 
@@ -100,12 +101,11 @@ class Prover:
         """
         before = self.limit_and_balance()
         payment.sign(self.gateway)  # as the sender, who pays the network fee
-        sent = self.server.send_transaction(payment)
-        result = self.server.poll_transaction(sent.hash, 60)
+        result = send(self.server, payment)
         if result.status == GetTransactionStatus.NOT_FOUND:
             raise no_answer("Stellar testnet", "after a minute this payment is not on the ledger")
 
-        print(EXPLORER + sent.hash)
+        print(EXPLORER + payment.hash_hex())
         errors = contract_errors(result.diagnostic_events_xdr)
         if result.status != GetTransactionStatus.FAILED or error not in errors:
             raise SystemExit(

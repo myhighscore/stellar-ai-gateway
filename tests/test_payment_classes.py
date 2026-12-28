@@ -4,6 +4,8 @@ import time
 
 import pytest
 from stellar_sdk import Keypair
+from stellar_sdk.exceptions import ConnectionError as StellarConnectionError
+from stellar_sdk.soroban_rpc import SendTransactionStatus
 
 from gateway.payments.allowance import AllowancePayment
 from gateway.payments.base import PaymentRefused, PaymentUnavailable
@@ -125,6 +127,18 @@ def test_a_lost_reply_is_still_found_on_the_ledger(payment, rpc, wallet):
     rpc.reply_is_lost = True
     result = payment.charge(wallet.public_key, 5, ASSET, on_signed=lambda *_: None)
     assert result.status == "paid"
+
+
+def test_a_payment_that_does_not_arrive_is_sent_again(payment, rpc, wallet, monkeypatch):
+    waits = []
+    monkeypatch.setattr("gateway.payments.allowance.time.sleep", waits.append)
+    rpc.lost_sends = [StellarConnectionError("cut off"), SendTransactionStatus.TRY_AGAIN_LATER]
+    result = payment.charge(wallet.public_key, 5, ASSET, on_signed=lambda *_: None)
+    assert result.status == "paid"
+    assert len(rpc.sent) == 3
+    assert len(set(rpc.sent)) == 1  # the same transaction each time, so it cannot pay twice
+    assert len(rpc.pulls) == 1
+    assert sum(waits) == 10  # seconds
 
 
 def test_an_unknown_payment_is_pending_until_stellars_clock_passes_its_expiry(payment, rpc):

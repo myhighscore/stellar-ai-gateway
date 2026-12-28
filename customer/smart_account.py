@@ -12,8 +12,8 @@ import subprocess
 import sys
 
 import requests
-from stellar_sdk import Keypair, SorobanServer, scval
-from stellar_sdk.contract import ContractClient
+from stellar_sdk import Account, Keypair, SorobanServer, TransactionBuilder, scval
+from stellar_sdk.contract import AssembledTransaction, ContractClient
 from stellar_sdk.contract.exceptions import SimulationFailedError
 
 from customer.simulated import (
@@ -27,13 +27,14 @@ from customer.simulated import (
     sign_in,
 )
 from gateway.patient_client import PatientClient
-from gateway.payments.allowance import INCLUSION_FEE_STROOPS
+from gateway.payments.allowance import INCLUSION_FEE_STROOPS, TRANSACTION_LIFETIME_SECONDS
 from gateway.payments.smart_account import (
     SIGNATURE_LIFETIME_LEDGERS,
     ed25519_signer,
     smart_account_signer,
 )
 from gateway.plain_errors import plain_errors
+from gateway.sending import submit
 from gateway.settings import ROOT, load_settings
 
 # What --cancel needs while the gateway is off: the account, its rule, its owner's key and the
@@ -58,15 +59,19 @@ class SmartAccount:
         wallet, owner = load_wallet(), Keypair.random()
         first_signer = ed25519_signer(config["ed25519_verifier"], owner)
         no_policies = scval.to_map({})
-        address = ContractClient.create_contract(
+        transaction = TransactionBuilder(
+            Account(wallet.public_key, 0),  # simulate() reads the real sequence number
+            config["network_passphrase"],
+            base_fee=INCLUSION_FEE_STROOPS,
+        ).set_timeout(TRANSACTION_LIFETIME_SECONDS)
+        transaction.append_create_contract_op(
             config["account_wasm_hash"],
             wallet.public_key,
-            wallet,
-            SorobanServer(config["rpc_url"], PatientClient()),
             [scval.to_vec([first_signer]), no_policies],
-            base_fee=INCLUSION_FEE_STROOPS,
         )
-        return cls(config, address, owner)
+        server = SorobanServer(config["rpc_url"], PatientClient())
+        address = submit(AssembledTransaction(transaction, server, wallet).simulate())
+        return cls(config, scval.from_address(address).address, owner)
 
     def add_gateway_rule(self, name: str) -> tuple[int, str]:
         """Let the gateway take 0.10 a day of one token, for seven days, to one address only."""
@@ -134,8 +139,9 @@ class SmartAccount:
         call.authorize(
             self.address, owner_signer, valid_for_ledger_count=SIGNATURE_LIFETIME_LEDGERS
         )
-        answer = scval.to_native(call.sign_and_submit())
-        return answer, EXPLORER + call.send_transaction_response.hash
+        call.prepare()  # simulate again, now with the owner's signature
+        answer = scval.to_native(submit(call))
+        return answer, EXPLORER + call.built_transaction.hash_hex()
 
 
 def load_wallet() -> Keypair:

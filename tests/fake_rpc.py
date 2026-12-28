@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 from types import SimpleNamespace
 
-from stellar_sdk import Account, Address, Keypair, Network, StrKey, scval, xdr
+from stellar_sdk import Account, Address, Keypair, Network, SorobanServer, StrKey, scval, xdr
 from stellar_sdk.exceptions import ConnectionError as StellarConnectionError
 from stellar_sdk.exceptions import PrepareTransactionException
 from stellar_sdk.soroban_rpc import GetTransactionStatus, SendTransactionStatus
@@ -46,9 +46,11 @@ class FakeRpc:
         self.read_error: str | None = None
         self.reachable = True
         self.reply_is_lost = False
+        self.lost_sends = []  # what the next sends give, an answer or an error. None arrives
         self.gateway_has_xlm = True
         self.now = int(time.time())
         self.oldest = self.now - 7 * 24 * 3600
+        self.sent = []  # every transaction we were sent, also those that got lost
         self.results = {}  # hash -> succeeded?
         self.pulls = []  # arguments of each successful payment
 
@@ -77,6 +79,12 @@ class FakeRpc:
         return envelope
 
     def send_transaction(self, envelope):
+        self.sent.append(envelope.to_xdr())
+        if self.lost_sends:
+            answer = self.lost_sends.pop(0)
+            if isinstance(answer, Exception):
+                raise answer
+            return SimpleNamespace(status=answer)
         if not self.gateway_has_xlm:  # nobody can pay the fee, so it never enters a ledger
             return SimpleNamespace(status=SendTransactionStatus.ERROR)
         _, args = read_call(envelope)
@@ -89,14 +97,17 @@ class FakeRpc:
         if self.reply_is_lost:
             raise StellarConnectionError("lost after sending")
 
-    def get_transaction(self, tx_hash):
+    def get_transaction(self, transaction_hash):
         self._require_reachable()
         clock = dict(latest_ledger_close_time=self.now, oldest_ledger_close_time=self.oldest)
-        if tx_hash not in self.results:
+        if transaction_hash not in self.results:
             return SimpleNamespace(status=GetTransactionStatus.NOT_FOUND, **clock)
-        succeeded = self.results[tx_hash]
+        succeeded = self.results[transaction_hash]
         status = GetTransactionStatus.SUCCESS if succeeded else GetTransactionStatus.FAILED
         return SimpleNamespace(status=status, result_xdr=result_xdr(succeeded), **clock)
+
+    # The SDK's own code, which calls the function above.
+    poll_transaction = SorobanServer.poll_transaction
 
     def _require_reachable(self):
         if not self.reachable:

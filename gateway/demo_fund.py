@@ -10,6 +10,7 @@ from stellar_sdk.exceptions import SdkError
 from gateway.errors import invalid_request
 from gateway.patient_client import PatientClient
 from gateway.payments.base import PaymentUnavailable
+from gateway.sending import submit
 from gateway.settings import Settings
 
 FUND_UNITS = 50_000_000  # 5 DUSD
@@ -41,7 +42,7 @@ class DemoFund:
                 signer=self._issuer,
                 base_fee=self._inclusion_fee,
             )
-            transfer.sign_and_submit()
+            submit(transfer)
         except SimulationFailedError as error:
             if re.search(r"Error\(Contract, #13\)", str(error)):
                 raise invalid_request(
@@ -50,4 +51,4 @@ class DemoFund:
             raise PaymentUnavailable from error
         except SdkError as error:
             raise PaymentUnavailable from error
-        return transfer.send_transaction_response.hash
+        return transfer.built_transaction.hash_hex()
