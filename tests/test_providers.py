@@ -143,6 +143,27 @@ def test_a_web_page_in_place_of_an_answer(gateway, wallet, make, kind, body):  #
     assert gateway.payment.payments == {}
 
 
+@pytest.mark.parametrize(
+    ("make", "reply"),
+    [
+        (OpenAIProvider, OPENAI_REPLY | {"usage": {}}),
+        (OpenAIProvider, OPENAI_REPLY | {"usage": OPENAI_REPLY["usage"] | {"prompt_tokens": None}}),
+        (OpenAIProvider, OPENAI_REPLY | {"choices": [{}]}),
+        (AnthropicProvider, ANTHROPIC_REPLY | {"usage": {}}),
+        (AnthropicProvider, ANTHROPIC_REPLY | {"content": None}),
+    ],
+)
+def test_json_with_holes_in_place_of_an_answer(gateway, wallet, make, reply):  # EXTRA-27b
+    """Also 502, a failed record, and no charge: without every part there is nothing to bill."""
+    gateway.provider = make("test")
+    connect(gateway.provider, reply)
+    gateway.start()
+    answer = gateway.ask(gateway.sign_in(wallet))
+    assert (answer.status_code, answer.json()["error"]["code"]) == (502, "provider_error")
+    assert [record.state for record in gateway.records(wallet)] == ["failed"]
+    assert gateway.payment.payments == {}
+
+
 COMPANIES = [
     (OpenAIProvider, "OPENAI", "https://api.openai.com/v1", OPENAI_REPLY),
     (AnthropicProvider, "ANTHROPIC", "https://api.anthropic.com", ANTHROPIC_REPLY),

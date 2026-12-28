@@ -33,14 +33,21 @@ class AnthropicProvider:
             raise ProviderError("the reply is not an answer in JSON")
         if reply.usage is None:
             raise ProviderError("no usage in the reply")
-        cached = reply.usage.cache_read_input_tokens or 0
-        written = reply.usage.cache_creation_input_tokens or 0
-        return Completion(
-            text="".join(block.text for block in reply.content if block.type == "text"),
-            finish_reason=FINISH_REASONS.get(reply.stop_reason, "stop"),
-            usage=Usage(
-                input_tokens=reply.usage.input_tokens + cached + written,
-                cached_input_tokens=cached,
-                output_tokens=reply.usage.output_tokens,
-            ),
-        )
+        try:
+            return _completion(reply)
+        except (AttributeError, TypeError) as error:  # JSON with holes, such as "content": null
+            raise ProviderError("a part of the answer is missing in the reply") from error
+
+
+def _completion(reply: Message) -> Completion:
+    cached = reply.usage.cache_read_input_tokens or 0
+    written = reply.usage.cache_creation_input_tokens or 0
+    return Completion(
+        text="".join(block.text for block in reply.content if block.type == "text"),
+        finish_reason=FINISH_REASONS.get(reply.stop_reason, "stop"),
+        usage=Usage(
+            input_tokens=reply.usage.input_tokens + cached + written,
+            cached_input_tokens=cached,
+            output_tokens=reply.usage.output_tokens,
+        ),
+    )

@@ -12,6 +12,12 @@ class Usage:
     cached_input_tokens: int
     output_tokens: int
 
+    def __post_init__(self):
+        # A company's reply can lack a count, or have null there. Then nothing can be billed.
+        for count in (self.input_tokens, self.cached_input_tokens, self.output_tokens):
+            if type(count) is not int:
+                raise TypeError("a token count is not a whole number")
+
 
 @dataclass(frozen=True)
 class Completion:
