@@ -284,13 +284,13 @@ Tests should create fake keys while they run, so that this scan stays clean. If 
 
 | ID | Check | Result |
 |---|---|---|
-| SUB-1 | The repository opens in a private browser window and has a licence | Blocked: not checked yet. It is due after the last commit |
-| SUB-2 | The README says what it does, who it is for, how to run it, and what is unfinished or mocked | Blocked: not checked yet. It is due after the last commit |
-| SUB-3 | "How to run" lists prerequisites, environment variables without secrets, and `python3 demo.py` | Blocked: not checked yet. It is due after the last commit |
-| SUB-4 | Every contract ID and transaction link opens, and is dated. Contracts we did not deploy are credited | Blocked: not checked yet. It is due after the last commit |
-| SUB-5 | The README covers provider terms on resale, fees that exceed the AI cost, and unaudited contracts | Blocked: not checked yet. It is due after the last commit |
-| SUB-6 | The README has no text addressed to judges or AI reviewers | Blocked: not checked yet. It is due after the last commit |
-| SUB-7 | NFR-3a and NFR-7a passed **after** the last commit | Blocked: not checked yet. It is due after the last commit |
+| SUB-1 | The repository opens in a private browser window and has a licence | Pass at `f632666`, which is `main` of 28 December, without a browser: GitHub's API says `"private": false`, `"visibility": "public"` and licence MIT, and the page and `LICENSE` on `main` answered 200 to requests of this computer, which go through its proxy. Nobody opened it in a private window: that is step 7 of [SUBMISSION.md](../SUBMISSION.md). It is due again after the last commit |
+| SUB-2 | The README says what it does, who it is for, how to run it, and what is unfinished or mocked | Pass at `f632666`, which is `main` of 28 December, read by the release manager: the first paragraph says what it does and for whom, "How to run" has the commands, and "What is unfinished, mocked or untested" has 13 points. It is due again after the last commit |
+| SUB-3 | "How to run" lists prerequisites, environment variables without secrets, and `python3 demo.py` | Pass at `f632666`, which is `main` of 28 December: "How to run" names Python 3.11, Node.js 22.12, Git and `python3-venv`, has a table of five variables with placeholders such as `your-openai-key`, and `python3 demo.py` with `py demo.py` for Windows. The command itself was not run from the README for this row: G1-DEMO in section 12 ran it at `69a8ece`. It is due again after the last commit |
+| SUB-4 | Every contract ID and transaction link opens, and is dated. Contracts we did not deploy are credited | Blocked: no link could be opened, because this computer cannot reach stellar.expert. Checked at `f632666` on Stellar's RPC server instead, on 28 December at 23:21 UTC: the 7 transactions of the README exist, 4 succeeded and 3 failed as intended with errors 9, 3221 and 3245, and the 4 contracts exist. Both tables are dated 28 December 2026, and the README credits OpenZeppelin and the Smart Account Kit team. The links are step 5 of [SUBMISSION.md](../SUBMISSION.md) |
+| SUB-5 | The README covers provider terms on resale, fees that exceed the AI cost, and unaudited contracts | Pass at `f632666`, which is `main` of 28 December: under "Costs and trust" the README has the fee that can exceed the AI cost, with the amounts of one answer, the terms of Anthropic and OpenAI on reselling, and the unaudited contracts. Anthropic's page answered 200. OpenAI's page cannot be reached from this computer, so nobody compared it with our sentence: step 6 of [SUBMISSION.md](../SUBMISSION.md). It is due again after the last commit |
+| SUB-6 | The README has no text addressed to judges or AI reviewers | Pass at `f632666`, which is `main` of 28 December: a search of README.md for judge, reviewer, hackathon, jury, score, points and prize, in any case, found nothing, and no sentence speaks to a reader who assesses it. It is due again after the last commit |
+| SUB-7 | NFR-3a and NFR-7a passed **after** the last commit | Blocked: it is due after the last commit. At `f632666`, on 28 December at 23:22 UTC, both commands of the secret scan gave 0 results over 145 commits of all branches, and `python3 demo.py --test` passed 284 tests in an old clone. That is neither the last commit nor NFR-7a, which needs a clean computer |
 | SUB-8 | Submitted by 29 Dec, 20:00 Amman. Then open the submission and click every link | Blocked: not submitted yet |
 
 ---
@@ -462,12 +462,12 @@ The testers are AI agents, the quality managers in [PLAN.md](../PLAN.md). None o
 | 5 Layer 2 | 18 | 0 | 1 | 1 | 20 |
 | 6 Layer 3 | 0 | 0 | 0 | 8 | 8 |
 | 7 Security, reliability and quality | 21 | 1 | 1 | 0 | 23 |
-| 8 Submission | 0 | 0 | 8 | 0 | 8 |
+| 8 Submission | 5 | 0 | 3 | 0 | 8 |
 | 9 Automated tests | 56 | 0 | 0 | 8 | 64 |
-| **Planned tests** | **142** | **1** | **15** | **18** | **176** |
+| **Planned tests** | **147** | **1** | **10** | **18** | **176** |
 | 12 Checks that are not in the plan | 171 | 20 | 0 | 0 | 191 |
 
-- **Blocked:** 8 rows wait for the last commit (section 8). The other 7 need a provider key, the Varial extension, more than 24 hours, or a finished README.
+- **Blocked:** 3 rows of section 8 wait for the last commit, the submission, or a browser that can open the explorer. Its other 5 rows passed on `main` of 28 December and are due again after the last commit. The other 7 need a provider key, the Varial extension, more than 24 hours, or a finished README.
 - **Cut:** 16 rows belong to Layer 3, which is not built. FR-11b and FR-16c apply only if a feature was dropped, and neither was.
 - **Payments:** in the second and the third round no answer was paid twice, and no payment was lost. Tester C compared 159 paid rows with Stellar: 159 transfers, and 0.5485610 DUSD on both sides. Tester E did the same with 48 rows and 48 transfers. In the fourth round, two answers that were open when the gateway was killed were paid once each. In the fifth round, tester G compared 85 paid rows with Stellar: 85 transfers, with the same hash, payer and amount.
 

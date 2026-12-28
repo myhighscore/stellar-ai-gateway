@@ -21,7 +21,7 @@ The testers were seven AI agents, not people. None of them had written the code.
 
 | | Pass | Fail | Blocked | Cut |
 |---|---|---|---|---|
-| The 176 tests of the plan | 142 | 1 | 15 | 18 |
+| The 176 tests of the plan | 147 | 1 | 10 | 18 |
 | 191 more checks | 171 | 20 | 0 | 0 |
 
 A test that was run again counts once, with its newest result. From the second round on, no answer was paid twice, and no payment was lost. The fifth round was run at `69a8ece`: 53 rows, 44 passed and 9 failed, and none of the nine lost or took money.
