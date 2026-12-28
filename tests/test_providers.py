@@ -4,7 +4,9 @@ import dataclasses
 import json
 from pathlib import Path
 
+import anthropic
 import httpx2
+import openai
 import pytest
 
 from gateway.main import build_providers
@@ -168,6 +170,22 @@ def test_the_shell_adds_nothing_to_a_request(monkeypatch, make, company, address
     assert str(sent["request"].url).startswith(f"{address}/")
     assert sent["request"].headers["Authorization"] == "Bearer ours"
     assert "theirs" not in str(sent["request"].headers.raw)
+
+
+@pytest.mark.parametrize(("make", "company", "address", "reply"), COMPANIES)
+def test_the_shell_cannot_put_questions_in_the_log(
+    monkeypatch, caplog, make, company, address, reply
+):
+    monkeypatch.setenv(f"{company}_LOG", "debug")
+    openai._setup_logging()  # what each library does when it is imported
+    anthropic._setup_logging()
+    settings = dataclasses.replace(
+        load_settings(Path("no such file")), openai_api_key="ours", anthropic_api_key="ours"
+    )
+    provider = build_providers(settings)[company.lower()]
+    connect(provider, reply)
+    provider.complete("model", MESSAGES, 64)
+    assert caplog.text == ""
 
 
 def test_demo_model():  # A-PROV-6

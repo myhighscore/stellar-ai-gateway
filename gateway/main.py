@@ -297,6 +297,10 @@ def build_providers(settings: Settings) -> dict[str, Provider]:
     for name in list(os.environ):
         if name.startswith(("OPENAI_", "ANTHROPIC_")):
             del os.environ[name]
+    # They read OPENAI_LOG and ANTHROPIC_LOG when they were imported. At "debug" they would print
+    # every question. httpx2 sends their requests.
+    for name in ("openai", "anthropic", "httpx2"):
+        logging.getLogger(name).setLevel(logging.WARNING)
     providers: dict[str, Provider] = {"demo": DemoProvider(settings.demo_delay_seconds)}
     if settings.openai_api_key:
         providers["openai"] = OpenAIProvider(settings.openai_api_key)
