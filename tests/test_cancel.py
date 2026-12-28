@@ -1,0 +1,70 @@
+"""python3 demo.py --cancel, which goes directly to Stellar and works without the gateway."""
+
+import json
+from types import SimpleNamespace
+
+import pytest
+from stellar_sdk import Keypair, scval, xdr
+from stellar_sdk.soroban_rpc import GetTransactionStatus
+
+import customer.simulated
+from gateway.plain_errors import plain_errors
+from tests.fake_rpc import GATEWAY_KEY, LATEST_LEDGER, PASSPHRASE, TOKEN
+
+TX_HASH = "ab" * 32
+
+
+@pytest.fixture
+def cancel(monkeypatch, tmp_path):
+    """Run the command after an earlier demonstration, with this answer from Stellar."""
+    key, config = tmp_path / "key.json", tmp_path / "config.json"
+    key.write_text(json.dumps({"secret": Keypair.random().secret}))
+    saved = {
+        "rpc_url": "http://stellar",
+        "network_passphrase": PASSPHRASE,
+        "gateway_address": GATEWAY_KEY.public_key,
+        "assets": [{"contract": TOKEN}],
+    }
+    config.write_text(json.dumps(saved))
+    monkeypatch.setattr(customer.simulated, "KEY_FILE", key)
+    monkeypatch.setattr(customer.simulated, "SAVED_CONFIG", config)
+    monkeypatch.setattr("sys.argv", ["customer", "--cancel"])
+
+    def cancel(status, returned):
+        found = SimpleNamespace(status=status, result_meta_xdr=meta_xdr(returned))
+        server = SimpleNamespace(
+            get_latest_ledger=lambda: SimpleNamespace(sequence=LATEST_LEDGER),
+            send_transaction=lambda transaction: None,
+            poll_transaction=lambda tx_hash, times: found,
+        )
+        transaction = SimpleNamespace(hash_hex=lambda: TX_HASH)
+        call = SimpleNamespace(
+            server=server, built_transaction=transaction, sign=lambda force: None
+        )
+        contract = SimpleNamespace(invoke=lambda *args, **options: call)
+        monkeypatch.setattr(customer.simulated, "SorobanServer", lambda *args: server)
+        monkeypatch.setattr(customer.simulated, "ContractClient", lambda *args: contract)
+        with plain_errors():
+            customer.simulated.main()
+
+    return cancel
+
+
+def meta_xdr(returned: xdr.SCVal | None) -> str:
+    """Stellar's record of what a call returned. Testnet has None there if the call failed."""
+    nothing = xdr.LedgerEntryChanges([])
+    call = xdr.SorobanTransactionMetaV2(xdr.SorobanTransactionMetaExt(0), returned)
+    meta = xdr.TransactionMetaV4(xdr.ExtensionPoint(0), nothing, [], nothing, call, [], [])
+    return xdr.TransactionMeta(4, v4=meta).to_xdr()
+
+
+def test_a_cancel_that_worked_shows_its_transaction(cancel, capsys):
+    cancel(GetTransactionStatus.SUCCESS, scval.to_void())
+    said = capsys.readouterr().out
+    assert said.startswith("Cancelled directly on Stellar") and TX_HASH in said
+
+
+def test_a_cancel_that_failed_on_stellar_is_never_called_cancelled(cancel, capsys):
+    with pytest.raises(SystemExit, match=f"the transaction failed: {TX_HASH}"):
+        cancel(GetTransactionStatus.FAILED, None)
+    assert "Cancelled" not in capsys.readouterr().out

@@ -1,9 +1,10 @@
 """What both payment classes must do, checked against stand-ins for Stellar's RPC server."""
 
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
-from stellar_sdk import Keypair
+from stellar_sdk import Keypair, TransactionEnvelope
 from stellar_sdk.exceptions import ConnectionError as StellarConnectionError
 from stellar_sdk.soroban_rpc import SendTransactionStatus
 
@@ -106,6 +107,21 @@ def test_charge_moves_money_from_the_payer_to_the_receiver(payment, rpc, wallet,
     assert [pull[-3:] for pull in rpc.pulls] == [[payer, receiver, 4_719]]
 
 
+def test_two_payments_at_once_are_made_one_after_the_other(payment, rpc, wallet):
+    """All payments come from one account, and Stellar accepts each of its numbers only once."""
+
+    def wait(*_):
+        time.sleep(0.05)  # long enough for the other one to take the same number
+
+    def pay(units):
+        return payment.charge(wallet.public_key, units, ASSET, on_signed=wait)
+
+    with ThreadPoolExecutor(2) as pool:
+        assert [result.status for result in pool.map(pay, [5, 6])] == ["paid", "paid"]
+    sent = [TransactionEnvelope.from_xdr(each, PASSPHRASE).transaction for each in rpc.sent]
+    assert [transaction.sequence for transaction in sent] == [1, 2]
+
+
 def test_nothing_is_sent_if_the_hash_cannot_be_saved(payment, rpc, wallet):
     def fail(tx_hash, valid_until):
         raise RuntimeError("disk full")
@@ -151,7 +167,9 @@ def test_a_payment_that_fails_on_the_ledger_is_never_called_paid(payment, rpc, w
 
 def test_an_unknown_payment_is_pending_until_stellars_clock_passes_its_expiry(payment, rpc):
     valid_until = rpc.now
-    assert payment.resolve("ab" * 32, valid_until).status == "pending"
+    for seconds in (0, 5):  # a margin, because a payment that still arrives would be made twice
+        rpc.now = valid_until + seconds
+        assert payment.resolve("ab" * 32, valid_until).status == "pending"
     rpc.now = valid_until + 6
     assert payment.resolve("ab" * 32, valid_until).error == "expired"
 
@@ -201,3 +219,25 @@ def test_billing_works_the_same_with_the_real_payment_class(paying_gateway, rpc,
     assert gateway.ask(token).status_code == 200
     gateway.wait_for_state(wallet, "paid")
     assert len(rpc.pulls) == 3
+
+
+def test_an_answer_is_paid_once_although_its_payment_could_not_be_looked_up(
+    paying_gateway, rpc, wallet, monkeypatch
+):
+    """A network error says nothing about a payment. This one is on the ledger."""
+    monkeypatch.setattr("gateway.payments.allowance.WAIT_FOR_RESULT_SECONDS", 0)
+    monkeypatch.setattr("gateway.chat.RECOVERY_SECONDS", 0)
+    send = rpc.send_transaction
+
+    def arrive_and_lose_the_connection(transaction):
+        answer = send(transaction)
+        rpc.reachable = False
+        return answer
+
+    monkeypatch.setattr(rpc, "send_transaction", arrive_and_lose_the_connection)
+    assert paying_gateway.ask(paying_gateway.sign_in(wallet)).status_code == 200
+    paying_gateway.chat.recover()  # begins when the charge has ended
+    rpc.reachable = True
+    paying_gateway.chat.recover()
+    assert len(rpc.pulls) == 1
+    assert [record.state for record in paying_gateway.records(wallet)] == ["paid"]

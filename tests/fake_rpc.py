@@ -68,7 +68,8 @@ class FakeRpc:
 
     def load_account(self, address):
         self._require_reachable()
-        return Account(address, 1)
+        # Stellar numbers each account's transactions, and every one on a ledger counts.
+        return Account(address, len(self.results))
 
     def prepare_transaction(self, envelope):
         self._require_reachable()
