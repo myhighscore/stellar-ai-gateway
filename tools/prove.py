@@ -38,7 +38,8 @@ class Prover:
         require_testnet(self.settings, self.server)
         self.gateway = Keypair.from_secret(self.settings.gateway_secret)
         self.customer = json.loads(CUSTOMER_FILE.read_text())["address"]
-        asset = payment_asset(self.settings)
+        asset = payment_asset(self.settings)  # the dollar: the permission in XLM is not tried
+        self.dollar = asset.code
         self.contract = asset.contract_id(self.settings.network_passphrase)
 
     def build(self, function: str, *args: xdr.SCVal):
@@ -98,7 +99,7 @@ class Prover:
             raise SystemExit("The customer holds too little for this check to mean anything.")
 
         allowed = self.server.prepare_transaction(self.pull(cap))
-        print(f"The cap is {cap} units. Sending a payment of {cap + 1} units.")
+        print(f"The cap in {self.dollar} is {cap} units. Sending a payment of {cap + 1} units.")
         self.send_and_expect(NOT_ENOUGH_ALLOWANCE, self.forced(self.pull(cap + 1), allowed))
         print("The token contract refused it. The cap and the balance did not change.")
         print(f"Reason: error {NOT_ENOUGH_ALLOWANCE} (not enough allowance)")
