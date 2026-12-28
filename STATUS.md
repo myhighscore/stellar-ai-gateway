@@ -4,44 +4,46 @@ Written 28 December 2026. Everything is on Stellar testnet.
 
 | Branch | What it has, on 28 December |
 |---|---|
-| `main` | Layers 1 and 2 |
-| `after-layer2` | The same, with later corrections to the gateway, the simulated customers, the proofs and the page. Not on `main` yet |
-| `documents` | `after-layer2`, with these documents. Not on `main` yet |
+| `main` | Layers 1 and 2, with the corrections to the gateway, the simulated customers, the proofs and the page, and the short README. Merged on 28 December, 23:10 UTC |
+| `small-fixes` | Corrections for four faults of the fifth round of tests. In progress, not on `main` |
+| `layer3` | Layer 3, EURC and XLM. In progress, not on `main` |
 | `layer1-verified`, `layer2-verified` | The states to go back to. They do not change |
 
 **Both layers work end to end with the demo model and DUSD, our own test dollar.** Layer 1 is the allowance. It has also worked with Claude Haiku 5.5 paid in Circle's testnet USDC. Layer 2 is the smart account with a daily budget. It has run only on Linux, and only with a software key or Chrome's simulated passkey device.
 
 **Never run:** the OpenAI model, the Varial extension, a passkey on a real device, a smart account that pays for a real model or in Circle's USDC, Layer 2 on Windows, and anything on macOS.
 
-**Automated tests:** 284 passed with `python3 demo.py --test`, on the branch `documents`.
+**Automated tests:** 284 passed with `python3 demo.py --test`, on `main` as it was on 28 December at 23:10 UTC.
 
 ## Independent check
 
-The testers were six AI agents, not people. None of them had written the code. They tested in four rounds on 28 December, each in clones of its own, all on one cloud Linux computer. The engineers and the release manager, who wrote this file, are AI agents too ([PLAN.md](PLAN.md)). The only runs by people that we have on record are the founders' own, of Layer 1 ([VERIFICATION.md](VERIFICATION.md)). [TEST_CASES.md](requirements/TEST_CASES.md#11-run-log) has every result, with its commit.
+The testers were seven AI agents, not people. None of them had written the code. They tested in five rounds on 28 December, each in clones of its own, all on one cloud Linux computer. The engineers and the release manager, who wrote this file, are AI agents too ([PLAN.md](PLAN.md)). The only runs by people that we have on record are the founders' own, of Layer 1 ([VERIFICATION.md](VERIFICATION.md)). [TEST_CASES.md](requirements/TEST_CASES.md#11-run-log) has every result, with its commit.
 
 | | Pass | Fail | Blocked | Cut |
 |---|---|---|---|---|
 | The 176 tests of the plan | 142 | 1 | 15 | 18 |
-| 168 more checks | 134 | 34 | 0 | 0 |
+| 191 more checks | 171 | 20 | 0 | 0 |
 
-A test that was run again counts once, with its newest result. From the second round on, no answer was paid twice, and no payment was lost.
+A test that was run again counts once, with its newest result. From the second round on, no answer was paid twice, and no payment was lost. The fifth round was run at `69a8ece`: 53 rows, 44 passed and 9 failed, and none of the nine lost or took money.
 
 ### Open faults
 
-These 35 rows are the open faults of that count. A fault that was corrected stays here until a tester has repeated it. [The list with every test](requirements/TEST_CASES.md#11-run-log) is in the run log.
+These 21 rows are the open faults of that count. A fault that was corrected stays here until a tester has repeated it. [The list with every test](requirements/TEST_CASES.md#11-run-log) is in the run log. None of these lost or took money.
 
 | Fault | State |
 |---|---|
-| The page can say something false about a budget, for example "0.00" while 0.10 is open, or another amount than the one that was allowed. It happens after a reload, a sign-out or a change of the form in the middle of a step, or when a transaction arrives late. No money was taken without an open permission | Corrected after `4590991`. Not tested again yet by a tester |
-| `demo.py` emptied the folder that a linked `.venv` leads to (START-F6), and gave a traceback for a file named `.venv` (START-21) | Corrected in `1d43721`, with an automated test. Not tested again yet by a tester |
+| When a wallet sends several questions at once, the 429 says that the payment for the last answer has not settled, although there was no such answer and no payment (REFUSE-BURST, and with it NFR-6a). Low to medium: the advice to wait is right | Being fixed on the branch `small-fixes`. Not corrected on `main` |
+| `--cancel` without a connection says that the permission is still open, also after it was cancelled (CANCEL-UNREACHABLE). Low, and wrong in the safe direction | Being fixed on `small-fixes`. Not corrected on `main` |
+| If an AI company answers with valid JSON that has holes, the error is 500 and not 502 (EXTRA-27b). Nothing is charged | Being fixed on `small-fixes`. Not corrected on `main` |
+| The page showed "0.00" while a budget was open, when every transaction arrived 70 seconds late or after a reload (BUSY-5, BREAK-11) | The page was changed in `c8a18d5`. No tester repeated these two as a whole. Five checks that cover parts of them passed in the fifth round |
 | With Python 3.14, `--cancel` said that there is nothing to cancel while a permission was open, if `data/` belonged to another user (START-F4) | Corrected in `bd1710e`, with an automated test. Not tested again yet by a tester |
-| `demo.py` ends in a traceback when only the database belongs to another user, or when a lock file was damaged by hand, and in an error of npm when it is started right after a `kill -9` during npm (START-F5, START-F10, START-F12) | Open. For the last one, the next run works |
+| `demo.py` ends in a traceback when only the database belongs to another user, or when a lock file was damaged by hand, and in an error of npm when it is started right after a `kill -9` during npm (START-F5, START-F10, START-F12) | Open. For the last one, four of four tries failed in the fifth round, and the README says to wait a minute |
 | After an update from Layer 1, a second gateway can start beside the old one, and `data/` keeps its old rights (START-F2, START-F3) | Known limits. [docs/DETAILS.md](docs/DETAILS.md#if-something-goes-wrong) says what to do |
-| The automated tests missed 11 of 63 mistakes that a tester built into the code: 2 of 30 old ones, 9 of 33 new ones | Tests for three of them, the worst among them, added in `7d6621e`. Eight are open |
-| 45 or 90 questions at once from one wallet stop the gateway for everybody, for 14 to 30 seconds (EXTRA-5) | Corrected in `0b9d48a`: three may wait, and the next gets 429. Tested again by the engineer, not yet by a tester |
-| Some refusals name the wrong cause or amount: after an unpaid answer, with an empty smart account, or when the gateway has no XLM (NFR-6a, BUSY-4, EXTRA-19) | Corrected in `7fed9c0`. Tested again by the engineer, not yet by a tester |
-| If an AI company answers with something that is not JSON, the error is 500 and not 502 (EXTRA-27). Nothing is charged | Corrected in `1e500a0`. Tested again by the engineer, not yet by a tester |
-| A sentence on the page can be out of date after a change in another tab or another browser, or after the gateway got a new key. Each new budget starts its own 24 hours | Known limits. [DECISIONS.md](DECISIONS.md#layer-2-the-page) has more of them |
+| The automated tests miss mistakes that a tester built into the code: 2 of 30 old ones (BREAK-OWN), and in the fifth round 9 of 12 that had been missed before (BREAK-OWN-2). The worst, by which an answer could be paid twice, is noticed since `7d6621e`. One new mistake is missed: `--prove-cap` without its wait for payments that were sent | Open. The new one is being fixed on `small-fixes` |
+| After the site's data was cleared, the page says that only the browser that made the access can remove it, in that very browser (BREAK-E10) | Open. Half corrected: the page now adds that the access ends by itself |
+| A sentence on the page can be out of date after a change in another tab or another browser, or after the gateway got a new key (BREAK-E2, BREAK-E7, BREAK-E11, BREAK-E12, BREAK-10). Each new budget starts its own 24 hours (BREAK-E9) | Known limits. [DECISIONS.md](DECISIONS.md#layer-2-the-page) has more of them |
+
+The tester of the fifth round also named six smaller things that no test covers. [TEST_CASES.md](requirements/TEST_CASES.md#11-run-log) lists them under the open faults. The first two: when the gateway's own account has no XLM, the customer is told to repeat the request, which cannot help, and waits 67 to 70 seconds each time. And when the gateway could not link a budget, the page says "Nothing was charged for this request" to a user who asked nothing.
 
 ### Corrected faults
 
@@ -49,6 +51,11 @@ Each of these failed in one round and passed in a later one.
 
 | Fault | Corrected in | Passed at |
 |---|---|---|
+| The page said something false about a budget: another amount than the one that was allowed (BREAK-E1), "0.00" or "Cancelled" while a budget was open, or the result of the wallet that had signed out (BREAK-E3 to BREAK-E6, BREAK-E8, BREAK-E15, BREAK-E19, BREAK-E21, BREAK-E22, BREAK-E26) | `937304a`, `c8a18d5` | `69a8ece` |
+| 45 questions at once from one wallet stopped the gateway for everybody for 14 seconds (EXTRA-5) | `0b9d48a` | `69a8ece` |
+| Refusals named the wrong cause or amount: after an unpaid answer, with an empty smart account, when no payment got through, or when the gateway had no XLM (BUSY-4, EXTRA-19, and these parts of NFR-6a) | `7fed9c0`, `e01944b` | `69a8ece` |
+| If an AI company answered with something that is not JSON, the error was 500 and not 502 (EXTRA-27) | `1e500a0` | `69a8ece` |
+| `demo.py` emptied the folder that a linked `.venv` leads to (START-F6), and gave a traceback for a file named `.venv` (START-21) | `1d43721` | `69a8ece` |
 | `demo.py` gave a traceback or useless advice after `kill -9`, with an old `.venv`, with files of another user, or when started twice at once (ten of the START rows). Another user of the computer could read a new key for a moment (START-24) | Commits up to `2cbbe33` | `2cbbe33` |
 | Two gateways started in one folder collected one answer twice (EXTRA-7) | `bc6a71e` | `654e8da` |
 | On a busy testnet, the page's transactions were lost (FR-14a) | `3b8f411` | `654e8da` |
