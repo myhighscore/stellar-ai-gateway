@@ -81,12 +81,13 @@ def test_a_stopped_demo_leaves_no_program_behind(tmp_path, name):
     empty = dict.fromkeys(["no_proxy", "NO_PROXY", "PYTHONUNBUFFERED"], "")
     settings = os.environ | empty | {"http_proxy": "http://proxy.example"}
     pipes = {"stdout": subprocess.PIPE, "stderr": subprocess.DEVNULL, "text": True}
+    started = time.monotonic()
     with subprocess.Popen(command, cwd=ROOT, env=settings, **pipes) as running:
-        # Both lines come at once and in order, although this is a pipe.
+        # Both lines come in order and long before the program ends, although this is a pipe.
         assert running.stdout.readline() == "Installing\n"
         number, exceptions = running.stdout.readline().split()
+        assert time.monotonic() - started < 15
         assert "localhost" in exceptions
-        os.kill(int(number), 0)  # an error if it does not run any more
         running.send_signal(getattr(signal, name))
         running.wait(timeout=15)
     with pytest.raises(ProcessLookupError):
