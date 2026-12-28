@@ -4,6 +4,7 @@ import ast
 import contextlib
 import dataclasses
 import os
+import shutil
 import signal
 import socket
 import subprocess
@@ -55,6 +56,38 @@ def test_only_one_gateway_runs_in_a_folder(tmp_path):
             lock_folder(tmp_path)
         first.kill()  # it cannot tidy up, as after a crash
     lock_folder(tmp_path)
+
+
+@pytest.fixture
+def project(tmp_path):
+    """A copy of our programs. The tests must also pass while a gateway runs in the real folder."""
+    for name in ("gateway", "tools"):
+        shutil.copytree(ROOT / name, tmp_path / name)
+    for name in ("demo.py", "requirements.txt", ".env.example"):
+        shutil.copy(ROOT / name, tmp_path)
+    return tmp_path
+
+
+def run_in(project, *command):
+    command = [sys.executable, *command]
+    return subprocess.run(command, cwd=project, capture_output=True, text=True, timeout=60)
+
+
+FIRST_START = """
+import demo
+demo.install_python_packages = demo.build_page = lambda: None
+demo.run = lambda *command: 0
+demo.serve = lambda port, *rest: print("Port", port)
+demo.main()
+"""
+
+
+def test_a_first_start_uses_the_settings_in_the_example(project):
+    example = project / ".env.example"
+    example.write_text(example.read_text().replace("PORT=8000", "PORT=8042"))
+    assert run_in(project, "-c", FIRST_START, "--serve").stdout.endswith("Port 8042\n")
+    if os.name != "nt":  # Windows has no such numbers
+        assert (project / ".env").stat().st_mode & 0o777 == 0o600
 
 
 # The real main(), with stand-ins for the installation and for the program that it runs.
@@ -183,6 +216,7 @@ def test_other_proxy_settings_stay_as_they_are(proxies, before):
         ("DEMO_DELAY_SECONDS=x", "a whole number from 0 to 45"),
         ("DEMO_DELAY_SECONDS=60", "a whole number from 0 to 45"),
         ("DEMO_MODE=yes", "true or false"),
+        ("PAYMENT_METHOD=smart-account", "allowance or smart_account"),
     ],
 )
 def test_a_wrong_value_in_the_env_file_is_named(tmp_path, line, allowed):
@@ -204,6 +238,13 @@ def test_an_env_file_saved_by_a_windows_program(tmp_path):
     env.write_text("PORT=8010\n", encoding="utf-16")
     with pytest.raises(SystemExit, match="Save As.*UTF-8"):
         load_settings(env)
+
+
+def test_an_env_file_that_is_also_read_by_a_shell(tmp_path):
+    env = tmp_path / ".env"
+    env.write_text("export PORT=8010\n  export  DEMO_MODE = false\n")
+    settings = load_settings(env)
+    assert (settings.port, settings.demo_mode) == (8010, False)
 
 
 @pytest.mark.parametrize("slow_by", [31, 120])

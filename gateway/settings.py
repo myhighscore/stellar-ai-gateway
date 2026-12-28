@@ -6,6 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 ENV_FILE = ROOT / ".env"
 TESTNET_PASSPHRASE = "Test SDF Network ; September 2015"
+PAYMENT_METHODS = ("allowance", "smart_account")
 
 DEFAULTS = {
     "NETWORK_PASSPHRASE": TESTNET_PASSPHRASE,
@@ -64,14 +65,15 @@ def env_file_lines(path: Path = ENV_FILE) -> list[str]:
 
 
 def read_env_file(path: Path = ENV_FILE) -> dict[str, str]:
-    """Return the NAME=value lines of an .env file, without surrounding quotes."""
+    """Return the NAME=value lines of an .env file, without surrounding quotes or "export"."""
     values: dict[str, str] = {}
     if not path.exists():
         return values
     for line in env_file_lines(path):
         name, separator, value = line.partition("=")
         if separator and not line.lstrip().startswith("#"):
-            values[name.strip()] = value.strip().strip("\"'")
+            name = name.strip().removeprefix("export ").strip()
+            values[name] = value.strip().strip("\"'")
     return values
 
 
@@ -95,6 +97,8 @@ def load_settings(path: Path = ENV_FILE) -> Settings:
     demo_mode = env["DEMO_MODE"].lower()
     if demo_mode not in ("true", "false"):
         raise not_allowed("DEMO_MODE", env["DEMO_MODE"], "true or false")
+    if env["PAYMENT_METHOD"] not in PAYMENT_METHODS:
+        raise not_allowed("PAYMENT_METHOD", env["PAYMENT_METHOD"], " or ".join(PAYMENT_METHODS))
 
     return Settings(
         network_passphrase=env["NETWORK_PASSPHRASE"],

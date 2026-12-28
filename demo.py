@@ -65,8 +65,10 @@ def main() -> None:
         install_python_packages()
         sys.exit(run(PYTHON, "-m", "pytest", "-q"))
 
-    from gateway.settings import load_settings  # standard library only, like this file
+    from gateway.settings import ENV_FILE, load_settings  # standard library only, like this file
 
+    if not ENV_FILE.exists():
+        shutil.copyfile(ROOT / ".env.example", ENV_FILE)
     settings = load_settings()  # first, so that a mistake in .env is reported at once
     install_python_packages()
 
@@ -88,8 +90,6 @@ def main() -> None:
         sys.exit(run(PYTHON, "-m", prover, "--cancelled"))
 
     build_page()
-    if not (ROOT / ".env").exists():
-        shutil.copy(ROOT / ".env.example", ROOT / ".env")
     print("Checking testnet accounts")
     if run(PYTHON, "-m", "tools.testnet") != 0:
         sys.exit("Could not set up the testnet accounts. The reason is above.")

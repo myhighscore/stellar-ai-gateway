@@ -34,7 +34,7 @@ from gateway.providers.base import Provider
 from gateway.providers.demo import DemoProvider
 from gateway.providers.openai_chat import OpenAIProvider
 from gateway.rates import FixedRates, PriceUnavailable
-from gateway.settings import ROOT, TESTNET_PASSPHRASE, Settings, load_settings
+from gateway.settings import PAYMENT_METHODS, ROOT, TESTNET_PASSPHRASE, Settings, load_settings
 from gateway.store import BillingRecord, Store
 
 log = logging.getLogger("gateway")
@@ -250,10 +250,6 @@ def build_payment(
 ) -> PaymentMethod:
     """The only place that names a payment class."""
     key = Keypair.from_secret(settings.gateway_secret)
-    if settings.payment_method == "allowance":
-        return AllowancePayment(
-            server, settings.network_passphrase, key, settings.receiver_address, contracts
-        )
     if settings.payment_method == "smart_account":
         return SmartAccountPayment(
             server,
@@ -265,9 +261,8 @@ def build_payment(
             settings.ed25519_verifier,
             settings.spending_limit_policy,
         )
-    raise SystemExit(
-        f"PAYMENT_METHOD={settings.payment_method} is not available. "
-        "Use allowance or smart_account."
+    return AllowancePayment(
+        server, settings.network_passphrase, key, settings.receiver_address, contracts
     )
 
 
@@ -381,7 +376,11 @@ def main() -> None:
     os.umask(0o077)  # the database has wallets and amounts, so it is for this user only
 
     parser = argparse.ArgumentParser()
-    parser.add_argument("--payment-method", help="use this instead of PAYMENT_METHOD in .env")
+    parser.add_argument(
+        "--payment-method",
+        choices=PAYMENT_METHODS,
+        help="use this instead of PAYMENT_METHOD in .env",
+    )
     options = parser.parse_args()
 
     settings = load_settings()
