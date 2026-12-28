@@ -16,6 +16,7 @@ from stellar_sdk.soroban_rpc import GetTransactionResponse, GetTransactionStatus
 
 from gateway.main import payment_asset
 from gateway.patient_client import PatientClient
+from gateway.plain_errors import no_answer, plain_errors
 from gateway.settings import load_settings
 from tools.testnet import CUSTOMER_FILE, new_transaction
 
@@ -73,7 +74,7 @@ class Prover:
 
         print(f"The cap is {cap} units. Sent a payment of {cap + 1} units.")
         print(EXPLORER + sent.hash)
-        if result.status != GetTransactionStatus.FAILED or not refused_by_contract(result):
+        if not refused_by_contract(result):
             raise SystemExit("PROBLEM: the token contract did not refuse this payment.")
         cap_after = self.read("allowance", self.customer, self.gateway.public_key)
         balance_after = self.read("balance", self.customer)
@@ -100,6 +101,10 @@ class Prover:
 
 def refused_by_contract(result: GetTransactionResponse) -> bool:
     """True when the contract itself said no, not when the payment ran out of resources."""
+    if result.status == GetTransactionStatus.NOT_FOUND:
+        raise no_answer("Stellar testnet", "after a minute this payment is not on the ledger")
+    if result.status == GetTransactionStatus.SUCCESS:
+        return False
     outcome = xdr.TransactionResult.from_xdr(result.result_xdr).result.results[0]
     code = outcome.tr.invoke_host_function_result.code
     return code == xdr.InvokeHostFunctionResultCode.INVOKE_HOST_FUNCTION_TRAPPED
@@ -117,4 +122,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    with plain_errors():
+        main()

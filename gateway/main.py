@@ -24,6 +24,7 @@ from gateway.payments.allowance import INCLUSION_FEE_STROOPS, AllowancePayment
 from gateway.payments.base import PaymentMethod, PaymentUnavailable
 from gateway.payments.linking import Linking
 from gateway.payments.smart_account import SmartAccountPayment
+from gateway.plain_errors import plain_errors
 from gateway.providers.anthropic_chat import AnthropicProvider
 from gateway.providers.base import Provider
 from gateway.providers.demo import DemoProvider
@@ -349,4 +350,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    with plain_errors():
+        main()

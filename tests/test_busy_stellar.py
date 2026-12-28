@@ -3,13 +3,21 @@
 import json
 from types import SimpleNamespace
 
+import httpx2
+import openai
 import pytest
+import requests
 from stellar_sdk import SorobanServer
 from stellar_sdk.client.requests_client import RequestsClient
 from stellar_sdk.client.response import Response
-from stellar_sdk.exceptions import BadResponseError, SorobanRpcErrorResponse
+from stellar_sdk.exceptions import (
+    BadResponseError,
+    Ed25519SecretSeedInvalidError,
+    SorobanRpcErrorResponse,
+)
 
 from gateway.patient_client import SERVER_BUSY, PatientClient
+from gateway.plain_errors import plain_errors
 
 NETWORK = {"result": {"passphrase": "a test network", "protocolVersion": 30}}
 BUSY = {"error": {"code": SERVER_BUSY, "message": "preflight queue full; retry later"}}
@@ -64,3 +72,37 @@ def test_nothing_else_is_repeated(stellar, reply, error):
     with pytest.raises(error):
         stellar.get_network()
     assert stellar.calls == 1
+
+
+REFUSAL = httpx2.Response(
+    503,
+    json={"error": {"message": "Stellar testnet cannot be reached."}},
+    request=httpx2.Request("POST", "http://gateway"),
+)
+
+
+@pytest.mark.parametrize(
+    ("error", "who", "reason"),
+    [
+        (SorobanRpcErrorResponse(SERVER_BUSY, "queue full"), "Stellar testnet", "queue full"),
+        (requests.ConnectionError("refused"), "The gateway", "refused"),
+        (
+            openai.APIStatusError("503", response=REFUSAL, body=None),
+            "The gateway",
+            "Stellar testnet cannot be reached.",
+        ),
+    ],
+)
+def test_a_program_says_who_did_not_answer(error, who, reason):
+    with pytest.raises(SystemExit) as end, plain_errors():
+        raise error
+    assert end.value.code == (
+        f"{who} did not answer as expected. Wait a minute and run the same command again.\n"
+        f"Reason: {reason}"
+    )
+
+
+@pytest.mark.parametrize("error", [KeyError("bug"), Ed25519SecretSeedInvalidError("S...")])
+def test_our_own_mistakes_are_not_blamed_on_others(error):
+    with pytest.raises(type(error)), plain_errors():
+        raise error

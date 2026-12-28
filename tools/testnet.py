@@ -22,6 +22,7 @@ from stellar_sdk.soroban_rpc import GetTransactionStatus
 from gateway.main import require_testnet
 from gateway.patient_client import PatientClient
 from gateway.payments.allowance import INCLUSION_FEE_STROOPS
+from gateway.plain_errors import plain_errors
 from gateway.settings import ENV_FILE, ROOT, Settings, load_settings, read_env_file
 
 RECEIVER_FILE = ROOT / "data" / "receiver.json"
@@ -149,4 +150,5 @@ def submit(server: SorobanServer, transaction: TransactionEnvelope, signer: Keyp
 
 
 if __name__ == "__main__":
-    main()
+    with plain_errors():
+        main()

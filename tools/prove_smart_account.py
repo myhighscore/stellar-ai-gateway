@@ -16,11 +16,11 @@ from stellar_sdk import TransactionEnvelope, scval, xdr
 from stellar_sdk.auth import authorize_entry
 from stellar_sdk.contract import ContractClient
 from stellar_sdk.exceptions import PrepareTransactionException
-from stellar_sdk.soroban_rpc import GetTransactionStatus
 
 from customer.smart_account import ACCOUNT_FILE
 from gateway.patient_client import PatientClient
 from gateway.payments.smart_account import budget_left, prepare_signed, smart_account_signer
+from gateway.plain_errors import plain_errors
 from tools.prove import EXPLORER, ORDINARY_CHARGE_UNITS, Prover, refused_by_contract
 
 # OpenZeppelin's error numbers.
@@ -109,11 +109,8 @@ class SmartAccountProver(Prover):
         result = self.server.poll_transaction(sent.hash, 60)
 
         print(EXPLORER + sent.hash)
-        if (
-            result.status != GetTransactionStatus.FAILED
-            or not refused_by_contract(result)
-            or error not in contract_errors(result.diagnostic_events_xdr)
-        ):
+        errors = contract_errors(result.diagnostic_events_xdr)
+        if not refused_by_contract(result) or error not in errors:
             raise SystemExit(f"PROBLEM: no policy refused this payment with error {error}.")
         limits_after, _ = self.read_limits()
         if (limits_after, self.read("balance", self.account)) != (limits, balance):
@@ -186,4 +183,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    with plain_errors():
+        main()

@@ -1,0 +1,35 @@
+"""How our programs end when Stellar or the gateway lets them down: a sentence, no traceback."""
+
+import sys
+import textwrap
+from collections.abc import Iterator
+from contextlib import contextmanager
+
+import openai
+import requests
+from stellar_sdk.exceptions import SdkError
+
+
+@contextmanager
+def plain_errors() -> Iterator[None]:
+    """Put this around a program's main(). A mistake in our own code keeps its traceback."""
+    try:
+        yield
+    except (openai.APIStatusError, requests.HTTPError) as error:
+        raise no_answer("The gateway", error.response.json()["error"]["message"]) from error
+    except (openai.APIConnectionError, requests.RequestException) as error:
+        raise no_answer("The gateway", error) from error
+    except SdkError as error:
+        if isinstance(error, ValueError):
+            raise  # a malformed key or address, which is not Stellar's doing
+        raise no_answer("Stellar testnet", error) from error
+    finally:
+        sys.stdout.flush()  # so that the steps come before the reason in a log file too
+
+
+def no_answer(who: str, reason: object) -> SystemExit:
+    """Raise what this returns. Python then prints the text and ends with exit code 1."""
+    return SystemExit(
+        f"{who} did not answer as expected. Wait a minute and run the same command again.\n"
+        f"Reason: {textwrap.shorten(str(reason), 300)}"
+    )

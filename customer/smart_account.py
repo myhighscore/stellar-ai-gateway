@@ -33,6 +33,7 @@ from gateway.payments.smart_account import (
     ed25519_signer,
     smart_account_signer,
 )
+from gateway.plain_errors import plain_errors
 from gateway.settings import ROOT, load_settings
 
 # What --cancel needs while the gateway is off: the account, its rule, its owner's key and the
@@ -221,4 +222,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    with plain_errors():
+        main()

@@ -16,6 +16,7 @@ from stellar_sdk.contract import ContractClient
 
 from gateway.patient_client import PatientClient
 from gateway.payments.allowance import INCLUSION_FEE_STROOPS
+from gateway.plain_errors import no_answer, plain_errors
 from gateway.settings import ROOT, load_settings
 
 KEY_FILE = ROOT / "data" / "demo_customer.json"
@@ -73,7 +74,8 @@ def post(url: str, body: dict, token: str | None = None) -> dict:
 
 
 def wait_until_paid(gateway: str, token: str, request_id: str) -> dict:
-    for _ in range(60):
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline:
         usage = requests.get(
             f"{gateway}/v1/usage", headers={"Authorization": f"Bearer {token}"}, timeout=60
         ).json()
@@ -81,7 +83,9 @@ def wait_until_paid(gateway: str, token: str, request_id: str) -> dict:
             if record["id"] == request_id and record["state"] == "paid":
                 return record
         time.sleep(1)
-    raise SystemExit(f"The payment for {request_id} did not finish within a minute.")
+    raise no_answer(
+        "Stellar testnet", f"the payment for {request_id} was not confirmed within a minute"
+    )
 
 
 def run_demo(gateway: str, keep_grant: bool) -> None:
@@ -165,4 +169,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    with plain_errors():
+        main()
