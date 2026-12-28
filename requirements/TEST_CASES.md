@@ -447,6 +447,7 @@ One row per testing session.
 | 28 Dec 2026, 15:48 to 17:12 | First round: Layer 1 (sections 3, 4, 7 and 9), and 31 checks of robustness. `a315eb0`, then `64b7a73` | B | 132 / 15 / 6 / 1 | NFR-6a, EXTRA-5, EXTRA-7, EXTRA-10, EXTRA-12, EXTRA-13, EXTRA-17 to EXTRA-19, EXTRA-24, EXTRA-25, EXTRA-27, EXTRA-30, A-BILL-13, A-STR-4 |
 | 28 Dec 2026, 18:32 to 19:29 | Second round: the smoke test and Layer 2 again, a busy or broken testnet, and attempts to break the page and the payments. `654e8da`, `5a1222c`, `750c075` and `56c4412` | C | 54 / 10 / 0 / 0 | NFR-6a, BUSY-3 to BUSY-6, BREAK-8 to BREAK-10, BREAK-13, BREAK-14 |
 | 28 Dec 2026, 18:32 to 19:26 | Second round: Layer 1 and security again, start and stop on a strange computer, and the code broken on purpose. `654e8da`, `5a1222c` and `56c4412` | D | 67 / 14 / 0 / 0 | BREAK-OWN, NFR-6a, START-6, START-8, START-11 to START-15, START-19, START-21, START-22, START-24, START-30 |
+| 28 Dec 2026, 20:27 to 21:06 | Third round: is what the page says true, also on a busy testnet? `4590991` | E | 22 / 20 / 0 / 0 | BREAK-11, BUSY-4, BUSY-5, BREAK-E1 to BREAK-E12, BREAK-E15, BREAK-E19, BREAK-E21, BREAK-E22, BREAK-E26 |
 
 The testers are AI agents, the quality managers in [PLAN.md](../PLAN.md). None of them wrote the code. Each worked alone, in clones of its own, on one cloud computer with Linux, Python 3.13, Node 22 and Chrome, against Stellar testnet and with the demo model.
 
@@ -462,28 +463,32 @@ The testers are AI agents, the quality managers in [PLAN.md](../PLAN.md). None o
 | 8 Submission | 0 | 0 | 8 | 0 | 8 |
 | 9 Automated tests | 56 | 0 | 0 | 8 | 64 |
 | **Planned tests** | **142** | **1** | **15** | **18** | **176** |
-| 12 Checks that are not in the plan | 89 | 25 | 0 | 0 | 114 |
+| 12 Checks that are not in the plan | 109 | 37 | 0 | 0 | 146 |
 
 - **Blocked:** 8 rows wait for the last commit (section 8). The other 7 need a provider key, the Varial extension, more than 24 hours, or a finished README.
 - **Cut:** 16 rows belong to Layer 3, which is not built. FR-11b and FR-16c apply only if a feature was dropped, and neither was.
-- **Payments:** in the second round no answer was paid twice, and no payment was lost. Tester C compared 159 paid rows with Stellar: 159 transfers, and 0.5485610 DUSD on both sides.
+- **Payments:** in the second and the third round no answer was paid twice, and no payment was lost. Tester C compared 159 paid rows with Stellar: 159 transfers, and 0.5485610 DUSD on both sides. Tester E did the same with 48 rows and 48 transfers.
 
-**Open faults: 26 rows, 1 of them in the plan.** The worst come first.
+**Open faults: 38 rows, 1 of them in the plan.** The worst come first.
 
 | Fault | Tests | State |
 |---|---|---|
-| The page of Layer 2 says "Cancelled. The gateway can take nothing more." while the gateway still can, up to the daily budget | BREAK-8, BREAK-9, BREAK-14 | Being fixed |
+| The page can name another amount than the one that was allowed | BREAK-E1 | Being fixed |
+| After signing out in the middle of a step, the next wallet in that tab sees the first one's result, question and answer | BREAK-E5, BREAK-E26 | Being fixed |
+| The page shows a daily budget of 0.00, without a notice, while one is open on Stellar | BUSY-5, BREAK-11, BREAK-E3, BREAK-E4, BREAK-E15 | Being fixed |
+| "Nothing was granted" or "Not cancelled", although an earlier step can still arrive, or has | BREAK-E21, BREAK-E22 | Being fixed |
 | Another user of the same computer can read the testnet keys in the moment in which they are made | START-24 | Being fixed |
-| On a busy testnet the page gives up at once, and it and `demo.py` call a step unfinished that is finished | BUSY-3, BUSY-6 | Being fixed |
 | The gateway stands still for everybody when one wallet sends 45 questions at once | EXTRA-5 | Fixed on another branch |
-| Refusals that name a wrong cause, a wrong account or a wrong amount | NFR-6a, BUSY-4, BUSY-5, EXTRA-19 | Fixed on another branch |
+| "Cancelled" or "There was nothing to remove" is on the page while another budget is open: of another tab, account, layer or gateway key | BREAK-E2, BREAK-E6 to BREAK-E8, BREAK-E11 | BREAK-E2, BREAK-E6, BREAK-E7, BREAK-E11: known limit. BREAK-E8: being fixed |
+| Refusals that name a wrong cause, a wrong account or a wrong amount | NFR-6a, BUSY-4, EXTRA-19 | Fixed on another branch |
 | `demo.py` ends in a traceback, or gives advice that does not help: started twice, after `kill -9`, with an old `.venv`, with files of another user, or with an unusual port or setting | START-6, START-8, START-11 to START-15, START-19, START-21, START-22, START-30 | Being fixed |
 | The automated tests do not notice 30 of 76 changes that break the code | BREAK-OWN | Being fixed |
-| When the browser has lost a part of its data, the page can no longer change the budget and does not say why | BREAK-13 | Being fixed |
+| Smaller false sentences: who can remove access, whether it is still open, and whether the gateway accepted a budget | BREAK-E10, BREAK-E12, BREAK-E19 | BREAK-E10, BREAK-E19: being fixed. BREAK-E12: known limit |
+| Each new budget starts its own 24 hours, so two in one day allow more than one of them says | BREAK-E9 | Known limit |
 | An AI company's answer that is not JSON gives error 500, not 502 | EXTRA-27 | Fixed on another branch |
-| A second tab waits for a transaction that can never arrive | BREAK-10 | Not being fixed |
+| A second tab waits for a transaction that can never arrive | BREAK-10 | Known limit |
 
-"Being fixed" and "Fixed on another branch" mean that no result after the fix is in this file yet. The other branch is `layer1-fixes`. It comes into `main` after Layer 2.
+"Being fixed" and "Fixed on another branch" mean that no result after the fix is in this file yet. The other branch is `layer1-fixes`. It comes into `main` after Layer 2. The code for the START rows and BREAK-OWN was changed up to `2cbbe33`, and they are being tested again. "Known limit" means that it stays as it is. [DECISIONS.md](../DECISIONS.md#layer-2-the-page) names these limits.
 
 This counts the results in the tables, by section:
 
@@ -497,13 +502,13 @@ awk '/^## / {s = $2}
 **How to read the results**
 
 - **Two results in one row.** The test failed and was run again after a fix. The newest result comes first, each with its commit. [STATUS.md](../STATUS.md#independent-check) names the commits with the fixes.
-- **Run in both rounds:** the smoke test, FR-4a, FR-4b, FR-5a, FR-5c, FR-6b, FR-6c, FR-6e, FR-7a to FR-7e, FR-8a to FR-8e, FR-11a, FR-12a, FR-12b, FR-14a to FR-14g, FR-15a, FR-15b, FR-16a, FR-16b, FR-17a to FR-17c, FR-18a to FR-18c, L2-7, NFR-2a, NFR-3a to NFR-3d, NFR-5a to NFR-5c, NFR-6a, NFR-7a, NFR-8a, NFR-10a, A-BILL-13, A-STR-1, A-STR-3, A-STR-4, and of section 12 FIRST-CONTACT-L2, FINAL-TEST, FINAL-DEMO, ATTACK-15, EXTRA-7, EXTRA-10, EXTRA-12, EXTRA-13, EXTRA-17, EXTRA-18, EXTRA-24, EXTRA-25, EXTRA-30. All other results are from one round. The testers' lists have 367 rows together. A test that was run more than once is one row here.
-- **Commits.** What was run only in the first round was run at `a315eb0` by tester B and at `64b7a73` by tester A. The exceptions: the attacks, FR-15c-short and Layer 2 of NFR-5c at `a315eb0`, and A-PRE-6, A-PAY-12, A-PAY-13, EXTRA-14 and the rows that say so at `64b7a73`. In the second round, `demo.py`, `gateway/payments/allowance.py`, `tools/testnet.py` and tests changed between `654e8da` and `5a1222c`, and after that only documents. After `56c4412` the code changed again, to correct the open faults. Results for that are not in this file yet.
+- **Run in more than one round:** the smoke test, FR-4a, FR-4b, FR-5a, FR-5c, FR-6b, FR-6c, FR-6e, FR-7a to FR-7e, FR-8a to FR-8e, FR-11a, FR-12a, FR-12b, FR-14a to FR-14g, FR-15a, FR-15b, FR-16a, FR-16b, FR-17a to FR-17c, FR-18a to FR-18c, L2-7, NFR-2a, NFR-3a to NFR-3d, NFR-5a to NFR-5c, NFR-6a, NFR-7a, NFR-8a, NFR-10a, A-BILL-13, A-STR-1, A-STR-3, A-STR-4, and of section 12 FIRST-CONTACT-L2, FINAL-TEST, FINAL-DEMO, ATTACK-15, BUSY-3 to BUSY-6, BREAK-8, BREAK-9, BREAK-11, BREAK-13, BREAK-14, EXTRA-7, EXTRA-10, EXTRA-12, EXTRA-13, EXTRA-17, EXTRA-18, EXTRA-24, EXTRA-25, EXTRA-30. All other results are from one round. The testers' lists have 409 rows together. A test that was run more than once is one row here.
+- **Commits.** What was run only in the first round was run at `a315eb0` by tester B and at `64b7a73` by tester A. The exceptions: the attacks, FR-15c-short and Layer 2 of NFR-5c at `a315eb0`, and A-PRE-6, A-PAY-12, A-PAY-13, EXTRA-14 and the rows that say so at `64b7a73`. In the second round, `demo.py`, `gateway/payments/allowance.py`, `tools/testnet.py` and tests changed between `654e8da` and `5a1222c`, and after that only documents. The third round was run at `4590991`, and was about the page. It repeated BUSY-3 to BUSY-6, BREAK-8, BREAK-9, BREAK-11, BREAK-13, BREAK-14 and FINAL-TEST. After `4590991` the code changed again, to correct the open faults. Results for that are not in this file yet.
 - **No real passkey was used.** On the page, Chrome's virtual authenticator took its place: "simulated passkey". The scripted customer signed with a software key. The attacks used software keys too.
 - **Not run on 28 December:** an OpenAI or Claude model, the Varial extension, Windows, macOS, a new computer, a phone, or a browser other than Chrome. Where a row says "stand-in", the tester's own small program took the place of the AI companies, of Varial or of a mainnet server.
 - **Run earlier by the founders,** on their own Windows computer: Layer 1 from a fresh clone, and three questions to Claude Haiku 5.5, two of them paid in Circle's testnet USDC by a script, without Varial. [VERIFICATION.md](../VERIFICATION.md) has the details. Nobody has run the OpenAI model, Varial or a passkey on a real device so far ([STATUS.md](../STATUS.md)), and there is no record of a run on macOS.
 - **Rule 3, the explorer.** The test computer cannot reach it. The testers read each transaction from Stellar's RPC server (`getTransaction`) instead, and every transaction below was read there again for this log. The links were not opened.
-- **BUSY-4** was cut short on the page: another person on the same computer stopped that tester's gateway by mistake.
+- **BUSY-4** was cut short on the page in the second round: another person on the same computer stopped that tester's gateway by mistake. In the third round it was done to the end.
 - **Changed wording.** FR-15a, FR-16a and FR-17b now name the command with `--smart-account`, which it needs for Layer 2. A-AUTH-7 named only 400. A signature that can be read but has the wrong length gets 401, like any other wrong signature, and the row now says so. In the testers' lists, BREAK-1 to BREAK-4 stand for two different things. Those of tester D are called BREAK-CODE-1 to BREAK-CODE-4 here.
 
 **Failures in the planned tests**
@@ -513,9 +518,9 @@ awk '/^## / {s = $2}
 | Test | Commit | What was done | Expected | What happened | Request ID or transaction |
 |---|---|---|---|---|---|
 | FR-14a | Failed at `a315eb0`, passed at `654e8da` | Pressed **Create smart account** while testnet was busy | The page shows a `C...` address | "No smart account was created. The smart account could not be reached or changed. Check your connection and try again in a minute." The transaction never reached a ledger. The page offered the lowest network fee, 100 stroops. In the second round it offered 10,000 | None, the page sends this directly to Stellar |
-| NFR-6a, both layers | Failed in both rounds | Asked again after an unpaid answer | The refusal names the amount that is collected | It names the AI cost without the network fee. Layer 2: 0.0000221 named and 0.0118221 collected, and 0.0000513 and 0.0107051. Layer 1: 0.0000227 and 0.0003075. A new allowance of exactly the named amount was refused again | `req_e38746b8de50e86aff332346` [f622ed4e…](https://stellar.expert/explorer/testnet/tx/f622ed4e440ffba58cecae3051c3c13a398151d02a43fc5975fb2698987af02b), `req_f670176ef08dfc5e5f571d2d` [01374645…](https://stellar.expert/explorer/testnet/tx/013746450b773b8840836ba24da7a5046654a9194f658c54c63ebeb39e17f910). Layer 1: [d8ebe3bd…](https://stellar.expert/explorer/testnet/tx/d8ebe3bdf25052d0563b8b9e20fb9736a4d204574b9b6bf0c4bff8ca4c93b813), and the allowance [26d05abd…](https://stellar.expert/explorer/testnet/tx/26d05abd8f228ef8d71c872e4c5e60e9ab25df706044675b69dda8bfb2162c1a) |
-| NFR-6a, Layer 2 | Failed in both rounds | Asked with an empty smart account, in the first round while the wallet held 5 test dollars | A refusal that says which account is empty | "Your wallet holds 0.0000000 …". The wallet was not empty, the smart account was | None in the refusal. The 5 test dollars in the wallet: [438900a4…](https://stellar.expert/explorer/testnet/tx/438900a46dc830d7b351ea8df10186286795d10fb518aa565f29266877f210b5) |
-| NFR-6a, both layers | Failed in both rounds | Asked while testnet took no transactions (BUSY-4), or while the gateway had no XLM (EXTRA-19) | A refusal that names the cause | "Make sure your wallet holds enough, grant permission again". Neither was the cause | None in the refusal. The answer that was owed in BUSY-4: `req_80b2c4f976820fd5d9bee0d7` |
+| NFR-6a, both layers | Failed in the first two rounds | Asked again after an unpaid answer | The refusal names the amount that is collected | It names the AI cost without the network fee. Layer 2: 0.0000221 named and 0.0118221 collected, and 0.0000513 and 0.0107051. Layer 1: 0.0000227 and 0.0003075. A new allowance of exactly the named amount was refused again | `req_e38746b8de50e86aff332346` [f622ed4e…](https://stellar.expert/explorer/testnet/tx/f622ed4e440ffba58cecae3051c3c13a398151d02a43fc5975fb2698987af02b), `req_f670176ef08dfc5e5f571d2d` [01374645…](https://stellar.expert/explorer/testnet/tx/013746450b773b8840836ba24da7a5046654a9194f658c54c63ebeb39e17f910). Layer 1: [d8ebe3bd…](https://stellar.expert/explorer/testnet/tx/d8ebe3bdf25052d0563b8b9e20fb9736a4d204574b9b6bf0c4bff8ca4c93b813), and the allowance [26d05abd…](https://stellar.expert/explorer/testnet/tx/26d05abd8f228ef8d71c872e4c5e60e9ab25df706044675b69dda8bfb2162c1a) |
+| NFR-6a, Layer 2 | Failed in the first two rounds | Asked with an empty smart account, in the first round while the wallet held 5 test dollars | A refusal that says which account is empty | "Your wallet holds 0.0000000 …". The wallet was not empty, the smart account was | None in the refusal. The 5 test dollars in the wallet: [438900a4…](https://stellar.expert/explorer/testnet/tx/438900a46dc830d7b351ea8df10186286795d10fb518aa565f29266877f210b5) |
+| NFR-6a, both layers | Failed in the first two rounds | Asked while testnet took no transactions (BUSY-4, also in the third round), or while the gateway had no XLM (EXTRA-19) | A refusal that names the cause | "Make sure your wallet holds enough, grant permission again". Neither was the cause | None in the refusal. The answer that was owed in BUSY-4: `req_80b2c4f976820fd5d9bee0d7` |
 | NFR-6a, messages of `demo.py` | Failed in the second round | START-8, START-11, START-12, START-13 and START-30 in section 12, and a start without a network | A message that names the cause and helps | They name another cause, or a step that cannot help. Without a network: "Stellar testnet did not answer as expected. Wait a minute and run the same command again." These are being fixed too | |
 | A-BILL-13 | Failed at `64b7a73`, passed at `654e8da` | Worked out the fee and the AI cost with floats, in a copy | The test fails | All tests passed. The test looked at 24 of the 277 lines of `billing.py` | |
 | A-STR-1 | Failed at `64b7a73`, passed at `654e8da` | Used a payment class in `chat.py`, in a copy, after `from gateway.payments import smart_account` | The test fails | All tests passed | |
@@ -523,7 +528,7 @@ awk '/^## / {s = $2}
 
 **Transactions behind the Must tests**
 
-Where a test was run in both rounds, these are the transactions of the second. FR-16a is a Should, and FR-4d is blocked. Both were in this table from the start. Amounts are in DUSD, our own test dollar, except in FR-4d. All of these succeeded on Stellar, except the five that are marked as failed.
+Where a test was run in two rounds, these are the transactions of the second. The third round has none of these tests. FR-16a is a Should, and FR-4d is blocked. Both were in this table from the start. Amounts are in DUSD, our own test dollar, except in FR-4d. All of these succeeded on Stellar, except the five that are marked as failed.
 
 | Test | What it shows | Transactions | 28 Dec 2026, UTC |
 |---|---|---|---|
@@ -575,15 +580,20 @@ Where a test was run in both rounds, these are the transactions of the second. F
 
 ## 12. Checks that are not in the plan
 
-The testers also tried 114 things that no row above asks for. ATTACK, CONTRACT and EXTRA are from the first round, and what failed there was run again in the second, except EXTRA-5, EXTRA-19 and EXTRA-27. BUSY, BREAK and START are from the second round.
+The testers also tried 146 things that no row above asks for. ATTACK, CONTRACT and EXTRA are from the first round, and what failed there was run again in the second, except EXTRA-5, EXTRA-19 and EXTRA-27. BUSY, BREAK and START are from the second round, and BREAK-E, PAGE and L1-BY-HAND from the third.
 
 ### The first and the last runs
 
 | ID | What was tried | Result |
 |---|---|---|
 | FIRST-CONTACT-L2 | A new clone with only the README to go by: `python3 demo.py --smart-account` | Pass, 137 seconds. Each of the seven transactions does what the printed line says |
-| FINAL-TEST | `python3 demo.py --test` at the end of each round | Pass: 197 tests at `56c4412`, 138 at `64b7a73` |
+| FINAL-TEST | `python3 demo.py --test` at the end of each round | Pass at `4590991`: 198 tests. Before that, 197 at `56c4412` and 138 at `64b7a73` |
 | FINAL-DEMO | `python3 demo.py --smart-account` at the end of each round, and `python3 demo.py` at the end of the second | Pass: 62 seconds at `750c075`, and 28.5 at `56c4412`. In the first round, an answer left open by an interrupted demonstration was paid once |
+| PAGE-MJS | `node page.mjs` in `tests/browser`, Layer 2 | Pass: all 17 lines |
+| PAGE-ALLOWANCE | `node page.mjs allowance`, Layer 1 | Pass |
+| PAGE-REMOVE-MIDWAY | `node page.mjs remove-midway`: access removed while an answer is on its way | Pass |
+| PAGE-LATE-BUDGET | `node page.mjs late-budget`: a budget that arrives during **Remove access** | Pass: but this test does not look at the budget that the page shows, see BREAK-E4 |
+| L1-BY-HAND | The page of Layer 1, step by step: sign in, allow, ask, cancel, ask | Pass: every number is the one on Stellar |
 
 ### Attacks on the link between a wallet and a smart account, and the contracts
 
@@ -614,20 +624,20 @@ The testers also tried 114 things that no row above asks for. ATTACK, CONTRACT a
 
 ### A busy or broken testnet
 
-A program of the tester stood between the product and Stellar's server. Each case ran with both demonstrations and on the page of Layer 2.
+A program of the tester stood between the product and Stellar's server. In the second round, each case ran with both demonstrations and on the page of Layer 2. In the third, BUSY-4 to BUSY-6 ran on the page only.
 
 | ID | What was tried | Result |
 |---|---|---|
 | BUSY-1 | The first two sends of every transaction are refused with "try again later" | Pass: everything worked at the first try |
 | BUSY-2 | The first two sends are accepted, but the transaction gets lost | Pass: everything worked at the first try |
-| BUSY-3 | Every transaction arrives, but the reply to its sender is lost | Fail at `5a1222c`: both demonstrations stop and call a transaction missing that is on the ledger. On the page, three presses made three smart accounts and showed none. The gateway's own payments were right. Being fixed |
-| BUSY-4 | No transaction arrives for some minutes | Fail at `5a1222c`: the refusal blames the wallet and the permission, and both were fine. The open answer was paid once when the network was back. Fixed on another branch |
-| BUSY-5 | Every transaction arrives 70 seconds late | Fail at `5a1222c`: the wrong refusal of BUSY-4, and "Cancelled" too early, see BREAK-14. Nothing was paid twice, and the next try always worked. The refusal is fixed on another branch |
-| BUSY-6 | Stellar's server has no room for a third of all simulations | Fail at `5a1222c`: on the page, **Remove access** worked in 4 of 90 presses and **Allow** in 4 of 33. The page said so each time. Both demonstrations finished. Being fixed |
+| BUSY-3 | Every transaction arrives, but the reply to its sender is lost | Pass at `4590991`: both demonstrations and both pages worked at the first press. Fail at `5a1222c`: both demonstrations stop and call a transaction missing that is on the ledger. On the page, three presses made three smart accounts and showed none. The gateway's own payments were right |
+| BUSY-4 | No transaction arrives for some minutes | Fail at `4590991`: after five minutes without a payment, the refusal still blames the wallet and the permission, and both were fine. The open answer was paid once when the network was back. Fixed on another branch |
+| BUSY-5 | Every transaction arrives 70 seconds late | Fail at `4590991`: three minutes later, the time that the page asks to wait, it still showed a budget of 0.00 with 0.10 open, and a second **Allow** left two budgets open. The page never said "Cancelled" too early, and the question was paid once. Being fixed |
+| BUSY-6 | Stellar's server has no room for a third of all simulations | Pass at `4590991`: with a third refused, **Allow** and **Remove access** worked in 12 of 12 presses each. With two thirds refused: 3 of 4 and 2 of 4, and the page said which had failed. Fail at `5a1222c`: on the page, **Remove access** worked in 4 of 90 presses and **Allow** in 4 of 33. The page said so each time. Both demonstrations finished |
 
 ### Attempts to break the payments and the page
 
-BREAK-1 to BREAK-6 happen while a payment is being sent again, because its first sends got lost.
+BREAK-1 to BREAK-6 happen while a payment is being sent again, because its first sends got lost. BREAK-E1 to BREAK-E27 are from the third round.
 
 | ID | What was tried | Result |
 |---|---|---|
@@ -638,16 +648,43 @@ BREAK-1 to BREAK-6 happen while a payment is being sent again, because its first
 | BREAK-5 | The wallet links another smart account | Pass: each account lost exactly its own payments |
 | BREAK-6 | Layer 1: the user cancels, or lowers the cap to 0.00001 | Pass: both payments failed on Stellar and took nothing. After a new approval each was paid once |
 | BREAK-7 | Layer 1: payments with every reply lost, with every send lost, and 70 seconds late | Pass: seven questions, seven payments |
-| BREAK-8 | The page in two tabs: a smart account with a budget in the first, then **Create smart account** and **Remove access** in the second | Fail at `654e8da`: "Cancelled. The gateway can take nothing more." But the budget of the first account was still open, and the next question was paid from it. Being fixed |
-| BREAK-9 | The same with one wallet in two browsers | Fail at `56c4412`: as in BREAK-8. Being fixed |
-| BREAK-10 | The same button pressed in two tabs while testnet is busy | Fail at `654e8da`: the second tab says that its transaction may still go through, although it never can. Nothing was done twice |
-| BREAK-11 | The page reloaded while a step was waiting for Stellar | Pass: each step could be done again, and only one budget stayed open. But the page does not show what arrived in the meantime |
+| BREAK-8 | The page in two tabs: a smart account with a budget in the first, then **Create smart account** and **Remove access** in the second | Pass at `4590991`: the second tab uses the account of the first, and makes no other. Fail at `654e8da`: "Cancelled. The gateway can take nothing more." But the budget of the first account was still open, and the next question was paid from it |
+| BREAK-9 | The same with one wallet in two browsers | Pass at `4590991`: each browser removed its own budget, and named the account of the other one. Fail at `56c4412`: as in BREAK-8 |
+| BREAK-10 | The same button pressed in two tabs while testnet is busy | Fail at `654e8da`: the second tab says that its transaction may still go through, although it never can. Nothing was done twice. Known limit |
+| BREAK-11 | The page reloaded while a step was waiting for Stellar | Fail at `4590991`: nothing was done twice, but afterwards the page shows a budget of 0.00 with 0.10 open. Pass at `654e8da`: each step could be done again, and only one budget stayed open. But the page does not show what arrived in the meantime. Being fixed |
 | BREAK-12 | All data of the site cleared after the account was made | Pass: the page says that this browser has no smart account for the wallet. The account and its test money are out of reach |
-| BREAK-13 | Only the site's database in the browser (IndexedDB) cleared | Fail at `654e8da`: **Allow** and **Remove access** fail for good, with a message from inside a library. Being fixed |
-| BREAK-14 | **Remove access** pressed while the budget's own transaction is still on its way, on a slow testnet | Fail at `5a1222c`: "Cancelled. The gateway can take nothing more." Nine seconds later the budget opened on Stellar. Being fixed |
+| BREAK-13 | Only the site's database in the browser (IndexedDB) cleared | Pass at `4590991`: the page says that it can no longer change the account, and why. The budget stays open. Fail at `654e8da`: **Allow** and **Remove access** fail for good, with a message from inside a library |
+| BREAK-14 | **Remove access** pressed while the budget's own transaction is still on its way, on a slow testnet | Pass at `4590991`: the page waits for the late budget and removes it. Fail at `5a1222c`: "Cancelled. The gateway can take nothing more." Nine seconds later the budget opened on Stellar |
 | BREAK-15 | A payment still open when Stellar's server no longer keeps that time, as after seven days (imitated) | Pass: it was not charged again. When the old ledgers could be read, it was collected once |
 | BREAK-16 | Two gateways started in one folder, four times at the same instant | Pass: exactly one ran, and the other stopped with a plain message |
 | BREAK-17 | The page of Layer 1 in the cases BUSY-2, BUSY-3 and BUSY-5 | Pass: it never claimed to have cancelled when it had not. With every reply lost it calls an allowance unconfirmed that is on the ledger, as in BUSY-3 |
+| BREAK-E1 | The amount changed from 4.00 to 0.10 after **Allow** was pressed, in both layers | Fail at `4590991`: "Allowed up to 0.10", but the gateway may take 4.00. The number beside it was right. Being fixed |
+| BREAK-E2 | Access removed in one tab, then a new budget allowed in another | Fail at `4590991`: the first tab shows the new budget and keeps the sentence "Cancelled. The gateway can take nothing more". Known limit |
+| BREAK-E3 | One wallet in two browsers, and the second one gets the newest budget | Fail at `4590991`: the first shows a budget of 0.00, although its own of 0.10 is still open. Being fixed |
+| BREAK-E4 | The page reloaded before it says that a budget is allowed | Fail at `4590991`: the budget is open, but the page shows 0.00 and no notice. **Remove access** finds it. Being fixed |
+| BREAK-E5 | **Remove access** pressed, signed out at once, and another wallet signed in, in both layers | Fail at `4590991`: the page of the second wallet says "Cancelled", but its own budget is open, and its next question was paid. Being fixed |
+| BREAK-E6 | A budget on a smart account, then the same folder started as Layer 1, and the allowance cancelled | Fail at `4590991`: "Cancelled. The gateway can take nothing more." But the budget of the smart account is still open. Known limit |
+| BREAK-E7 | A server that answers from the time before the budget (imitated) | Fail at `4590991`: "There was nothing to remove", with 0.10 open. The public server gave no such answer in 264 questions. Known limit |
+| BREAK-E8 | Two accounts in the form for a stopped gateway: access removed from one, then the other chosen | Fail at `4590991`: "Cancelled" stays, although the chosen account has an open budget. Being fixed |
+| BREAK-E9 | The same budget of 0.0125 allowed twice, with a question after each | Fail at `4590991`: 0.0168633 was paid within 35 seconds. Each new budget starts its own 24 hours, and the page does not say so. Known limit |
+| BREAK-E10 | All data of the site cleared while the wallet is kept, with 0.10 open | Fail at `4590991`: "Only the browser that made it can remove that access." It is this browser, and it no longer can. Being fixed |
+| BREAK-E11 | The gateway gets a new key while a budget for the old key is open | Fail at `4590991`: "There was nothing to remove." But the old key can still take the budget, only to our receiving address. Known limit |
+| BREAK-E12 | Two browsers, and the first removes its access | Fail at `4590991`: the second still says that the gateway has access to that account. Known limit |
+| BREAK-E13 | The passkey declined at every place where the page asks for it | Pass: every sentence was true. With three budgets open, the page shows only the one in use |
+| BREAK-E14 | Buttons pressed in odd orders, and several times at once | Pass: the last sentence was true every time |
+| BREAK-E15 | The page left while a budget is on its way, then the Back button | Fail at `4590991`: as in BREAK-E4. Being fixed |
+| BREAK-E16 | The gateway stopped during **Allow**, during **Remove access** and right after an answer | Pass: the open answer was paid once. But "The gateway cannot be reached" covered "Cancelled" at once |
+| BREAK-E17 | The computer's clock ten minutes fast, four minutes fast, 2.6 minutes slow and ten minutes slow | Pass: nothing false was said. With the last one no step works, and the page does not name the clock |
+| BREAK-E18 | **Remove access** in a second browser before the gateway has answered | Pass: true, but the page does not name the account of the first browser |
+| BREAK-E19 | The gateway accepts a budget, but its reply is lost | Fail at `4590991`: "The gateway did not accept it", and the next question was paid from it. Being fixed |
+| BREAK-E20 | The browser offline during each step | Pass: every sentence was true. The budget shown afterwards was that of BREAK-E4 |
+| BREAK-E21 | **Allow** pressed again while the first one is still on its way, 70 seconds late, in both layers | Fail at `4590991`: "Nothing was granted." Seconds later the first budget was open. Being fixed |
+| BREAK-E22 | The same with **Remove access** | Fail at `4590991`: "Not cancelled", although the access was already removed. Being fixed |
+| BREAK-E23 | The gateway's test money arrives 70 seconds late | Pass: the page says to try again, and the second try gave exactly 5 |
+| BREAK-E24 | The passkey deleted from the device | Pass: "Not cancelled. Try again." The first is true, the second cannot help |
+| BREAK-E25 | Layer 1: **Cancel permission** while an **Allow** is still on its way | Pass: every sentence was true, and the late one could not enter any more |
+| BREAK-E26 | Signed out right after a question, then another wallet signed in | Fail at `4590991`: the second wallet sees the first one's question and answer. Being fixed |
+| BREAK-E27 | The passkey declined for **Remove access** while a question is being answered | Pass: nothing false was said, but the answer took the words "Not cancelled" away |
 
 ### The code broken on purpose
 
