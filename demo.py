@@ -39,6 +39,7 @@ ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
 VENV = ROOT / ".venv"
 PYTHON = VENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+MINIMUM_PYTHON = (3, 11)
 MINIMUM_NODE = (22, 12)
 START_SECONDS = 60
 STOP_SECONDS = 10
@@ -54,7 +55,7 @@ def main() -> None:
     parser.add_argument("--smart-account", action="store_true", help="use Layer 2")
     options = parser.parse_args()
 
-    if sys.version_info < (3, 11):
+    if sys.version_info < MINIMUM_PYTHON:
         sys.exit(
             "Python 3.11 or later is needed. Install it from https://www.python.org/downloads/"
         )
@@ -173,11 +174,12 @@ def install_python_packages() -> None:
     stamp = VENV / "installed.txt"
     wanted = fingerprint([ROOT / "requirements.txt"])
     found = stamp.read_text() if stamp.exists() else ""
-    if found == wanted:
+    works = environment_works()
+    if works and found == wanted:
         return
     lock_this_folder()
     print("Installing Python packages into .venv")
-    if not has_pip():
+    if not works:
         create_environment()
     install = ["-m", "pip", "install", "--quiet", "--disable-pip-version-check"]
     if found == "unfinished":
@@ -189,14 +191,16 @@ def install_python_packages() -> None:
     stamp.write_text(wanted)
 
 
-def has_pip() -> bool:
-    """Does .venv have a whole pip? A start that was interrupted leaves a part of it, or nothing.
+def environment_works() -> bool:
+    """Does .venv have a Python that runs and is new enough, and a whole pip?
 
-    The file INSTALLER is written after all files of a package.
+    Its Python can be gone after an upgrade of the computer. A start that was interrupted leaves
+    a part of pip, or nothing: the file INSTALLER is written after all files of a package.
     """
     check = (
         "import importlib.metadata, sys;"
-        "sys.exit(not importlib.metadata.distribution('pip').read_text('INSTALLER'))"
+        f"sys.exit(sys.version_info < {MINIMUM_PYTHON} or "
+        "not importlib.metadata.distribution('pip').read_text('INSTALLER'))"
     )
     try:
         return subprocess.run([PYTHON, "-c", check], capture_output=True).returncode == 0

@@ -148,17 +148,31 @@ def test_a_stopped_demo_leaves_no_program_behind(name):
         os.kill(int(number), 0)
 
 
-def test_only_a_whole_pip_counts(tmp_path, monkeypatch):
+def test_an_environment_needs_a_new_python_and_a_whole_pip(tmp_path, monkeypatch):
     monkeypatch.setattr(demo, "PYTHON", tmp_path / "python")
-    assert not demo.has_pip()  # there is no .venv yet
+    assert not demo.environment_works()  # there is no .venv yet
     monkeypatch.setattr(demo, "PYTHON", sys.executable)
     monkeypatch.setenv("PYTHONPATH", str(tmp_path))  # Python looks here before it looks in .venv
     pip = tmp_path / "pip-1.0.dist-info"
     pip.mkdir()
     (pip / "METADATA").write_text("Metadata-Version: 2.1\nName: pip\nVersion: 1.0\n")
-    assert not demo.has_pip()
+    assert not demo.environment_works()
     (pip / "INSTALLER").write_text("pip\n")
-    assert demo.has_pip()
+    assert demo.environment_works()
+    monkeypatch.setattr(demo, "MINIMUM_PYTHON", (99, 0))
+    assert not demo.environment_works()
+
+
+def test_an_environment_whose_python_is_gone_is_made_again(tmp_path, monkeypatch):
+    steps = []
+    (tmp_path / "installed.txt").write_text(demo.fingerprint([ROOT / "requirements.txt"]))
+    monkeypatch.setattr(demo, "VENV", tmp_path)
+    monkeypatch.setattr(demo, "PYTHON", tmp_path / "python")
+    monkeypatch.setattr(demo, "lock_this_folder", lambda: steps.append("lock"))
+    monkeypatch.setattr(demo, "create_environment", lambda: steps.append("create"))
+    monkeypatch.setattr(demo, "run", lambda *command: steps.append("install") or 0)
+    demo.install_python_packages()
+    assert steps == ["lock", "create", "install"]
 
 
 def test_an_interrupted_installation_is_repeated_in_full(tmp_path, monkeypatch):
@@ -173,7 +187,7 @@ def test_an_interrupted_installation_is_repeated_in_full(tmp_path, monkeypatch):
     monkeypatch.setattr(demo, "run", run)
     monkeypatch.setattr(demo, "VENV", tmp_path)
     monkeypatch.setattr(demo, "lock_this_folder", lambda: None)
-    monkeypatch.setattr(demo, "has_pip", lambda: True)
+    monkeypatch.setattr(demo, "environment_works", lambda: True)
     monkeypatch.setattr(demo, "create_environment", lambda: pytest.fail("threw a good .venv away"))
     with pytest.raises(KeyboardInterrupt):
         demo.install_python_packages()
