@@ -7,8 +7,8 @@ import pytest
 from fastapi.testclient import TestClient
 from stellar_sdk import Keypair
 
-from gateway.payments.base import PaymentUnavailable
-from gateway.payments.fake import SimulatedCrash
+from gateway.payments.base import ChargeResult, PaymentUnavailable
+from gateway.payments.fake import VALID_UNTIL, SimulatedCrash
 from gateway.providers.base import ProviderError
 
 WORST_CASE_500_BYTES = 121_140
@@ -142,6 +142,25 @@ def test_sent_not_found_and_expired(gateway, wallet, token):  # A-PAY-7
     assert gateway.ask(token).status_code == 200
     gateway.wait_for_state(wallet, "paid")
     assert len(gateway.payment.payments) == 2  # one for each answer
+
+
+def test_a_payment_is_looked_up_with_the_expiry_it_was_signed_with(
+    gateway, wallet, token, monkeypatch
+):
+    """An earlier one would call it expired while it can still arrive, and charge twice."""
+    lookups = []
+
+    def resolve(tx_hash, valid_until):
+        lookups.append((tx_hash, valid_until))
+        return ChargeResult("pending", tx_hash)
+
+    monkeypatch.setattr(gateway.payment, "resolve", resolve)
+    crash_quietly(gateway, monkeypatch)
+    gateway.payment.crash_when = "after_send"
+    gateway.ask(token)
+    sent = gateway.wait_for_state(wallet, "submitted")
+    gateway.billing.settle(sent.id)
+    assert lookups == [(sent.tx_hash, VALID_UNTIL)]
 
 
 def test_payment_failed_on_chain(gateway, wallet, token):  # A-PAY-8

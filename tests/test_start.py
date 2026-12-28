@@ -103,7 +103,7 @@ import sys, demo
 exit_code_of_the_account_step = int(sys.argv.pop())
 demo.install_python_packages = demo.build_page = lambda: None
 demo.run = lambda *command: exit_code_of_the_account_step
-demo.serve = lambda port, *rest: print("Port", port)
+demo.serve = lambda port, *rest: print("Port", port, *rest)
 demo.main()
 """
 
@@ -112,9 +112,24 @@ demo.main()
 def test_a_first_start_uses_the_settings_in_the_example(project):
     example = project / ".env.example"
     example.write_text(example.read_text().replace("PORT=8000", "PORT=8042"))
-    assert run_in(project, "-c", FIRST_START, "--serve", "0").stdout.endswith("Port 8042\n")
+    assert run_in(project, "-c", FIRST_START, "--serve", "0").stdout.endswith("Port 8042 [] None\n")
     if os.name != "nt":  # Windows has no such numbers
         assert (project / ".env").stat().st_mode & 0o777 == 0o600
+
+
+@pytest.mark.parametrize(
+    ("options", "started"),
+    [
+        ([], "[] ['-m', 'customer.simulated']"),
+        (
+            ["--smart-account"],
+            "['--payment-method', 'smart_account'] ['-m', 'customer.smart_account']",
+        ),
+    ],
+)
+def test_each_layer_starts_its_own_gateway_and_customer(project, options, started):
+    start = run_in(project, "-c", FIRST_START, *options, "0")
+    assert start.stdout.endswith(f"Port 8000 {started}\n")
 
 
 def test_without_accounts_nothing_is_served(project):
