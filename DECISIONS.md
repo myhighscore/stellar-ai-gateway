@@ -150,6 +150,8 @@ Made on 28 December 2026. "The kit" is smart-account-kit 0.11.1.
 - An account can be managed only in the browser that made it. Any other browser shows its address and says so.
 - Before each change, the kit looks up the transaction that created the account. Stellar's RPC server keeps it for about seven days. After that the kit asks Stellar's Horizon server. We tested that only with a simulated answer.
 - The page cannot move money back out of the smart account. The documents do not ask for it.
+- The kit offers only the minimum fee of 100 stroops when the page creates the account, or adds or removes a rule. When testnet is very busy, such a step can take longer or fail, and has to be repeated. Our own programs offer 1,000.
+- On testnet, Stellar keeps the account's own entry for about seven days from the day the account was made, even if it is used. It keeps the rule and the balance for about 30 days after their last use. Then it archives them; they are not lost. The next transaction that needs them restores them first and pays for that, if it was simulated before, as all of ours are ([state archival](https://developers.stellar.org/docs/learn/fundamentals/contract-development/storage/state-archival#contract-data-automatic-restoration)). We read these times on testnet. We have not tested the restoring.
 
 ## Proposed, not built
 
