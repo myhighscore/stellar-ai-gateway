@@ -96,7 +96,12 @@ function startSession(newSession) {
   $('snippet').textContent = [
     'from openai import OpenAI',
     '',
-    `client = OpenAI(base_url="${location.origin}/v1", api_key="sgw_...")`,
+    `client = OpenAI(base_url="${location.origin}/v1", api_key="sgw_...")  # your token`,
+    'reply = client.chat.completions.create(',
+    `    model="${$('model').value}",`,
+    '    messages=[{"role": "user", "content": "Hello"}],',
+    ')',
+    'print(reply.choices[0].message.content)',
   ].join('\n');
   $('connect').hidden = true;
   $('signed-in').hidden = false;

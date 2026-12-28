@@ -7,11 +7,13 @@ import pytest
 from fastapi.testclient import TestClient
 from stellar_sdk import Keypair
 
+from gateway.chat import MAX_WAITING
 from gateway.payments.base import ChargeResult, PaymentUnavailable
 from gateway.payments.fake import VALID_UNTIL, SimulatedCrash
 from gateway.providers.base import ProviderError
 
 WORST_CASE_500_BYTES = 121_140
+OWED = "0.0002000 DUSD plus a network fee of up to 0.0118000."  # for one answer
 
 
 def error_of(reply):
@@ -37,6 +39,8 @@ def test_cap_one_unit_short(gateway, token):  # A-PRE-2
     assert error_of(reply) == (402, "insufficient_permission")
     message = reply.json()["error"]["message"]
     assert "0.0121139" in message and "0.0121140" in message
+    assert "0.0118000 is the network fee" in message  # a shorter answer does not lower it
+    assert "Grant a higher cap." in message
     assert gateway.provider.calls == 0
 
 
@@ -212,7 +216,7 @@ def test_cancel_during_the_answer_blocks_the_wallet(gateway, wallet, token):  # 
 
     reply = gateway.ask(token)
     assert error_of(reply) == (402, "unpaid_balance")
-    assert "0.0002000" in reply.json()["error"]["message"]
+    assert OWED in reply.json()["error"]["message"]
     assert gateway.provider.calls == 1
     # A new token for the same wallet changes nothing.
     assert error_of(gateway.ask(gateway.sign_in(wallet))) == (402, "unpaid_balance")
@@ -223,6 +227,66 @@ def test_cancel_during_the_answer_blocks_the_wallet(gateway, wallet, token):  # 
     gateway.wait_for_state(wallet, "paid")
     assert [record.state for record in gateway.records(wallet)] == ["paid", "paid"]
     assert len(gateway.payment.payments) == 2
+
+
+def unpaid_message(gateway, wallet, token) -> str:
+    """Ask for an answer that will not be paid. Then ask again and return the refusal."""
+    gateway.ask(token)
+    gateway.wait_for_state(wallet, "unpaid")
+    reply = gateway.ask(token)
+    assert error_of(reply) == (402, "unpaid_balance")
+    return reply.json()["error"]["message"]
+
+
+def test_the_same_debt_is_named_after_a_payment_that_failed(gateway, wallet, token):
+    gateway.payment.fails_on_chain = True  # the record already has the fee of this try
+    assert OWED in unpaid_message(gateway, wallet, token)
+
+
+def test_a_payment_that_never_arrived_is_not_the_users_fault(gateway, wallet, token):
+    gateway.payment.arrives, gateway.payment.expired = False, True
+    message = unpaid_message(gateway, wallet, token)
+    assert f"did not get through on Stellar: {OWED} Repeat your request. It will be" in message
+    assert "holds enough" not in message and "permission" not in message
+
+
+def ask_at_once(gateway, token, times) -> tuple[list[threading.Thread], list]:
+    """Send requests in threads. The second list fills with the status of each reply."""
+    statuses = []
+    threads = [
+        threading.Thread(target=lambda: statuses.append(gateway.ask(token).status_code))
+        for _ in range(times)
+    ]
+    for thread in threads:
+        thread.start()
+    return threads, statuses
+
+
+def wait_until(condition) -> None:
+    deadline = time.monotonic() + 5
+    while not condition() and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert condition()
+
+
+def test_only_a_few_requests_of_a_wallet_wait(gateway, wallet, token, monkeypatch):  # EXTRA-5
+    may_answer = threading.Event()
+    gateway.provider.before_answer = lambda: may_answer.wait(10)
+    first, _ = ask_at_once(gateway, token, 1)
+    wait_until(lambda: gateway.provider.calls == 1)
+    for _ in range(MAX_WAITING + 1):  # each waits until its time is over, and frees its place
+        assert error_of(gateway.ask(token)) == (429, "previous_charge_pending")
+
+    monkeypatch.setattr("gateway.chat.WAIT_FOR_LAST_CHARGE_SECONDS", 10)
+    others, statuses = ask_at_once(gateway, token, 10)
+    wait_until(lambda: len(statuses) == 10 - MAX_WAITING)
+    assert set(statuses) == {429}  # at once, while the first one still has no answer
+    may_answer.set()
+    for thread in first + others:
+        thread.join()
+    assert statuses.count(200) == MAX_WAITING
+    gateway.wait_for_state(wallet, "paid")
+    assert gateway.provider.calls == len(gateway.payment.payments) == 1 + MAX_WAITING
 
 
 def test_two_requests_at_once_from_one_wallet(gateway, wallet, token, monkeypatch):  # A-PAY-11
@@ -376,8 +440,8 @@ def provoke(code, gateway, wallet, token):
         ("unsupported_parameter", 400, "invalid_request_error", "Remove it and try again."),
         ("model_not_found", 400, "invalid_request_error", "Choose one of: demo-model."),
         ("invalid_token", 401, "authentication_error", "Sign in with your wallet"),
-        ("insufficient_permission", 402, "payment_required", "Grant a higher cap"),
-        ("insufficient_balance", 402, "payment_required", "Add DUSD to your wallet"),
+        ("insufficient_permission", 402, "payment_required", "Allow a budget, and ask again."),
+        ("insufficient_balance", 402, "payment_required", "Add DUSD to this account"),
         ("unpaid_balance", 402, "payment_required", "grant permission again, and repeat"),
         ("request_too_large", 413, "invalid_request_error", "Send shorter or fewer messages."),
         ("previous_charge_pending", 429, "rate_limit_error", "Wait a few seconds and try again."),

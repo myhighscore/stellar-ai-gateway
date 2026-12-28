@@ -191,7 +191,7 @@ The request goes ahead only if the balance and the cap are both at least that mu
 
 | Step | What can go wrong | What happens |
 |---|---|---|
-| Token, size, lock | Bad token, oversized request, or the last charge is still settling | 401, 413 or 429. Nothing spent |
+| Token, size, lock | Bad token, oversized request, the last charge is still settling, or three requests of this wallet are waiting already | 401, 413 or 429. Nothing spent |
 | Read cap | Stellar unreachable | 503, no model call. If in doubt, we refuse |
 | Model call | Error, timeout, or no token counts returned | 502. The user is not charged; we may owe the provider |
 | Save record | The gateway crashes before saving | The user pays nothing; we lose one model call |
@@ -226,7 +226,7 @@ sequenceDiagram
   A->>G: Next request
   G->>S: Try the unpaid charge again
   S-->>G: Refused
-  G-->>A: 402 unpaid_balance, naming the amount
+  G-->>A: 402 unpaid_balance, naming the AI cost and the highest network fee
   Note over A,S: The user grants permission again
   A->>G: Next request
   G->>S: Charge the unpaid amount
@@ -424,7 +424,7 @@ With Layer 1 selected, the last two do not exist.
 {"payer": "C...", "status": "linked"}
 
 // any refusal
-{"error": {"message": "Your remaining cap is 0.0100 and this request could cost up to 0.0121. Grant a higher cap, or ask for a shorter answer.",
+{"error": {"message": "Your remaining cap is 0.0100000 and this request could cost up to 0.0121140 DUSD, of which 0.0118000 is the network fee. Grant a higher cap. A shorter answer lowers only the rest.",
            "type": "payment_required", "code": "insufficient_permission"}}
 ```
 
@@ -553,7 +553,7 @@ Dollar values use Reflector's testnet price, 0.1158 per XLM. **The fee is often 
 | Thief changes our web page | Could ask the wallet to sign something harmful; Varial shows it first | **Could trick a user into a passkey approval that empties the smart account** | Same |
 | Provider keys | Stolen; limited by the low spending limit you set with each provider | Same | Same |
 
-Two points to be ready for if a judge asks:
+Two limits to know:
 1. **A daily budget is not automatically safer than a one-off cap.** Its total exposure grows with time. Its advantages are that it renews without a new grant, and that it can also limit the destination.
 2. **The recipient limit only helps if the receiving address is not controlled by the same key.** DEV uses one key for everything, so a thief could collect the money and forward it. That is why this design separates them.
 
@@ -571,7 +571,7 @@ Two points to be ready for if a judge asks:
 |---|---|---|---|---|
 | Cap or balance too small | Check before the model | 402 with both numbers | nothing | nothing |
 | Stellar unreachable before the answer | Read fails | 503, try again | nothing | nothing |
-| Provider error or timeout | Provider library | 502, not charged | nothing | up to one answer |
+| Provider error, timeout, or an answer that is not JSON | Provider library | 502, not charged | nothing | up to one answer |
 | Provider gives no token counts | Field missing | 502, not charged | nothing | one answer |
 | User cancels or spends the money mid-answer | Simulation refused | Answer arrives; next request gets 402 with the amount | nothing | one answer |
 | Payment sent, no reply from Stellar | Hash not found yet | Next request may get 429 | nothing | nothing |

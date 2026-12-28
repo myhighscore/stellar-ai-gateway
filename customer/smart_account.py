@@ -22,6 +22,7 @@ from customer.simulated import (
     KEY_FILE,
     SEVEN_DAYS_IN_LEDGERS,
     post,
+    say_if_still_open,
     show_paid_answers,
     show_refusal,
     sign_in,
@@ -209,12 +210,13 @@ def cancel() -> None:
         ) from None
     owner = Keypair.from_secret(saved["owner_secret"])
     account = SmartAccount(saved["config"], saved["account"], owner)
-    try:
-        link = account.remove_rule(saved["rule_id"])
-    except SimulationFailedError as error:
-        if "Error(Contract, #3000)" not in str(error):
-            raise
-        raise SystemExit("The gateway's rule was already removed.") from error
+    with say_if_still_open():
+        try:
+            link = account.remove_rule(saved["rule_id"])
+        except SimulationFailedError as error:
+            if "Error(Contract, #3000)" not in str(error):
+                raise
+            raise SystemExit("The gateway's rule was already removed.") from error
     print(f"Removed the gateway's rule directly on Stellar, without the gateway:\n{link}")
 
 

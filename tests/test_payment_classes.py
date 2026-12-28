@@ -183,6 +183,20 @@ def test_a_payment_that_does_not_arrive_is_sent_again(payment, rpc, wallet, monk
     assert sum(waits) == 10  # seconds
 
 
+def test_why_stellar_refused_a_payment_is_logged_once(payment, rpc, wallet, monkeypatch, caplog):
+    def seven_seconds_later(seconds):
+        rpc.now += 7
+
+    monkeypatch.setattr("gateway.payments.allowance.time.sleep", seven_seconds_later)
+    rpc.gateway_has_xlm = False
+    result = payment.charge(wallet.public_key, 5, ASSET, on_signed=lambda *_: None)
+    assert (result.status, result.error) == ("failed", "expired")
+    assert len(rpc.sent) == 3  # after 0, 35 and 70 seconds, the last one too late
+    assert caplog.messages == [
+        "Stellar refused a payment by the gateway's account: txINSUFFICIENT_BALANCE"
+    ]
+
+
 def test_a_payment_that_fails_on_the_ledger_is_never_called_paid(payment, rpc, wallet):
     rpc.fails_on_ledger = True
     result = payment.charge(wallet.public_key, 5, ASSET, on_signed=lambda *_: None)
@@ -205,6 +219,15 @@ def test_never_call_a_payment_expired_when_stellar_forgot_that_time(payment, rpc
     signed_with_the_oldest_ledger = rpc.oldest + TRANSACTION_LIFETIME_SECONDS
     assert payment.resolve("ab" * 32, signed_with_the_oldest_ledger - 1).status == "pending"
     assert payment.resolve("ab" * 32, signed_with_the_oldest_ledger).error == "expired"
+
+
+def test_an_empty_account_is_named(paying_gateway, rpc, wallet, payer):
+    """In Layer 2 the wallet may hold enough, but the smart account pays."""
+    rpc.balance = 0
+    reply = paying_gateway.ask(paying_gateway.sign_in(wallet))
+    assert error_of(reply) == (402, "insufficient_balance")
+    message = reply.json()["error"]["message"]
+    assert f"Your account {payer[:4]}...{payer[-4:]} holds 0.0000000 and" in message
 
 
 def test_without_xlm_for_the_fee_the_answer_stays_owed(paying_gateway, rpc, wallet):  # A-PAY-12

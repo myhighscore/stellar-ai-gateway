@@ -10,6 +10,7 @@ the simulated customer's wallet.
 import argparse
 import copy
 import json
+import time
 
 from stellar_sdk import Keypair, SorobanServer, TransactionEnvelope, scval, xdr
 from stellar_sdk.exceptions import PrepareTransactionException
@@ -19,7 +20,8 @@ from gateway.main import payment_asset, require_testnet
 from gateway.patient_client import PatientClient
 from gateway.plain_errors import no_answer, plain_errors
 from gateway.sending import send
-from gateway.settings import load_settings
+from gateway.settings import DATA, load_settings
+from gateway.store import BillingRecord, Store
 from tools.testnet import CUSTOMER_FILE, new_transaction
 
 EXPLORER = "https://stellar.expert/explorer/testnet/tx/"
@@ -64,7 +66,31 @@ class Prover:
         cap = self.read("allowance", self.customer, self.gateway.public_key)
         return cap, self.read("balance", self.customer)
 
+    def wait_for_sent_payments(self) -> None:
+        """Wait for the payments that a gateway sent just before it was stopped.
+
+        Such a payment can change the cap in the middle of a proof. It can also take the sequence
+        number of the payment that we send, and then ours never enters a ledger.
+        """
+        store = Store(DATA / "gateway.db")
+        open_records = [
+            record
+            for address in store.addresses_with_open_records()
+            for record in store.open_records(address)
+        ]
+        sent = [record for record in open_records if record.state == "submitted"]
+        while any(self.is_on_its_way(record) for record in sent):
+            print("Waiting for the payment of an earlier answer, which is still on its way.")
+            time.sleep(5)
+
+    def is_on_its_way(self, record: BillingRecord) -> bool:
+        """Not on the ledger yet, and by the ledger's clock it can still get there."""
+        found = self.server.get_transaction(record.tx_hash)
+        in_time = found.latest_ledger_close_time <= record.tx_valid_until
+        return found.status == GetTransactionStatus.NOT_FOUND and in_time
+
     def prove_cap(self) -> None:
+        self.wait_for_sent_payments()
         cap, balance = self.limit_and_balance()
         if cap == 0:
             raise SystemExit("There is no open permission. Run: python3 demo.py --keep-grant")

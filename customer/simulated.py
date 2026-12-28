@@ -8,12 +8,16 @@ import argparse
 import base64
 import json
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from decimal import Decimal
 
 import openai
 import requests
 from stellar_sdk import Keypair, SorobanServer, scval
 from stellar_sdk.contract import ContractClient
+from stellar_sdk.contract.exceptions import TransactionStillPendingError
+from stellar_sdk.exceptions import SdkError
 
 from gateway.patient_client import PatientClient
 from gateway.payments.allowance import INCLUSION_FEE_STROOPS
@@ -59,6 +63,19 @@ class Customer:
 
     def cancel(self) -> str:
         return self.approve(0, 0)
+
+
+@contextmanager
+def say_if_still_open() -> Iterator[None]:
+    """Put this around a cancel. If it fails, say first what that means for the user's money."""
+    try:
+        yield
+    except TransactionStillPendingError:  # it was sent, and can still enter a ledger
+        print("The cancel is not confirmed. The gateway's permission may still be open.")
+        raise
+    except SdkError:
+        print("Not cancelled. The gateway's permission is still open.")
+        raise
 
 
 def sign_in(gateway: str, key: Keypair) -> str:
@@ -171,7 +188,8 @@ def main() -> None:
             saved = SAVED_CONFIG.read_text()
         except FileNotFoundError:
             raise SystemExit("There is nothing to cancel yet. Run python3 demo.py first.") from None
-        link = Customer(json.loads(saved)).cancel()
+        with say_if_still_open():
+            link = Customer(json.loads(saved)).cancel()
         print(f"Cancelled directly on Stellar, without the gateway:\n{link}")
     else:
         run_demo(f"http://localhost:{load_settings().port}", options.keep_grant)
