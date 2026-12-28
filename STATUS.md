@@ -8,7 +8,7 @@ Written 28 December 2026 for commit `5a1222c`. Everything is on Stellar testnet.
 
 ## Both layers, 28 December
 
-Run on one cloud Linux computer (Python 3.13.18, Node 22.24.0, Google Chrome for Testing 159) by the release manager of [PLAN.md](PLAN.md), with the port changed from 8000 to 8010.
+Run on one cloud Linux computer (Python 3.13.18, Node 22.24.0, Google Chrome for Testing 159) by the release manager of [PLAN.md](PLAN.md), who is an AI agent. The port was changed from 8000 to 8010.
 
 | What | Commit | Result |
 |---|---|---|
@@ -23,7 +23,7 @@ Run on one cloud Linux computer (Python 3.13.18, Node 22.24.0, Google Chrome for
 
 ## Independent check
 
-Two testers who wrote none of the code ran the tests of [TEST_CASES.md](requirements/TEST_CASES.md#11-run-log) and 56 of their own, on commits `a315eb0` and `64b7a73`. Of 222 checks, 194 passed, 19 found a fault, and 9 were blocked or cut. NFR-6a failed for both, so these are 18 faults:
+Two testers, AI agents who wrote none of the code, ran the tests of [TEST_CASES.md](requirements/TEST_CASES.md#11-run-log) and 56 of their own, on commits `a315eb0` and `64b7a73`. Of 222 checks, 194 passed, 19 found a fault, and 9 were blocked or cut. NFR-6a failed for both, so these are 18 faults:
 
 | Fault | Fixed in | Tested again |
 |---|---|---|
