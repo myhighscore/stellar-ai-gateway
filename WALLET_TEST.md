@@ -30,14 +30,16 @@ The exact names of Varial's own menus may differ from what is written here. The 
 
 ## Test
 
+If testnet is busy, a step takes longer, up to about a minute. If the page then says that a step `is not confirmed`, wait three minutes and look at the numbers at the top of the page before you try again.
+
 9. Press **Connect Varial**. Allow the site, then sign the message.
    **You should see** a readable message that names your address and testnet, with no transaction and no fee. The page then shows `Signed in.`, your address, a balance of `20.00 USDC` and a cap of `0.00 USDC`.
 10. Under **Ask**, press **Send** before allowing anything.
     **You should see** a refusal that starts with `Your remaining cap is 0.0000000`. Nothing is charged.
-11. Under **Permission**, keep `0.10` and `7` days, and press **Allow**. Confirm in Varial.
+11. Under **Permission**, keep `0.10` and `7` days, and press **Allow**. Confirm in Varial within three minutes.
     **You should see** Varial show a contract call named `approve`, then `Allowed up to 0.10.` with a link. The cap becomes `0.10 USDC`. **Save this link.**
 12. Choose a model, type a short question and press **Send**.
-    **You should see** an answer and a new row under **Usage** that says `paying…`, then `paid` within about 15 seconds. Varial does not ask you to sign, because you already gave permission. **Save the payment link.**
+    **You should see** first `Waiting for the answer.`, then an answer and a new row under **Usage** that says `paying…`, then `paid` within about 15 seconds. Varial does not ask you to sign, because you already gave permission. **Save the payment link.**
 13. Open the payment link.
     **You should see** a successful `transfer_from`. The amount equals **Total** in the row, the asset is USDC with the issuer from step 4, and it goes from your address to `receiver_address` at <http://localhost:8000/config>.
 14. Compare the numbers.
