@@ -102,7 +102,7 @@ class Prover:
         before = self.limit_and_balance()
         payment.sign(self.gateway)  # as the sender, who pays the network fee
         result = send(self.server, payment)
-        if result.status == GetTransactionStatus.NOT_FOUND:
+        if result is None:
             raise no_answer("Stellar testnet", "after a minute this payment is not on the ledger")
 
         print(EXPLORER + payment.hash_hex())

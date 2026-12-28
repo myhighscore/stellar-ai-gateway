@@ -4,6 +4,8 @@ For all our transactions except the payments for answers. Those are sent in gate
 which also has to find them again after a crash.
 """
 
+import time
+
 from stellar_sdk import SorobanServer, TransactionEnvelope, xdr
 from stellar_sdk.contract import AssembledTransaction
 from stellar_sdk.contract.exceptions import TransactionFailedError, TransactionStillPendingError
@@ -14,21 +16,24 @@ WAIT_SECONDS = 60
 SEND_AGAIN_SECONDS = 5
 
 
-def send(server: SorobanServer, transaction: TransactionEnvelope) -> GetTransactionResponse:
+def send(server: SorobanServer, transaction: TransactionEnvelope) -> GetTransactionResponse | None:
     """Send a signed transaction, and again every five seconds until it is on the ledger.
 
     The SDK sends only once, but a busy server can refuse a transaction or lose it. It is the
     same transaction with the same sequence number, so it can enter the ledger only once.
+    Returns None if it is still not there after a minute.
     """
     for _ in range(WAIT_SECONDS // SEND_AGAIN_SECONDS):
         try:
             server.send_transaction(transaction)
+            # The SDK looks this many times, one second apart.
+            found = server.poll_transaction(transaction.hash_hex(), SEND_AGAIN_SECONDS + 1)
         except SdkError:
-            pass  # it may have arrived all the same, so look
-        found = server.poll_transaction(transaction.hash_hex(), SEND_AGAIN_SECONDS)
+            time.sleep(SEND_AGAIN_SECONDS)
+            continue  # it may have arrived all the same, so look again
         if found.status != GetTransactionStatus.NOT_FOUND:
-            break
-    return found
+            return found
+    return None
 
 
 def submit(call: AssembledTransaction) -> xdr.SCVal:
@@ -36,7 +41,7 @@ def submit(call: AssembledTransaction) -> xdr.SCVal:
     call.sign(force=True)
     tx_hash = call.built_transaction.hash_hex()
     found = send(call.server, call.built_transaction)
-    if found.status == GetTransactionStatus.NOT_FOUND:
+    if found is None:
         reason = f"after {WAIT_SECONDS} seconds the transaction is not on the ledger: {tx_hash}"
         raise TransactionStillPendingError(reason, call)
     if found.status == GetTransactionStatus.FAILED:

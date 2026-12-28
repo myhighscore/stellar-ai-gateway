@@ -70,7 +70,8 @@ def sign_in(gateway: str, key: Keypair) -> str:
 
 def post(url: str, body: dict, token: str | None = None) -> dict:
     headers = {"Authorization": f"Bearer {token}"} if token else {}
-    reply = requests.post(url, json=body, headers=headers, timeout=60)
+    # Longer than the minute that the gateway waits for the test money to arrive.
+    reply = requests.post(url, json=body, headers=headers, timeout=90)
     reply.raise_for_status()
     return reply.json()
 
