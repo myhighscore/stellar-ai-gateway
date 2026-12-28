@@ -209,6 +209,13 @@ def environment_works() -> bool:
 
 
 def create_environment() -> None:
+    # clear=True would empty the folder that a link leads to. resolve() also follows Windows'
+    # junctions, which is_symlink() does not know. ROOT, and so VENV, has no other link in it.
+    if VENV.is_symlink() or VENV.resolve() != VENV or VENV.is_file():
+        sys.exit(
+            f"{VENV} is a link or a file that this project did not make, so remove it (only the "
+            "link, not the folder it leads to) and run the same command again."
+        )
     try:
         venv.create(VENV, with_pip=True, clear=True)
     except (subprocess.CalledProcessError, SystemExit):  # Ubuntu's Python 3.12 exits by itself

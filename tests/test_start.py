@@ -205,6 +205,28 @@ def test_an_environment_whose_python_is_gone_is_made_again(tmp_path, monkeypatch
     assert steps == ["lock", "create", "install"]
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows lets only administrators make links")
+@pytest.mark.parametrize("kind", ["link", "link to nothing", "folder seen through a link", "file"])
+def test_a_venv_that_is_not_ours_is_left_alone(tmp_path, monkeypatch, kind):
+    shared, venv = tmp_path / "shared", tmp_path / ".venv"
+    shared.mkdir()
+    (shared / "notes.txt").write_text("mine")
+    if kind == "file":
+        venv.write_text("mine")
+    elif kind == "folder seen through a link":  # as a junction of Windows: is_symlink() says False
+        (tmp_path / "project").symlink_to(shared, target_is_directory=True)
+        venv = tmp_path / "project" / ".venv"
+        venv.mkdir()
+    else:
+        venv.symlink_to(shared if kind == "link" else tmp_path / "gone", target_is_directory=True)
+    monkeypatch.setattr(demo, "VENV", venv)
+    monkeypatch.setattr("venv.create", lambda *args, **options: pytest.fail("cleared it"))
+    with pytest.raises(SystemExit, match="did not make, so remove it") as end:
+        demo.create_environment()
+    assert str(venv) in end.value.code
+    assert (shared / "notes.txt").read_text() == "mine"
+
+
 def test_an_interrupted_installation_is_repeated_in_full(tmp_path, monkeypatch):
     commands = []
 
