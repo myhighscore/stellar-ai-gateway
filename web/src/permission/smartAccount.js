@@ -1,0 +1,226 @@
+// Layer 2 permission: the money is in a smart account, owned by a passkey. The gateway's key gets
+// one rule on it: transfers of one token, up to a daily budget. Loaded only in this mode.
+import { Address, Keypair, nativeToScVal, scValToNative } from '@stellar/stellar-sdk';
+import {
+  IndexedDBStorage, SmartAccountKit, createCallContractContext, createEd25519Signer,
+  createSpendingLimitParams, decodeContractError, signersEqual,
+} from 'smart-account-kit';
+import { call } from '../gateway.js';
+import { shortAddress } from '../stellar.js';
+
+const LEDGERS_PER_DAY = 17_280; // one ledger takes about five seconds
+const OWNER_RULE = 0; // the account's default rule. Only the passkey is on it, and that must stay so
+const RULE_NOT_FOUND = 3000; // the account's error for a rule number that is not in use
+const LARGEST_RULE_ID = 500; // ends the search if a rule disappears while we are looking for it
+const ACCOUNTS_KEY = 'smart-accounts';
+const FEE_KEY = 'smart-account-fee-key';
+
+/** Something did change on Stellar, so "nothing was granted" would be wrong. */
+export class PartlyDone extends Error {}
+
+/**
+ * The accounts made in this browser, by the wallet that was signed in:
+ * { account, credentialId, ruleId, config }. The gateway's public settings are kept too, so
+ * that access can be removed when the gateway is gone.
+ */
+export function savedAccounts() {
+  return JSON.parse(localStorage.getItem(ACCOUNTS_KEY) ?? '{}');
+}
+
+export function savedAccount(walletAddress) {
+  return savedAccounts()[walletAddress];
+}
+
+function save(walletAddress, changes) {
+  const accounts = savedAccounts();
+  accounts[walletAddress] = { ...accounts[walletAddress], ...changes };
+  localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts));
+}
+
+/** Make a passkey, and a smart account that only this passkey controls. */
+export async function createAccount({ stellar, wallet, say }) {
+  if (!window.PublicKeyCredential) {
+    throw new Error('This browser has no passkey support. Open the page in a current Chrome, Edge, Safari or Firefox.');
+  }
+  say('Preparing. Your browser will then ask you to create a passkey.');
+  const kit = await openKit(stellar);
+  const created = await inPlainWords(async () => {
+    const result = await kit.createWallet('AI gateway', shortAddress(wallet.address), {
+      autoSubmit: true,
+    });
+    if (!result.submitResult.success) throw result.submitResult.error;
+    return result;
+  });
+  const { contractId: account, credentialId } = created;
+  save(wallet.address, { account, credentialId, config: stellar.config });
+  return created.submitResult.hash;
+}
+
+/** Let the gateway spend up to `units` in any 24 hours. Replaces any earlier budget. */
+export async function grant({ stellar, wallet, units, days, token, say }) {
+  const { config } = stellar;
+  const kit = await connect(stellar, wallet);
+  const olderRules = await gatewayRules(kit, config);
+  const validUntil = (await stellar.latestLedger()) + days * LEDGERS_PER_DAY;
+  // Only the owner can add a rule, so this name proves to the gateway whose account it is.
+  const { rule_name: name } = await call('/v1/permission/code', { token, body: {} });
+
+  say('Approve the daily budget with your passkey, then wait for Stellar.');
+  const added = await submit(stellar, kit, () => kit.rules.add(
+    createCallContractContext(config.assets[0].contract),
+    name,
+    [gatewaySigner(config)],
+    policies(kit, config, units),
+    validUntil,
+  ));
+  const ruleId = scValToNative(added.returnValue).id;
+  save(wallet.address, { ruleId, config });
+
+  try {
+    const { account } = savedAccount(wallet.address);
+    await call('/v1/permission/link', { token, body: { account, rule_id: ruleId } });
+  } catch (error) {
+    throw new PartlyDone(
+      `The budget is on Stellar, but the gateway did not accept it. ${error.message} Allow it again, or remove access.`,
+    );
+  }
+
+  // Last, so that declining the first approval leaves the earlier budget as it was.
+  try {
+    if (olderRules.length > 0) say('The new budget works. Approve once more to remove the earlier one.');
+    for (const id of olderRules) await removeRule(stellar, kit, id);
+  } catch (error) {
+    throw new PartlyDone(
+      `The new budget works, but the earlier one is still open too. ${error.message} To close it, allow the budget again, or remove access.`,
+    );
+  }
+  return added.txHash;
+}
+
+/** Takes effect on Stellar. The gateway is not asked and need not be running. */
+export async function cancel({ stellar, wallet, say }) {
+  const kit = await connect(stellar, wallet);
+  let txHash;
+  for (const id of await gatewayRules(kit, stellar.config)) {
+    say('Approve with your passkey to remove the gateway’s access, then wait for Stellar.');
+    ({ txHash } = await removeRule(stellar, kit, id));
+  }
+  save(wallet.address, { ruleId: null });
+  return txHash; // undefined if there was nothing to remove
+}
+
+function removeRule(stellar, kit, id) {
+  return submit(stellar, kit, () => kit.rules.remove(id));
+}
+
+/**
+ * Numbers of the rules that name the gateway's key. Read from Stellar rather than from this
+ * browser, so a rule whose confirmation we never saw is found too.
+ */
+async function gatewayRules(kit, config) {
+  const gateway = gatewaySigner(config);
+  return inPlainWords(async () => {
+    const count = await kit.rules.count();
+    const found = [];
+    let seen = 1; // the owner's rule
+    for (let id = OWNER_RULE + 1; seen < count && id <= LARGEST_RULE_ID; id += 1) {
+      const rule = await readRule(kit, id);
+      if (rule) seen += 1;
+      if (rule?.signers.some((signer) => signersEqual(signer, gateway))) found.push(id);
+    }
+    return found;
+  });
+}
+
+async function readRule(kit, id) {
+  try {
+    return (await kit.rules.get(id)).result;
+  } catch (error) {
+    if (decodeContractError(error)?.contractCode === RULE_NOT_FOUND) return null;
+    throw error;
+  }
+}
+
+function gatewaySigner(config) {
+  const key = Keypair.fromPublicKey(config.gateway_address).rawPublicKey();
+  return createEd25519Signer(config.ed25519_verifier, key);
+}
+
+/** What Stellar checks on every payment: the daily budget and, if set up, who is paid. */
+function policies(kit, config, units) {
+  const budget = createSpendingLimitParams(units, LEDGERS_PER_DAY);
+  const rules = new Map([
+    [config.spending_limit_policy, kit.convertPolicyParams('spending_limit', budget)],
+  ]);
+  if (config.recipient_policy) {
+    const recipients = [Address.fromString(config.receiver_address)];
+    rules.set(
+      config.recipient_policy,
+      nativeToScVal({ recipients }, { type: { recipients: ['symbol'] } }),
+    );
+  }
+  return rules;
+}
+
+/** Ask for the passkey, send the change, and wait until it is on the ledger. */
+async function submit(stellar, kit, buildChange) {
+  const hash = await inPlainWords(async () => {
+    const change = await buildChange();
+    const sent = await kit.signAndSubmitAdmin(change, { resolveContextRuleIds: () => [OWNER_RULE] });
+    // With a hash it may still succeed: the kit stops waiting after ten seconds.
+    if (!sent.hash) throw sent.error;
+    return sent.hash;
+  });
+  return stellar.confirmed(hash);
+}
+
+async function connect(stellar, wallet) {
+  const saved = savedAccount(wallet.address);
+  if (!saved) throw new Error('This browser has no smart account for your wallet. Create one first.');
+  const kit = await openKit(stellar);
+  const { account: contractId, credentialId } = saved;
+  await inPlainWords(() => kit.connectWallet({ contractId, credentialId }));
+  return kit;
+}
+
+async function openKit(stellar) {
+  const { config } = stellar;
+  return new SmartAccountKit({
+    rpcUrl: config.rpc_url,
+    networkPassphrase: config.network_passphrase,
+    accountWasmHash: config.account_wasm_hash,
+    webauthnVerifierAddress: config.webauthn_verifier,
+    ed25519VerifierAddress: config.ed25519_verifier,
+    deployerSecret: await feePayer(stellar),
+    storage: new IndexedDBStorage(),
+    indexerUrl: false, // we know our accounts, so no other company's service is needed
+  });
+}
+
+/**
+ * A throwaway key that pays network fees with free test XLM. It has no power over the account.
+ * It is kept, because the account's address was made from it.
+ */
+async function feePayer(stellar) {
+  const saved = localStorage.getItem(FEE_KEY);
+  const key = saved ? Keypair.fromSecret(saved) : Keypair.random();
+  localStorage.setItem(FEE_KEY, key.secret());
+  if (!(await stellar.accountExists(key.publicKey()))) {
+    await stellar.createTestAccount(key.publicKey());
+  }
+  return key.secret();
+}
+
+/** The kit's errors are written for programmers. Say what happened and what to do next. */
+async function inPlainWords(work) {
+  try {
+    return await work();
+  } catch (error) {
+    if ([error.name, error.cause?.name].includes('NotAllowedError')) {
+      throw new Error('The passkey request was cancelled or timed out. Try again when you are ready.');
+    }
+    const refusal = decodeContractError(error);
+    if (refusal) throw new Error(`Stellar refused: ${refusal.message}`);
+    throw new Error('The smart account could not be reached or changed. Check your connection and try again in a minute.', { cause: error });
+  }
+}

@@ -36,6 +36,10 @@ section {
   border-radius: 0.5rem;
 }
 
+/* With a smart account there is an order to follow, so the steps get numbers. */
+.steps { counter-reset: step; }
+.steps .step > h2::before { counter-increment: step; content: counter(step) ". "; }
+
 .account dl { display: flex; flex-wrap: wrap; gap: 1rem 3rem; margin: 0 0 0.75rem; }
 .account dd { margin: 0; }
 .account output { font-size: 1.75rem; font-weight: 600; }
@@ -58,7 +62,7 @@ input, select, textarea {
   border: 1px solid var(--line);
   border-radius: 0.375rem;
 }
-#grant input { width: 7rem; }
+#grant input, #add-money input { width: 7rem; }
 
 button {
   padding: 0.55rem 1rem;

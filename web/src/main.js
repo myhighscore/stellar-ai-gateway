@@ -1,14 +1,18 @@
 // The page core: sign in, ask, prices and usage. It does not know how payment works. Granting
 // and cancelling sit in permission/, chosen by the payment method the gateway reports.
-import { call } from './gateway.js';
+import { GatewayUnreachable, call } from './gateway.js';
 import * as allowance from './permission/allowance.js';
-import { Stellar, parseUnits } from './stellar.js';
+import { Stellar, formatUnits, parseUnits, shortAddress } from './stellar.js';
 import { connectVarial, throwawayWallet, varialWallet } from './wallets.js';
 
-const PERMISSION_MODULES = { allowance };
+const PERMISSION_MODULES = {
+  allowance: async () => allowance,
+  // Fetched only when needed, because it brings the large smart-account-kit with it.
+  smart_account: () => import('./permission/smartAccount.js'),
+};
 const REFRESH_MS = 5000;
 const SESSION_KEY = 'gateway-session';
-const EXPLORER = 'https://stellar.expert/explorer/testnet/tx/';
+const EXPLORER = 'https://stellar.expert/explorer/testnet';
 
 const $ = (id) => document.getElementById(id);
 
@@ -17,12 +21,13 @@ let stellar;
 let permission;
 let session = null; // { wallet, token }
 
-function notify(message, { problem = false, txHash } = {}) {
+function notify(message, { problem = false, txHash, more } = {}) {
   const notice = $('notice');
   notice.hidden = false;
   notice.classList.toggle('problem', problem);
   notice.textContent = message;
-  if (txHash) notice.append(' ', link(EXPLORER + txHash, 'View the transaction'));
+  if (txHash) more = link(`${EXPLORER}/tx/${txHash}`, 'View the transaction');
+  if (more) notice.append(' ', more);
 }
 
 function link(href, text) {
@@ -81,6 +86,7 @@ function startSession(newSession) {
   ].join('\n');
   $('connect').hidden = true;
   $('signed-in').hidden = false;
+  showSmartAccount();
 }
 
 function signOut() {
@@ -97,13 +103,53 @@ function signOut() {
 /** Demo mode only: create the account, allow it to hold the test dollar, and fund it. */
 async function getTestFunds(wallet) {
   notify('Preparing the test wallet. This takes about 15 seconds.');
-  if (!(await stellar.accountExists(wallet.address))) {
-    const reply = await fetch(`${config.friendbot_url}?addr=${wallet.address}`);
-    if (!reply.ok) throw new Error('Friendbot, which gives out test XLM, did not answer. Try again.');
-  }
+  if (!(await stellar.accountExists(wallet.address))) await stellar.createTestAccount(wallet.address);
   if (!(await stellar.canHoldAsset(wallet.address))) await stellar.addTrustline(wallet);
   const { tx_hash: txHash } = await call('/demo/fund', { body: { address: wallet.address } });
   notify('Added 5 test dollars.', { txHash });
+}
+
+// The smart account (Layer 2 only)
+
+function usesSmartAccount() {
+  return config.payment_method === 'smart_account';
+}
+
+function savedAccount() {
+  return usesSmartAccount() ? permission.savedAccount(session.wallet.address) : undefined;
+}
+
+function askForLocalhost() {
+  const address = `http://localhost:${location.port}`;
+  notify('Passkeys need an address with a name, not a number. Open this page here instead:', {
+    problem: true, more: link(address, address),
+  });
+}
+
+function showSmartAccount() {
+  const saved = savedAccount();
+  $('no-account').hidden = Boolean(saved);
+  $('has-account').hidden = !saved;
+  if (saved) {
+    const { account } = saved;
+    $('account-address').replaceChildren(link(`${EXPLORER}/contract/${account}`, account));
+  }
+}
+
+/** Without the gateway, its access can still be removed for accounts made in this browser. */
+async function offerRemoval(error) {
+  permission = await PERMISSION_MODULES.smart_account();
+  const saved = Object.entries(permission.savedAccounts());
+  if (saved.length === 0) {
+    if (location.hostname === '127.0.0.1') return askForLocalhost();
+    throw error;
+  }
+  showTextsFor('smart_account');
+  $('saved-accounts').replaceChildren(...saved.map(([wallet, { account, ruleId }]) => {
+    const rule = ruleId ? `, rule ${ruleId}` : '';
+    return new Option(`${shortAddress(account)} (wallet ${shortAddress(wallet)}${rule})`, wallet);
+  }));
+  $('gateway-gone').hidden = false;
 }
 
 // Showing the account
@@ -113,6 +159,11 @@ async function refresh() {
   if (!current) return;
   try {
     const usage = await call('/v1/usage', { token: current.token });
+    const saved = savedAccount();
+    // Until an account is linked, the gateway does not know it. Its balance comes from Stellar.
+    if (saved && usage.payer !== saved.account) {
+      usage.balance = formatUnits(await stellar.balanceOf(saved.account));
+    }
     if (session === current) showUsage(usage);
   } catch (error) {
     if (session !== current) return;
@@ -129,6 +180,8 @@ function showUsage(usage) {
   account.classList.remove('stale');
   $('balance').textContent = shortAmount(usage.balance);
   $('cap').textContent = shortAmount(usage.cap_remaining);
+  $('linked-elsewhere').hidden = usage.payer === usage.address;
+  $('linked-account').textContent = usage.payer;
   $('records').replaceChildren(...usage.records.map(usageRow));
   $('no-records').hidden = usage.records.length > 0;
 }
@@ -181,37 +234,79 @@ onAction('connect-varial', 'click', async () => {
 
 onAction('connect-throwaway', 'click', async () => {
   const wallet = throwawayWallet();
-  if (!(await stellar.canHoldAsset(wallet.address))) await getTestFunds(wallet);
+  // With a smart account the money goes there, and this wallet only signs in.
+  if (!usesSmartAccount() && !(await stellar.canHoldAsset(wallet.address))) await getTestFunds(wallet);
   await signIn(wallet);
-  notify('Signed in with a test wallet that lives in this browser. Next, set a permission.');
+  const next = !usesSmartAccount() ? 'set a permission'
+    : savedAccount() ? 'check your daily budget' : 'create a smart account';
+  notify(`Signed in with a test wallet that lives in this browser. Next, ${next}.`);
 });
 
 onAction('get-funds', 'click', () => getTestFunds(session.wallet));
 onAction('sign-out', 'click', async () => signOut());
 
+onAction('create-account', 'click', async () => {
+  try {
+    const txHash = await permission.createAccount({ stellar, wallet: session.wallet, say: notify });
+    showSmartAccount();
+    notify('Your smart account is ready. Next, add money to it.', { txHash });
+  } catch (error) {
+    throw new Error(`No smart account was created. ${error.message}`);
+  }
+});
+
+onAction('add-test-money', 'click', async () => {
+  notify('Sending 5 test dollars to your smart account.');
+  const { tx_hash: txHash } = await call('/demo/fund', { body: { address: savedAccount().account } });
+  notify('Added 5 test dollars. Next, set a daily budget.', { txHash });
+});
+
+onAction('add-money', 'submit', async () => {
+  const units = parseUnits($('add-amount').value);
+  if (units === 0n) throw new Error('Enter an amount above zero.');
+  notify('Waiting for your wallet and for Stellar.');
+  const txHash = await stellar.transfer(session.wallet, savedAccount().account, units);
+  notify('Moved to your smart account. Next, set a daily budget.', { txHash });
+});
+
+onAction('remove-access', 'submit', async () => {
+  const address = $('saved-accounts').value;
+  const { config: savedConfig } = permission.savedAccount(address);
+  await removeAccess(new Stellar(savedConfig), { address });
+});
+
 onAction('grant', 'submit', async () => {
   const units = parseUnits($('grant-amount').value);
-  if (units === 0n) throw new Error('Enter an amount above zero, or use Cancel permission.');
+  if (units === 0n) throw new Error(`Enter an amount above zero, or use ${$('cancel').innerText.trim()}.`);
   notify('Waiting for your wallet and for Stellar.');
   try {
     const txHash = await permission.grant({
-      stellar, wallet: session.wallet, units, days: Number($('grant-days').value),
+      stellar,
+      wallet: session.wallet,
+      units,
+      days: Number($('grant-days').value),
+      token: session.token,
+      say: notify,
     });
-    notify(`Allowed up to ${shortAmount($('grant-amount').value)}.`, { txHash });
+    const period = usesSmartAccount() ? ' in any 24 hours' : '';
+    notify(`Allowed up to ${shortAmount($('grant-amount').value)}${period}.`, { txHash });
   } catch (error) {
+    if (usesSmartAccount() && error instanceof permission.PartlyDone) throw error;
     throw new Error(`Nothing was granted. ${error.message}`);
   }
 });
 
-onAction('cancel', 'click', async () => {
+onAction('cancel', 'click', () => removeAccess(stellar, session.wallet));
+
+async function removeAccess(network, wallet) {
   notify('Waiting for your wallet and for Stellar.');
   try {
-    const txHash = await permission.cancel({ stellar, wallet: session.wallet });
+    const txHash = await permission.cancel({ stellar: network, wallet, say: notify });
     notify('Cancelled. The gateway can take nothing more.', { txHash });
   } catch (error) {
     throw new Error(`Not cancelled. Try again. ${error.message}`);
   }
-});
+}
 
 onAction('ask', 'submit', async () => {
   const reply = await call('/v1/chat/completions', {
@@ -232,12 +327,28 @@ onAction('copy-token', 'click', async () => {
   notify('Copied. Treat it like a password: it can spend up to your cap.');
 });
 
+function showTextsFor(method) {
+  for (const element of document.querySelectorAll('[data-method]')) {
+    element.hidden = element.dataset.method !== method;
+  }
+}
+
 async function start() {
-  config = await call('/config');
+  try {
+    config = await call('/config');
+  } catch (error) {
+    if (error instanceof GatewayUnreachable) return offerRemoval(error);
+    throw error;
+  }
+  showTextsFor(config.payment_method);
+  if (usesSmartAccount() && location.hostname === '127.0.0.1') return askForLocalhost();
   stellar = new Stellar(config);
-  permission = PERMISSION_MODULES[config.payment_method];
+  permission = await PERMISSION_MODULES[config.payment_method]();
+  $('signed-in').classList.toggle('steps', usesSmartAccount());
   $('connect-throwaway').hidden = !config.demo_mode;
-  $('get-funds').hidden = !config.demo_mode;
+  $('get-funds').hidden = !config.demo_mode || usesSmartAccount();
+  $('add-test-money').hidden = !config.demo_mode;
+  $('add-money').hidden = config.demo_mode;
   for (const label of document.querySelectorAll('.asset')) label.textContent = config.assets[0].code;
   await showModels();
   $('connect').hidden = false;

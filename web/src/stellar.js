@@ -5,12 +5,24 @@ import {
 
 const UNITS_PER_DOLLAR = 10_000_000n;
 const TIMEOUT_SECONDS = 60;
+const UNREACHABLE = 'Stellar testnet cannot be reached. Try again in a minute.';
 
 /** Turn "0.10" into 1000000n without using floating point. */
 export function parseUnits(text) {
   const match = /^(\d{1,9})(?:\.(\d{1,7}))?$/.exec(text.trim());
   if (!match) throw new Error('Enter an amount such as 0.10, with at most 7 decimals.');
   return BigInt(match[1]) * UNITS_PER_DOLLAR + BigInt((match[2] ?? '').padEnd(7, '0'));
+}
+
+/** Turn 1000000n into "0.1000000", the form the gateway uses too. */
+export function formatUnits(units) {
+  const digits = units.toString().padStart(8, '0');
+  return `${digits.slice(0, -7)}.${digits.slice(-7)}`;
+}
+
+/** Enough of an address to recognise it: "GBTH…S5P2". */
+export function shortAddress(address) {
+  return `${address.slice(0, 4)}…${address.slice(-4)}`;
 }
 
 /** Turn "it is not on the ledger" into false, but do not mistake a network problem for it. */
@@ -20,7 +32,7 @@ async function found(lookup) {
     return true;
   } catch (error) {
     if (/not found/i.test(error.message)) return false;
-    throw new Error('Stellar testnet cannot be reached. Try again in a minute.');
+    throw new Error(UNREACHABLE);
   }
 }
 
@@ -41,6 +53,26 @@ export class Stellar {
   async canHoldAsset(address) {
     const passphrase = this.config.network_passphrase;
     return found(this.server.getAssetBalance(address, this.asset, passphrase));
+  }
+
+  /** Friendbot gives a new testnet account free test XLM. */
+  async createTestAccount(address) {
+    const reply = await fetch(`${this.config.friendbot_url}?addr=${address}`).catch(() => null);
+    if (!reply?.ok) {
+      throw new Error('Friendbot, which gives out test XLM, did not answer. Try again.');
+    }
+  }
+
+  /** How much of the asset a wallet or a smart account holds, in units. */
+  async balanceOf(address) {
+    const passphrase = this.config.network_passphrase;
+    let balance;
+    try {
+      balance = await this.server.getAssetBalance(address, this.asset, passphrase);
+    } catch {
+      throw new Error(UNREACHABLE);
+    }
+    return BigInt(balance.balanceEntry?.amount ?? 0); // no entry: it never held any
   }
 
   /** Say what is missing before the wallet is asked to sign something that cannot work. */
@@ -71,6 +103,22 @@ export class Stellar {
     return this.send(wallet, call, { isContractCall: true });
   }
 
+  /** transfer(from, to, amount) on the token contract. */
+  async transfer(wallet, to, units) {
+    await this.requireReady(wallet.address);
+    const held = await this.balanceOf(wallet.address);
+    if (held < units) {
+      throw new Error(`Your wallet holds only ${formatUnits(held)} ${this.asset.code}. Enter less, or add funds to it.`);
+    }
+    const call = this.contract.call(
+      'transfer',
+      Address.fromString(wallet.address).toScVal(),
+      Address.fromString(to).toScVal(),
+      nativeToScVal(units, { type: 'i128' }),
+    );
+    return this.send(wallet, call, { isContractCall: true });
+  }
+
   async latestLedger() {
     return (await this.server.getLatestLedger()).sequence;
   }
@@ -89,10 +137,16 @@ export class Stellar {
       TransactionBuilder.fromXDR(signedXdr, networkPassphrase),
     );
     if (sent.status === 'ERROR') throw new Error('Stellar did not accept the transaction.');
-    const result = await this.server.pollTransaction(sent.hash, { attempts: TIMEOUT_SECONDS });
-    if (result.status !== 'SUCCESS') {
-      throw new Error(`The transaction did not succeed: ${sent.hash}`);
-    }
+    await this.confirmed(sent.hash);
     return sent.hash;
+  }
+
+  /** Wait until a sent transaction is on the ledger. Returns what Stellar says about it. */
+  async confirmed(hash) {
+    const result = await this.server.pollTransaction(hash, { attempts: TIMEOUT_SECONDS });
+    if (result.status !== 'SUCCESS') {
+      throw new Error(`The transaction did not succeed: ${hash}`);
+    }
+    return result;
   }
 }

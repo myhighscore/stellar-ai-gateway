@@ -10,7 +10,9 @@
   <body>
     <header>
       <h1>AI gateway</h1>
-      <p>Several AI models at one address. Each answer is paid from your own Stellar wallet, after it arrives.</p>
+      <!-- data-method: shown only with that PAYMENT_METHOD. -->
+      <p data-method="allowance">Several AI models at one address. Each answer is paid from your own Stellar wallet, after it arrives.</p>
+      <p data-method="smart_account" hidden>Several AI models at one address. Each answer is paid from your own smart account on Stellar, after it arrives.</p>
       <p class="tag">Stellar testnet only. Nothing here has real value.</p>
     </header>
 
@@ -26,37 +28,81 @@
         </div>
       </section>
 
+      <section id="gateway-gone" hidden>
+        <h2>Remove the gateway's access</h2>
+        <p>The gateway is not running. You do not need it for this: your passkey tells Stellar directly.</p>
+        <form id="remove-access">
+          <label class="wide">Smart account <select id="saved-accounts"></select></label>
+          <button>Remove access</button>
+        </form>
+      </section>
+
       <div id="signed-in" hidden>
         <section class="account">
           <dl>
             <div>
-              <dt>Wallet balance</dt>
+              <dt>
+                <span data-method="allowance">Wallet balance</span>
+                <span data-method="smart_account" hidden>Smart account balance</span>
+              </dt>
               <dd><output id="balance">…</output> <span class="asset"></span></dd>
             </div>
             <div>
-              <dt>Cap remaining</dt>
+              <dt>
+                <span data-method="allowance">Cap remaining</span>
+                <span data-method="smart_account" hidden>Daily budget remaining</span>
+              </dt>
               <dd><output id="cap">…</output> <span class="asset"></span></dd>
             </div>
           </dl>
           <p class="wallet-line">
+            <span data-method="smart_account" hidden>Signed in as</span>
             <code id="address"></code>
             <button id="get-funds" class="link" hidden>Get 5 test dollars</button>
             <button id="sign-out" class="link">Sign out</button>
           </p>
         </section>
 
-        <section>
-          <h2>Permission</h2>
-          <p>The most the gateway may take in total. Stellar enforces it, and you can cancel at any time.</p>
+        <section class="step" data-method="smart_account" hidden>
+          <h2>Smart account</h2>
+          <div id="no-account">
+            <p>A separate account for your AI money. A passkey (fingerprint, face or device PIN) controls it.</p>
+            <p id="linked-elsewhere" hidden>
+              Your wallet already pays from <code id="linked-account"></code>, made in another browser.
+              Only that browser can change its budget or remove access.
+            </p>
+            <button id="create-account">Create smart account</button>
+          </div>
+          <div id="has-account" hidden>
+            <p>Its address: <code id="account-address"></code></p>
+            <p>Add money to it. The gateway can take only what you allow in the next step.</p>
+            <button id="add-test-money" hidden>Add 5 test dollars</button>
+            <form id="add-money" hidden>
+              <label>Amount <input id="add-amount" inputmode="decimal" value="1.00" required /></label>
+              <button>Move from my wallet</button>
+            </form>
+          </div>
+        </section>
+
+        <section class="step">
+          <h2>
+            <span data-method="allowance">Permission</span>
+            <span data-method="smart_account" hidden>Daily budget</span>
+          </h2>
+          <p data-method="allowance">The most the gateway may take in total. Stellar enforces it, and you can cancel at any time.</p>
+          <p data-method="smart_account" hidden>The most the gateway may take from your smart account in any 24 hours. Stellar enforces it, and you can remove access at any time.</p>
           <form id="grant">
             <label>Amount <input id="grant-amount" inputmode="decimal" value="0.10" required /></label>
             <label>Days <input id="grant-days" type="number" min="1" max="30" value="7" required /></label>
             <button>Allow</button>
-            <button id="cancel" type="button" class="secondary">Cancel permission</button>
+            <button id="cancel" type="button" class="secondary">
+              <span data-method="allowance">Cancel permission</span>
+              <span data-method="smart_account" hidden>Remove access</span>
+            </button>
           </form>
         </section>
 
-        <section>
+        <section class="step">
           <h2>Ask</h2>
           <form id="ask">
             <label>Model <select id="model"></select></label>
