@@ -60,7 +60,7 @@ def main() -> None:
         raise SystemExit(
             "RECEIVER_ADDRESS in .env does not match data/receiver.json. To be paid at the address "
             "in that file, delete the value of RECEIVER_ADDRESS in .env and run the same command "
-            "again. To keep the address in .env, put back the data/receiver.json that belongs to it."
+            "again. To keep the address in .env, put back its own data/receiver.json."
         )
     gateway = Keypair.from_secret(settings.gateway_secret)
     issuer = Keypair.from_secret(settings.demo_issuer_secret)

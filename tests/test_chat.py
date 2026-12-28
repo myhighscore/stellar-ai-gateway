@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 from stellar_sdk import Keypair
 
+from gateway.payments.base import PaymentUnavailable
 from gateway.payments.fake import SimulatedCrash
 from gateway.providers.base import ProviderError
 
@@ -153,6 +154,23 @@ def test_payment_failed_on_chain(gateway, wallet, token):  # A-PAY-8
     assert len(gateway.payment.payments) == 2
 
 
+def test_stellar_away_after_the_answer_blocks_the_wallet(gateway, wallet, token, monkeypatch):
+    def away(*args):
+        raise PaymentUnavailable
+
+    with monkeypatch.context() as stellar:
+        stellar.setattr(gateway.payment, "estimate_fee", away)  # balance and cap can be read
+        assert gateway.ask(token).status_code == 200
+        assert gateway.wait_for_state(wallet, "unpaid").error == "stellar_unavailable"
+        assert error_of(gateway.ask(token)) == (503, "stellar_unavailable")
+        assert gateway.provider.calls == 1
+
+    assert gateway.ask(token).status_code == 200
+    gateway.wait_for_state(wallet, "paid")
+    assert [record.state for record in gateway.records(wallet)] == ["paid", "paid"]
+    assert len(gateway.payment.payments) == 2
+
+
 def test_cancel_during_the_answer_blocks_the_wallet(gateway, wallet, token):  # A-PAY-9, 10
     def cancel():
         gateway.payment.cap = 0
@@ -285,14 +303,64 @@ def test_a_pasted_secret_key_is_refused(gateway, token, caplog):
     assert gateway.provider.calls == 0
 
 
-def test_every_refusal_has_the_openai_shape(gateway, token):  # A-STR-4
-    gateway.payment.cap = 0
-    replies = [gateway.ask("sgw_wrong"), gateway.ask(token), gateway.http.get("/nowhere")]
-    assert [reply.status_code for reply in replies] == [401, 402, 404]
-    for reply in replies:
-        assert set(reply.json()["error"]) == {"message", "type", "code"}
+def provoke(code, gateway, wallet, token):
+    """Get one refusal, the way a user would."""
+    match code:
+        case "invalid_request":
+            return gateway.ask(token, messages=[])
+        case "unsupported_parameter":
+            return gateway.ask(token, temperature=0.5)
+        case "model_not_found":
+            return gateway.ask(token, model="unknown")
+        case "invalid_token":
+            return gateway.ask("sgw_wrong")
+        case "request_too_large":
+            return gateway.ask(token, "x" * 17_000)
+        case "insufficient_permission":
+            gateway.payment.cap = 0
+        case "insufficient_balance":
+            gateway.payment.balance = 0
+        case "unpaid_balance":
+            gateway.payment.fails_on_chain = True
+            gateway.ask(token)
+            gateway.wait_for_state(wallet, "unpaid")
+        case "previous_charge_pending":
+            gateway.payment.arrives = False
+            gateway.ask(token)
+            gateway.wait_for_state(wallet, "submitted")
+        case "provider_error":
+            gateway.provider.error = ProviderError("broken")
+        case "stellar_unavailable":
+            gateway.payment.reachable = False
+    return gateway.ask(token)
 
 
-def test_smart_account_endpoints_do_not_exist_yet(gateway, token):  # A-STR-3
-    headers = {"Authorization": f"Bearer {token}"}
-    assert gateway.http.post("/v1/permission/code", headers=headers).status_code == 404
+# Every code in DEV 4.5 that Layers 1 and 2 can give.
+@pytest.mark.parametrize(
+    ("code", "status", "kind", "next_step"),
+    [
+        ("invalid_request", 400, "invalid_request_error", "must be a list of 1 to 50 items"),
+        ("unsupported_parameter", 400, "invalid_request_error", "Remove it and try again."),
+        ("model_not_found", 400, "invalid_request_error", "Choose one of: demo-model."),
+        ("invalid_token", 401, "authentication_error", "Sign in with your wallet"),
+        ("insufficient_permission", 402, "payment_required", "Grant a higher cap"),
+        ("insufficient_balance", 402, "payment_required", "Add DUSD to your wallet"),
+        ("unpaid_balance", 402, "payment_required", "grant permission again, and repeat"),
+        ("request_too_large", 413, "invalid_request_error", "Send shorter or fewer messages."),
+        ("previous_charge_pending", 429, "rate_limit_error", "Wait a few seconds and try again."),
+        ("provider_error", 502, "api_error", "Try again, or choose another model."),
+        ("stellar_unavailable", 503, "api_error", "Try again in a minute."),
+    ],
+)
+def test_every_refusal(gateway, wallet, token, code, status, kind, next_step):  # A-STR-4
+    reply = provoke(code, gateway, wallet, token)
+    message = reply.json()["error"]["message"]
+    assert reply.status_code == status
+    assert reply.json() == {"error": {"message": message, "type": kind, "code": code}}
+    assert next_step in message
+
+
+def test_an_unknown_address_has_the_same_shape(gateway):
+    reply = gateway.http.get("/nowhere")
+    assert error_of(reply) == (404, "not_found")
+    assert set(reply.json()["error"]) == {"message", "type", "code"}

@@ -195,7 +195,6 @@ def create_environment() -> None:
     try:
         venv.create(VENV, with_pip=True, clear=True)
     except (subprocess.CalledProcessError, SystemExit):  # Ubuntu's Python 3.12 exits by itself
-        shutil.rmtree(VENV)  # it has no pip, and the next run would take it for a finished one
         sys.exit(
             "Python could not install pip in .venv. On Debian and Ubuntu, the package python3-venv "
             "is probably missing. Install it, then run the same command again:\n"

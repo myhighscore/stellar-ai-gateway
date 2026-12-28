@@ -1,6 +1,6 @@
 """A-BILL: prices 0.10 / 0.01 / 0.50 per million tokens, and XLM at 0.118 dollars."""
 
-import re
+import ast
 from decimal import Decimal
 
 import pytest
@@ -89,6 +89,13 @@ def test_credit_larger_than_the_fee_is_carried_on(gateway, wallet):  # A-BILL-10
     assert gateway.store.fee_credit(wallet.public_key, second.asset) == 11_800
 
 
+def test_credit_is_given_once_when_a_payment_is_found_twice(gateway, wallet):
+    paid = answer_with(gateway, wallet)
+    assert gateway.store.fee_credit(wallet.public_key, paid.asset) == 240
+    gateway.store.mark_paid(paid, paid.fee_actual_stroops, 240)
+    assert gateway.store.fee_credit(wallet.public_key, paid.asset) == 240
+
+
 def test_the_input_limit_counts_bytes_not_characters():  # A-PRE-7
     assert max_input_tokens([{"role": "user", "content": "مرحبا"}]) == 10 + 16 + 64
     assert max_input_tokens([{"role": "user", "content": "🙂"}]) == 4 + 16 + 64
@@ -99,9 +106,25 @@ def test_amounts_are_written_with_seven_decimals():
     assert format_units(50_000_000) == "5.0000000"
 
 
-def test_money_code_uses_no_float():  # A-BILL-13
-    for name in ("billing.py", "rates.py", "store.py", "payments/allowance.py"):
-        source = (ROOT / "gateway" / name).read_text(encoding="utf-8")
-        code = re.sub(r'""".*?"""|#.*', "", source, flags=re.DOTALL)
-        assert "float" not in code, name
-        assert not re.search(r"(?<![\w.\"])\d+\.\d+", code), f"decimal literal in {name}"
+MONEY_CODE = (
+    "billing.py",
+    "rates.py",
+    "store.py",
+    "payments/allowance.py",
+    "payments/smart_account.py",
+)
+# How this code names its Decimals. A division without one of them would give a float.
+DECIMALS = ("Decimal(", "_usd", "price.")
+
+
+@pytest.mark.parametrize("name", MONEY_CODE)
+def test_money_code_uses_no_float(name):  # A-BILL-13
+    source = (ROOT / "gateway" / name).read_text(encoding="utf-8")
+    for node in ast.walk(ast.parse(source)):
+        code = ast.unparse(node)
+        if isinstance(node, ast.Constant):
+            assert not isinstance(node.value, float), code
+        if isinstance(node, ast.Name):
+            assert node.id != "float", f"line {node.lineno}"
+        if isinstance(node, ast.BinOp | ast.AugAssign) and isinstance(node.op, ast.Div):
+            assert any(decimal in code for decimal in DECIMALS), code

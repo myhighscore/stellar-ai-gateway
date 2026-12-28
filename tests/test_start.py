@@ -1,19 +1,28 @@
 """How demo.py and the gateway start and stop, and when they refuse to start."""
 
 import ast
+import dataclasses
 import os
 import signal
 import socket
 import subprocess
 import sys
+import time
 import urllib.request
+import venv
 from types import SimpleNamespace
 
 import pytest
+from fastapi.testclient import TestClient
+from stellar_sdk import Keypair
 
 import demo
-from gateway.main import lock_folder, require_right_clock
+import tools.testnet
+from gateway.main import build_app, lock_folder, main, require_right_clock
 from gateway.settings import ROOT, load_settings
+from gateway.store import BillingRecord, Store
+from tests.conftest import ASSET
+from tests.fake_rpc import FakeRpc
 
 
 def test_an_older_python_can_read_demo_py():
@@ -47,24 +56,75 @@ def test_only_one_gateway_runs_in_a_folder(tmp_path):
     lock_folder(tmp_path)
 
 
-RUN_A_PROGRAM = """
+# The real main(), with stand-ins for the installation and for the program that it runs.
+RUN_DEMO = """
 import sys, demo
-demo.stop_on_signals()
-demo.run(sys.executable, "-c", "import os, time; print(os.getpid(), flush=True); time.sleep(60)")
+demo.install_python_packages = lambda: print("Installing")
+demo.PYTHON = sys.argv.pop()
+demo.main()
+"""
+A_PROGRAM = """
+import os, time
+print(os.getpid(), os.environ["no_proxy"])
+time.sleep(20)
 """
 
 
 @pytest.mark.skipif(os.name == "nt", reason="Windows ends a program without telling it")
 @pytest.mark.parametrize("name", ["SIGTERM", "SIGINT"])
-def test_a_stopped_demo_leaves_no_program_behind(name):
-    command = [sys.executable, "-c", RUN_A_PROGRAM]
-    pipes = {"stdout": subprocess.PIPE, "stderr": subprocess.DEVNULL}
-    with subprocess.Popen(command, cwd=ROOT, text=True, **pipes) as running:
-        its_program = int(running.stdout.readline())
+def test_a_stopped_demo_leaves_no_program_behind(tmp_path, name):
+    program = tmp_path / "program"
+    program.write_text(f"#!{sys.executable}{A_PROGRAM}")
+    program.chmod(0o700)
+    command = [sys.executable, "-c", RUN_DEMO, "--test", program]
+    # An empty value counts as not set, whatever this computer has.
+    empty = dict.fromkeys(["no_proxy", "NO_PROXY", "PYTHONUNBUFFERED"], "")
+    settings = os.environ | empty | {"http_proxy": "http://proxy.example"}
+    pipes = {"stdout": subprocess.PIPE, "stderr": subprocess.DEVNULL, "text": True}
+    with subprocess.Popen(command, cwd=ROOT, env=settings, **pipes) as running:
+        # Both lines come at once and in order, although this is a pipe.
+        assert running.stdout.readline() == "Installing\n"
+        number, exceptions = running.stdout.readline().split()
+        assert "localhost" in exceptions
+        os.kill(int(number), 0)  # an error if it does not run any more
         running.send_signal(getattr(signal, name))
-        running.wait(timeout=20)
+        running.wait(timeout=15)
     with pytest.raises(ProcessLookupError):
-        os.kill(its_program, 0)
+        os.kill(int(number), 0)
+
+
+def test_only_a_whole_pip_counts(tmp_path, monkeypatch):
+    monkeypatch.setattr(demo, "PYTHON", tmp_path / demo.PYTHON.relative_to(demo.VENV))
+    assert not demo.has_pip()
+    venv.create(tmp_path, symlinks=os.name != "nt")
+    assert not demo.has_pip()
+    pip = next(tmp_path.glob("[Ll]ib/**/site-packages")) / "pip-1.0.dist-info"
+    pip.mkdir()
+    (pip / "METADATA").write_text("Metadata-Version: 2.1\nName: pip\nVersion: 1.0\n")
+    assert not demo.has_pip()
+    (pip / "INSTALLER").write_text("pip\n")
+    assert demo.has_pip()
+
+
+def test_an_interrupted_installation_is_repeated_in_full(tmp_path, monkeypatch):
+    commands = []
+
+    def run(*command):
+        commands.append(command)
+        if len(commands) == 1:
+            raise KeyboardInterrupt
+        return 0
+
+    monkeypatch.setattr(demo, "run", run)
+    monkeypatch.setattr(demo, "VENV", tmp_path)
+    monkeypatch.setattr(demo, "has_pip", lambda: True)
+    monkeypatch.setattr(demo, "create_environment", lambda: pytest.fail("threw a good .venv away"))
+    with pytest.raises(KeyboardInterrupt):
+        demo.install_python_packages()
+    demo.install_python_packages()
+    demo.install_python_packages()  # has nothing left to do
+    # pip would take a package that it had only begun to unpack for an installed one.
+    assert ["--ignore-installed" in command for command in commands] == [False, True]
 
 
 def test_a_program_that_does_not_speak_http_is_noticed():
@@ -144,3 +204,77 @@ def test_a_clock_that_is_right_or_seems_fast_is_accepted(monkeypatch, ahead_by):
     ledger = SimpleNamespace(close_time=1_000_000)
     monkeypatch.setattr("time.time", lambda: ledger.close_time + ahead_by)
     require_right_clock(SimpleNamespace(get_latest_ledger=lambda: ledger))
+
+
+@pytest.fixture
+def settings(tmp_path):
+    """What demo.py writes to .env, with new keys."""
+    env = tmp_path / ".env"
+    env.write_text(
+        f"GATEWAY_SECRET={Keypair.random().secret}\n"
+        f"DEMO_ISSUER_SECRET={Keypair.random().secret}\n"
+        f"RECEIVER_ADDRESS={Keypair.random().public_key}\n"
+    )
+    return load_settings(env)
+
+
+def test_a_restart_finishes_the_payments_that_were_left_open(settings, tmp_path, wallet):
+    user = wallet.public_key
+    store = Store(tmp_path / "gateway.db")
+    left_open = BillingRecord(
+        id="req_1",
+        created_at=int(time.time()),
+        address=user,
+        payer=user,
+        model="demo-model",
+        simulated=True,
+        input_tokens=500,
+        cached_input_tokens=0,
+        output_tokens=300,
+        price_version="2026-12-26",
+        asset=ASSET,
+        state="answered",
+        ai_cost_units=2_000,
+        total_units=2_000,
+    )
+    store.add_record(left_open)
+    stellar = FakeRpc()
+    build_app(settings, stellar, tmp_path)
+    deadline = time.monotonic() + 5
+    while store.record("req_1").state != "paid" and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert store.record("req_1").state == "paid"
+    assert len(stellar.pulls) == 1
+
+
+# Without a token, an endpoint that exists answers 401.
+@pytest.mark.parametrize(("method", "status"), [("allowance", 404), ("smart_account", 401)])
+@pytest.mark.parametrize("path", ["/v1/permission/code", "/v1/permission/link"])
+def test_linking_is_only_for_smart_accounts(settings, tmp_path, method, status, path):  # A-STR-3
+    settings = dataclasses.replace(settings, payment_method=method)
+    app = build_app(settings, FakeRpc(), tmp_path)
+    assert TestClient(app).post(path, json={}).status_code == status
+
+
+def test_main_checks_everything_before_it_opens_the_database(monkeypatch, settings, tmp_path):
+    steps = []
+    for name in ("lock_folder", "require_testnet", "require_right_clock", "build_app"):
+        monkeypatch.setattr(f"gateway.main.{name}", lambda *args, name=name: steps.append(name))
+    monkeypatch.setattr("uvicorn.run", lambda *args, **options: steps.append("serve"))
+    monkeypatch.setattr("gateway.main.load_settings", lambda: settings)
+    monkeypatch.setattr("gateway.main.DATA", tmp_path)
+    monkeypatch.setattr("sys.argv", ["gateway"])
+    main()
+    assert steps == ["lock_folder", "require_testnet", "require_right_clock", "build_app", "serve"]
+
+
+def test_the_set_up_checks_the_clock_before_it_makes_accounts(monkeypatch, settings):
+    def slow_clock(server):
+        raise SystemExit("slow")
+
+    monkeypatch.setattr(tools.testnet, "load_settings", lambda: settings)
+    monkeypatch.setattr(tools.testnet, "require_testnet", lambda settings, server: None)
+    monkeypatch.setattr(tools.testnet, "require_right_clock", slow_clock)
+    monkeypatch.setattr(tools.testnet, "load_or_create_key", lambda path: pytest.fail("went on"))
+    with pytest.raises(SystemExit, match="slow"):
+        tools.testnet.main()

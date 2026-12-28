@@ -1,25 +1,35 @@
 """Rules about the code itself."""
 
 import ast
+from pathlib import Path
 
 import pytest
 
 from gateway.main import require_testnet
 from gateway.settings import DEFAULTS, ROOT, load_settings, read_env_file
 
-PAYMENT_MODULES = {"gateway.payments.allowance", "gateway.payments.smart_account"}
-
 
 def test_only_main_names_a_payment_class():  # A-STR-1
     for path in (ROOT / "gateway").rglob("*.py"):
-        # The payment modules may build on each other. Nothing else may know them.
+        # The payment modules may build on each other. The rest knows only what they share.
         if path.name == "main.py" or path.parent.name == "payments":
             continue
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if isinstance(node, ast.ImportFrom):
-                assert node.module not in PAYMENT_MODULES, path
-            if isinstance(node, ast.Import):
-                assert not PAYMENT_MODULES & {name.name for name in node.names}, path
+        for name in imported_names(path):
+            parts = name.split(".")
+            if "payments" in parts:
+                assert parts[:3] == ["gateway", "payments", "base"], f"{path} imports {name}"
+            assert parts[-1] not in ("AllowancePayment", "SmartAccountPayment"), path
+
+
+def imported_names(path: Path) -> list[str]:
+    """Everything that a file imports, together with the module it comes from."""
+    names = []
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Import):
+            names += [name.name for name in node.names]
+        if isinstance(node, ast.ImportFrom):
+            names += [f"{node.module}.{name.name}" for name in node.names]
+    return names
 
 
 def test_the_gateway_never_mentions_the_receivers_secret():
