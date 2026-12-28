@@ -2,8 +2,10 @@
 
 import ast
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
+from stellar_sdk import Network
 
 from gateway.main import require_testnet
 from gateway.settings import DEFAULTS, ROOT, load_settings, read_env_file
@@ -42,6 +44,14 @@ def test_mainnet_is_refused(tmp_path):
     env.write_text('NETWORK_PASSPHRASE="Public Global Stellar Network ; September 2015"')
     with pytest.raises(SystemExit, match="testnet only"):
         require_testnet(load_settings(env), server=None)
+
+
+def test_a_server_of_another_network_is_refused():  # NFR-10b
+    """Also when NETWORK_PASSPHRASE is right and only RPC_URL is wrong."""
+    network = SimpleNamespace(passphrase=Network.PUBLIC_NETWORK_PASSPHRASE)
+    server = SimpleNamespace(get_network=lambda: network)
+    with pytest.raises(SystemExit, match="RPC_URL is not a Stellar testnet server"):
+        require_testnet(load_settings(Path("no such file")), server)
 
 
 def test_example_settings_match_the_defaults():

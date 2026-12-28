@@ -17,7 +17,7 @@ from stellar_sdk.utils import sha256
 from gateway.payments.smart_account import ed25519_signer
 from gateway.settings import load_settings
 
-FEE_OFFERED = 23_039
+RESOURCE_FEE = 13_039  # what the SDK adds to our offer after the simulation
 FEE_CHARGED = 21_000
 PASSPHRASE = Network.TESTNET_NETWORK_PASSPHRASE
 LATEST_LEDGER = 6_500_000
@@ -77,7 +77,7 @@ class FakeRpc:
         if args[-1] > min(self.allowance, self.balance):
             error = "HostError: Error(Contract, #9)\n\nEvent log..."
             raise PrepareTransactionException("failed", SimpleNamespace(error=error))
-        envelope.transaction.fee = FEE_OFFERED
+        envelope.transaction.fee += RESOURCE_FEE
         return envelope
 
     def send_transaction(self, envelope):
@@ -171,7 +171,7 @@ class SmartAccountRpc(FakeRpc):
         if self.removed or args[-1] > self.allowance:
             error = "HostError: Error(Auth, InvalidAction)"
             raise PrepareTransactionException("failed", SimpleNamespace(error=error))
-        envelope.transaction.fee = FEE_OFFERED
+        envelope.transaction.fee += RESOURCE_FEE
         return envelope
 
     def get_contract_data(self, contract, key):

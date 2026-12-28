@@ -2,6 +2,7 @@
 
 import time
 from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
 
 import pytest
 from stellar_sdk import Keypair, TransactionEnvelope
@@ -19,6 +20,7 @@ from tests.fake_rpc import (
     FEE_CHARGED,
     GATEWAY_KEY,
     PASSPHRASE,
+    RESOURCE_FEE,
     RULE_ID,
     TOKEN,
     FakeRpc,
@@ -120,6 +122,29 @@ def test_two_payments_at_once_are_made_one_after_the_other(payment, rpc, wallet)
         assert [result.status for result in pool.map(pay, [5, 6])] == ["paid", "paid"]
     sent = [TransactionEnvelope.from_xdr(each, PASSPHRASE).transaction for each in rpc.sent]
     assert [transaction.sequence for transaction in sent] == [1, 2]
+
+
+def test_a_payment_offers_enough_for_a_full_ledger(payment, rpc, wallet):
+    """When testnet was full, offers of 1,000 stroops did not always get in. 10,000 did."""
+    payment.charge(wallet.public_key, 5, ASSET, on_signed=lambda *_: None)
+    transaction = TransactionEnvelope.from_xdr(rpc.sent[0], PASSPHRASE).transaction
+    assert transaction.fee - RESOURCE_FEE >= 10_000
+
+
+@pytest.mark.parametrize(("lost_sends", "status"), [(11, "paid"), (100, "failed")])
+def test_the_gateway_waits_until_a_payment_arrives_or_never_can(
+    payment, rpc, wallet, monkeypatch, lost_sends, status
+):
+    """It is valid for 60 seconds. A busy server can lose it 11 times and take it after 55."""
+
+    def sleep(seconds):
+        rpc.now += seconds
+
+    clock = SimpleNamespace(sleep=sleep, monotonic=lambda: rpc.now)
+    monkeypatch.setattr("gateway.payments.allowance.time", clock)
+    rpc.lost_sends = [SendTransactionStatus.TRY_AGAIN_LATER] * lost_sends
+    result = payment.charge(wallet.public_key, 5, ASSET, on_signed=lambda *_: None)
+    assert result.status == status
 
 
 def test_nothing_is_sent_if_the_hash_cannot_be_saved(payment, rpc, wallet):

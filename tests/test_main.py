@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 from stellar_sdk import Keypair
 
-from gateway.main import build_app
+from gateway.main import build_app, main
 from tests.conftest import ASSET
 from tests.fake_rpc import (
     ACCOUNT,
@@ -18,6 +18,9 @@ from tests.fake_rpc import (
     FakeRpc,
     SmartAccountRpc,
 )
+
+# Circle's test dollar, see ARCHITECTURE.md 6.1.
+USDC_CONTRACT = "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA"
 
 
 @pytest.fixture
@@ -41,8 +44,40 @@ def test_answers_are_paid_to_the_receiving_address(
     stellar = stand_in()
     settings = dataclasses.replace(settings, payment_method=method)
     gateway.http = TestClient(build_app(settings, stellar, tmp_path))
+    # The link to a smart account, which Layer 1 does not look at.
     gateway.store.add_rule_code("gw-code", wallet.public_key, int(time.time()) + 600)
     gateway.store.swap_rule_code_for_link("gw-code", wallet.public_key, ASSET, ACCOUNT, RULE_ID)
     assert gateway.ask(gateway.sign_in(wallet)).status_code == 200
     gateway.wait_for_state(wallet, "paid")
     assert [receiver for *_, receiver, _ in stellar.pulls] == [RECEIVER]
+
+
+def test_without_demo_mode_answers_are_paid_in_circles_usdc(settings, tmp_path):
+    settings = dataclasses.replace(settings, demo_mode=False)
+    app = build_app(settings, FakeRpc(), tmp_path)
+    [asset] = TestClient(app).get("/config").json()["assets"]
+    assert (asset["code"], asset["contract"]) == ("USDC", USDC_CONTRACT)
+
+
+# Without an address, an endpoint that exists answers 400.
+@pytest.mark.parametrize(("demo_mode", "status"), [(True, 400), (False, 404)])
+def test_only_demo_mode_gives_test_money_away(settings, tmp_path, demo_mode, status):
+    settings = dataclasses.replace(settings, demo_mode=demo_mode)
+    app = build_app(settings, FakeRpc(), tmp_path)
+    assert TestClient(app).post("/demo/fund", json={}).status_code == status
+
+
+def test_the_gateway_listens_only_where_the_settings_say(settings, tmp_path, monkeypatch):
+    """HOST decides whether other computers can reach it. With the default they cannot."""
+    for name in ("lock_folder", "require_testnet", "require_right_clock", "build_app"):
+        monkeypatch.setattr(f"gateway.main.{name}", lambda *args: None)
+    settings = dataclasses.replace(settings, host="127.0.0.5", port=8005)
+    monkeypatch.setattr("gateway.main.load_settings", lambda: settings)
+    monkeypatch.setattr("gateway.main.DATA", tmp_path)
+    monkeypatch.setattr("sys.argv", ["gateway"])
+    listening = []
+    monkeypatch.setattr(
+        "uvicorn.run", lambda app, host, port, **options: listening.append((host, port))
+    )
+    main()
+    assert listening == [("127.0.0.5", 8005)]

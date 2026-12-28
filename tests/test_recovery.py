@@ -1,9 +1,14 @@
 """After a restart: the payments that the last run left open."""
 
+import dataclasses
+import threading
+
 import pytest
 from stellar_sdk import Keypair
 
+from gateway.main import build_app
 from gateway.payments.base import PaymentRefused, PaymentUnavailable
+from tests.fake_rpc import CONTRACTS, FakeRpc
 
 
 @pytest.mark.parametrize(
@@ -28,3 +33,23 @@ def test_a_wallet_that_cannot_pay_does_not_keep_the_others_from_paying(gateway, 
     gateway.chat.recover()
     states = [gateway.records(wallet)[0].state for wallet in wallets]
     assert "paid" in states
+
+
+def test_the_gateway_starts_before_they_are_finished(monkeypatch, tmp_path):
+    """Finishing them can take two minutes for each wallet."""
+    started, order = threading.Event(), []
+
+    def slow_recovery(chat):
+        started.wait(10)  # over at once, unless the start waits for this
+        order.append("payments finished")
+
+    monkeypatch.setattr("gateway.chat.ChatService.recover", slow_recovery)
+    settings = dataclasses.replace(
+        CONTRACTS,
+        gateway_secret=Keypair.random().secret,
+        demo_issuer_secret=Keypair.random().secret,
+    )
+    build_app(settings, FakeRpc(), tmp_path)
+    order.append("gateway started")
+    started.set()
+    assert order[0] == "gateway started"
