@@ -40,6 +40,7 @@ def test_cap_one_unit_short(gateway, token):  # A-PRE-2
     message = reply.json()["error"]["message"]
     assert "0.0121139" in message and "0.0121140" in message
     assert "0.0118000 is the network fee" in message  # a shorter answer does not lower it
+    assert "Grant a higher cap." in message
     assert gateway.provider.calls == 0
 
 
@@ -439,7 +440,7 @@ def provoke(code, gateway, wallet, token):
         ("unsupported_parameter", 400, "invalid_request_error", "Remove it and try again."),
         ("model_not_found", 400, "invalid_request_error", "Choose one of: demo-model."),
         ("invalid_token", 401, "authentication_error", "Sign in with your wallet"),
-        ("insufficient_permission", 402, "payment_required", "Grant a higher cap"),
+        ("insufficient_permission", 402, "payment_required", "Allow a budget, and ask again."),
         ("insufficient_balance", 402, "payment_required", "Add DUSD to this account"),
         ("unpaid_balance", 402, "payment_required", "grant permission again, and repeat"),
         ("request_too_large", 413, "invalid_request_error", "Send shorter or fewer messages."),

@@ -126,6 +126,13 @@ class Billing:
             f"this request could cost up to {format_units(worst_case)} {self.asset}, "
             f"of which {format_units(highest_fee)} is the network fee"
         )
+        if permission.cap_remaining == 0:  # missing, expired, cancelled or used up
+            raise GatewayError(
+                402,
+                "insufficient_permission",
+                f"Your remaining cap is {format_units(0)} and {could_cost}. "
+                "Allow a budget, and ask again.",
+            )
         if permission.cap_remaining < worst_case:
             raise GatewayError(
                 402,
@@ -210,7 +217,7 @@ class Billing:
                 raise self._still_unpaid(record)
 
     def _still_unpaid(self, record: BillingRecord) -> GatewayError:
-        """Say what is owed and what helps. Each try works out the fee again, so we name its limit."""
+        """Say what is owed and what helps. Each try sets the fee anew, so we name its limit."""
         highest_fee = fee_units(self._payment.max_fee_stroops(), self._rates.get(record.asset))
         owed = (
             f"{format_units(record.ai_cost_units)} {record.asset} "

@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 from stellar_sdk import Keypair, scval, xdr
+from stellar_sdk.exceptions import ConnectionError as StellarNotReached
 from stellar_sdk.soroban_rpc import GetTransactionStatus
 
 import customer.simulated
@@ -69,7 +70,28 @@ def test_a_cancel_that_worked_shows_its_transaction(cancel, capsys):
 def test_a_cancel_that_failed_on_stellar_is_never_called_cancelled(cancel, capsys):
     with pytest.raises(SystemExit, match=f"the transaction failed: {TX_HASH}"):
         cancel(GetTransactionStatus.FAILED, None)
-    assert "Cancelled" not in capsys.readouterr().out
+    assert capsys.readouterr().out == "Not cancelled. The gateway's permission is still open.\n"
+
+
+def test_a_cancel_that_is_not_confirmed_says_so(cancel, capsys):
+    with pytest.raises(SystemExit, match="is not on the ledger"):
+        cancel(GetTransactionStatus.NOT_FOUND, None)
+    said = "The cancel is not confirmed. The gateway's permission may still be open.\n"
+    assert capsys.readouterr().out == said
+
+
+def test_removing_a_rule_that_failed_says_that_it_is_still_open(monkeypatch, tmp_path, capsys):
+    def refuse(account, rule_id):
+        raise StellarNotReached("offline")
+
+    saved = {"owner_secret": Keypair.random().secret, "config": {}, "account": "C", "rule_id": 1}
+    (tmp_path / "saved.json").write_text(json.dumps(saved))
+    monkeypatch.setattr(customer.smart_account, "ACCOUNT_FILE", tmp_path / "saved.json")
+    monkeypatch.setattr(customer.smart_account, "load_wallet", lambda: None)
+    monkeypatch.setattr(customer.smart_account.SmartAccount, "remove_rule", refuse)
+    with pytest.raises(StellarNotReached):
+        customer.smart_account.cancel()
+    assert capsys.readouterr().out == "Not cancelled. The gateway's permission is still open.\n"
 
 
 @pytest.mark.parametrize(
