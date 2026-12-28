@@ -199,9 +199,36 @@ Made on 28 December 2026. "The kit" is smart-account-kit 0.11.1.
 - The page believes the Stellar server it asks. If that server answered from an older state, the page could say that there is nothing to remove. In 264 questions to the public server, this never happened.
 - On testnet, Stellar keeps the account's own entry for about seven days from the day the account was made, even if it is used. It keeps the rule and the balance for about 30 days after their last use. Then it archives them; they are not lost. The next transaction that needs them restores them first and pays for that, if it was simulated before, as all of ours are ([state archival](https://developers.stellar.org/docs/learn/fundamentals/contract-development/storage/state-archival#contract-data-automatic-restoration)). We read these times on testnet. We have not tested the restoring.
 
+## Layer 3
+
+Made on 28 December 2026. Layer 3 is built on the branch `layer3` and has not been tested independently. The prices are Reflector's and RedStone's, not ours.
+
+| Decision | Reason |
+|---|---|
+| Layer 3 was started on 28 December | Its condition was the risk test D1 (DEV 12): the price feeds on testnet must be updating. At 22:03 UTC both gave fresh prices |
+| Layer 2 stays with the dollar. EURC and XLM can be paid only with `PAYMENT_METHOD=allowance` | The page's code for budgets removes every other rule of the gateway, so a budget in XLM would close the one in dollars. Changing that would mean repeating the tests with passkeys. DEV 6.4 asked for a rule per asset. It is not built |
+| The age of a price is measured by this computer's clock, not by the ledger's | If the server that we ask were stuck, its ledger time would stand still together with its prices, and an old price would look new. The gateway does not start with a slow clock, and a fast one only makes prices look older |
+| Prices are not cached | A read took 0.06 to 0.15 seconds |
+| RedStone checks only XLM, and only when XLM is the asset that pays | RedStone's adapter on testnet has no price for EURC. For EURC and the dollar, the XLM price converts only the network fee. RedStone's own price is never charged |
+| The two XLM prices may differ by 2% of the lower one | FR-21 does not say 2% of what. Of the lower price is the stricter reading |
+| The price is fixed when a request is accepted and saved with the answer. At the charge it is read again, and the saved one is used if the feed fails then | Before, the price was asked only after the model had answered. A price that had turned stale by then would have lost the answer with a 503. The founders chose the earlier price for this case (ARCH 3.5), and it also holds after a restart |
+| A payment in dollars never waits for a feed. Prices are asked through a client of their own, with a limit of 2 seconds and no second try | In dollars only the small network fee needs a price, and the fixed XLM price of `config/prices.json` can take its place. A user is waiting |
+| If no feed answers when the gateway starts, it offers only the dollar until the next start | `OracleRates` asks Reflector at the start how to read its prices. Without that answer there is no price that is safe to charge with |
+| `FixedRates` refuses EURC and XLM | It would call every asset one dollar |
+| `/v1/usage?asset=` gives balance, cap and unpaid amount in one asset, and its records list all assets | A permission belongs to one asset. The history of a wallet is one list, and the page shows it in one table |
+| `python3 demo.py` pays one answer in XLM, after two in DUSD, and prints the price used and its time. Without a price it says so and goes on | The one command should show Layer 3, and a feed that is late must not end the demonstration |
+| That step allows 0.5 XLM | One answer needs a limit of about 0.11 XLM, nearly all of it for the highest possible network fee of 0.1 XLM |
+| The demo's cancel always closes both permissions, in dollars and in XLM | A permission in XLM from an earlier run can still be open. XLM's contract has one address on a network, so the cancel needs no gateway to name it |
+| On the page, the cap offered first for XLM is 1.00 | The network fee of one answer alone can be 0.1 XLM, so the 0.10 offered for the dollar would not cover one question |
+| EURC is not in the demo | Nobody gives EURC to a script. Testnet's pool for it is tiny: 0.10 EURC cost 43.8 XLM ([ba66e4c6…](https://stellar.expert/explorer/testnet/tx/ba66e4c6199f1cfde22cc9312521a83495daf69a2c362018315a87e6dee2f10d)), and each purchase makes the next one dearer. Swapping currencies is a non-goal |
+
+## Mistakes
+
+- **28 December 2026, Layer 3.** An engineer's first test purchase of EURC took about 1.2 of the 1.7 EURC in a public testnet pool, and the keys of the wallet that received it were not kept. That EURC is lost to our tests, and other people on testnet found the pool smaller. Since then: buy an exact small amount (0.05 to 0.10 EURC, with a path payment that fixes what is received), only for the test wallet, and keep its keys.
+
 ## Proposed, not built
 
-- **Refuse the `X-Payment-Asset` header until Layer 3.** Layer 1 ignores it, so a user who sends `XLM` is still charged in the default asset.
+- **Refuse the `X-Payment-Asset` header until Layer 3.** Layer 1 ignores it, so a user who sends `XLM` is still charged in the default asset. Built with Layer 3, on the branch `layer3`: an asset that is not offered gets 400.
 - **Pay for several answers in one payment.** On short answers the network fee is larger than the AI cost, and several answers would share one fee. We have not measured how much that saves. It is a non-goal today ([REQUIREMENTS](requirements/REQUIREMENTS.md#out-of-scope-argued-for)): several answers could then be unpaid at once, and an answer would no longer have a transaction of its own.
 - **A limit on `/demo/fund` and on sign-in attempts.** Needed before the gateway is reachable from outside this computer.
 - **Show when the permission expires on the page.** It needs a direct read of the contract's stored data.
