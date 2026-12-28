@@ -36,6 +36,9 @@ DEV 6.2 also says the gateway account needs a trustline. A testnet run showed it
 | `expires_ledger` is always null in Layer 1 | The token interface has no call that returns it |
 | `requirements.txt` pins indirect packages too | A fresh clone gets exactly what we tested |
 | Python code is formatted with ruff at 100 columns. Ruff is not a project dependency | Consistent style without another package |
+| When Stellar's server is too busy to run a simulation (error -32004), our Python programs ask again, for about 15 seconds at most. No other error from it is treated this way | That simulation did not run, and a simulation changes nothing, so asking again is safe. After other errors that is not certain |
+| Setup asks Friendbot up to four times, and looks for the account before each new try | A request that timed out may have worked, and Friendbot refuses to fund an account twice |
+| The demo prints a step such as "Cancelled" only after Stellar has confirmed it | Printed earlier, the line would stay on the screen when the step fails, and would be false |
 
 No Stellar skill or MCP server was connected to the build session. Contract calls were checked against the Markdown pages of [developers.stellar.org](https://developers.stellar.org/docs/tokens/token-interface), the installed SDK source, and a throwaway testnet script.
 
