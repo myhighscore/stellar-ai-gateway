@@ -48,3 +48,22 @@ def test_a_receiving_address_without_its_key_is_refused(monkeypatch, settings):
     monkeypatch.setattr(tools.testnet, "fund_with_xlm", lambda *args: pytest.fail("went on"))
     with pytest.raises(SystemExit, match="RECEIVER_ADDRESS in .env does not match"):
         tools.testnet.main()
+
+
+@pytest.mark.parametrize(("demo_mode", "dollar"), [(True, "DUSD"), (False, "USDC")])
+def test_the_receiving_account_can_hold_what_is_paid_to_it(
+    monkeypatch, settings, demo_mode, dollar
+):
+    """Without a trustline every payment in EURC would be refused, after the answer."""
+    settings = dataclasses.replace(settings, demo_mode=demo_mode)
+    can_hold = set()
+    monkeypatch.setattr(tools.testnet, "load_settings", lambda: settings)
+    monkeypatch.setattr(tools.testnet, "units_held", lambda *args: 1)
+    monkeypatch.setattr(
+        tools.testnet,
+        "add_trustline",
+        lambda server, settings, holder, asset: can_hold.add((holder.public_key, asset.code)),
+    )
+    tools.testnet.main()
+    receiver = settings.receiver_address
+    assert {(receiver, dollar), (receiver, "EURC")} <= can_hold

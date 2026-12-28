@@ -297,8 +297,8 @@ def test_config_names_the_layer_2_programs_only_in_layer_2():
         "spending_limit_policy",
         "recipient_policy",
     }
-    assert not names & set(public_config(SETTINGS, asset, TOKEN))
+    assert not names & set(public_config(SETTINGS, [asset]))
     layer_2 = dataclasses.replace(SETTINGS, payment_method="smart_account")
-    config = public_config(layer_2, asset, TOKEN)
+    config = public_config(layer_2, [asset])
     assert all(config[name] == getattr(SETTINGS, name) for name in names)
     assert GATEWAY_KEY.secret not in str(config)

@@ -7,6 +7,7 @@ import logging
 import os
 import threading
 import time
+from decimal import Decimal
 from pathlib import Path
 
 import uvicorn
@@ -15,6 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
 from stellar_sdk import Asset, Keypair, SorobanServer
+from stellar_sdk.client.requests_client import RequestsClient
 from stellar_sdk.exceptions import Ed25519SecretSeedInvalidError
 
 from gateway.auth import Auth, iso_time
@@ -32,7 +34,7 @@ from gateway.providers.anthropic_chat import AnthropicProvider
 from gateway.providers.base import Provider
 from gateway.providers.demo import DemoProvider
 from gateway.providers.openai_chat import OpenAIProvider
-from gateway.rates import FixedRates, PriceUnavailable
+from gateway.rates import FixedRates, OracleRates, PriceUnavailable, RateSource
 from gateway.settings import (
     DATA,
     PAYMENT_METHODS,
@@ -49,6 +51,9 @@ log = logging.getLogger("gateway")
 MAX_BODY_BYTES = 16 * 1024
 CLOCK_TOLERANCE_SECONDS = 30
 EXPLORER = "https://stellar.expert/explorer/testnet"
+# Circle's testnet euro: https://developers.circle.com/stablecoins/eurc-contract-addresses
+EURC = Asset("EURC", "GB3Q6QDZYTHWT7E5PVS3W7FUT5GVAFC5KSZFFLPU25GO7VTC3NM2ZTVO")
+PRICE_TIMEOUT_SECONDS = 2
 WEB_FILES = ROOT / "web" / "dist"
 
 
@@ -105,7 +110,7 @@ def public_record(record: BillingRecord) -> dict:
         "asset": record.asset,
         "asset_usd": record.asset_usd,
         "xlm_usd": record.xlm_usd,
-        "rate_time": record.rate_time,
+        "rate_time": iso_time(record.rate_time) if record.rate_time else None,
         "ai_cost": format_units(record.ai_cost_units),
         "network_fee": format_units(record.fee_units),
         "fee_credit": format_units(record.fee_credit_units),
@@ -125,7 +130,8 @@ def create_app(
     chat: ChatService,
     payment: PaymentMethod,
     store: Store,
-    asset: str,
+    assets: list[str],
+    only_dollars_because: str = "",
     public_config: dict,
     demo_fund: DemoFund | None = None,
     linking: Linking | None = None,
@@ -134,6 +140,21 @@ def create_app(
 
     def signed_in_wallet(authorization: str | None = Header(default=None)) -> str:
         return auth.address_for(authorization)
+
+    def offered(asset: str | None) -> str:
+        """The asset to pay in. The first one, our dollar, if the user names none."""
+        if asset is None:
+            return assets[0]
+        if asset not in assets:
+            message = f"The asset must be one of: {', '.join(assets)}. {only_dollars_because}"
+            raise invalid_request(message.strip())
+        return asset
+
+    def asset_header(x_payment_asset: str | None = Header(default=None)) -> str:
+        return offered(x_payment_asset)
+
+    def asset_in_query(asset: str | None = None) -> str:
+        return offered(asset)
 
     @app.get("/healthz")
     def healthz() -> dict:
@@ -157,16 +178,19 @@ def create_app(
 
     @app.post("/v1/chat/completions")
     def completions(
-        user: str = Depends(signed_in_wallet), body: dict = Depends(json_body)
+        user: str = Depends(signed_in_wallet),
+        asset: str = Depends(asset_header),
+        body: dict = Depends(json_body),
     ) -> JSONResponse:
-        reply = chat.complete(user, body)
+        reply = chat.complete(user, body, asset)
         return JSONResponse(reply, headers={"X-Gateway-Request-Id": reply["id"]})
 
     @app.get("/v1/usage")
-    def usage(user: str = Depends(signed_in_wallet)) -> dict:
+    def usage(user: str = Depends(signed_in_wallet), asset: str = Depends(asset_in_query)) -> dict:
+        """Balance, cap and unpaid amount in one asset, and the latest records in every asset."""
         permission = payment.status(user, asset)
         records = store.recent_records(user)
-        unpaid = [record for record in records if record.state == "unpaid"]
+        unpaid = [each for each in records if each.state == "unpaid" and each.asset == asset]
         return {
             "address": user,
             "payer": permission.payer,
@@ -195,11 +219,11 @@ def create_app(
 
         app.mount("/assets", StaticFiles(directory=WEB_FILES / "assets"))
 
-    add_error_handlers(app)
+    add_error_handlers(app, dollar=assets[0])
     return app
 
 
-def add_error_handlers(app: FastAPI) -> None:
+def add_error_handlers(app: FastAPI, dollar: str) -> None:
     def reply(error: GatewayError) -> JSONResponse:
         return JSONResponse(error.body(), error.status, headers=error.headers)
 
@@ -224,7 +248,8 @@ def add_error_handlers(app: FastAPI) -> None:
             GatewayError(
                 503,
                 "price_unavailable",
-                "There is no recent price for this asset. Try again in a few minutes.",
+                "There is no recent price for this asset that we can trust. Nothing was charged "
+                f"for this request. Try again in a few minutes, or pay in {dollar}.",
             )
         )
 
@@ -269,7 +294,33 @@ def build_payment(
     )
 
 
-def public_config(settings: Settings, asset: Asset, contract: str) -> dict:
+def build_rates(
+    settings: Settings, server: SorobanServer, fixed_xlm_usd: Decimal
+) -> tuple[RateSource, str]:
+    """Live prices if we can have them. If not, only dollars can be paid, and the text says why."""
+    fixed = FixedRates(fixed_xlm_usd)
+    if settings.payment_method == "smart_account":
+        return fixed, "With a smart account, only the dollar can be used."
+    # One try, because a user waits. Without a price, a dollar is still a dollar.
+    client = RequestsClient(
+        request_timeout=PRICE_TIMEOUT_SECONDS, post_timeout=PRICE_TIMEOUT_SECONDS, num_retries=0
+    )
+    quick_server = SorobanServer(settings.rpc_url, client)
+    try:
+        live = OracleRates(
+            server,
+            quick_server,
+            settings.network_passphrase,
+            settings.price_max_age_seconds,
+            fixed_xlm_usd,
+        )
+    except PriceUnavailable as error:
+        log.warning("Only dollars can be paid until the next start. No live prices: %s", error)
+        return fixed, "There were no prices for other assets when it started."
+    return live, ""
+
+
+def public_config(settings: Settings, assets: list[Asset]) -> dict:
     """What the page and the demo customer need to know. Nothing here is secret."""
     config = {
         "network_passphrase": settings.network_passphrase,
@@ -279,7 +330,14 @@ def public_config(settings: Settings, asset: Asset, contract: str) -> dict:
         "receiver_address": settings.receiver_address,
         "payment_method": settings.payment_method,
         "demo_mode": settings.demo_mode,
-        "assets": [{"code": asset.code, "contract": contract, "issuer": asset.issuer}],
+        "assets": [
+            {
+                "code": asset.code,
+                "contract": asset.contract_id(settings.network_passphrase),
+                "issuer": asset.issuer,  # None for XLM, which nobody issues
+            }
+            for asset in assets
+        ],
     }
     if settings.payment_method == "smart_account":
         config |= {
@@ -311,19 +369,23 @@ def build_providers(settings: Settings) -> dict[str, Provider]:
 
 def build_app(settings: Settings, server: SorobanServer, folder: Path) -> FastAPI:
     """Put the parts together, and start to finish the payments that the last run left open."""
-    asset = payment_asset(settings)
-    contract = asset.contract_id(settings.network_passphrase)
+    dollar = payment_asset(settings)
+    every_asset = [dollar, EURC, Asset.native()]
+    prices = load_prices(ROOT / "config" / "prices.json")
+    rates, only_dollars_because = build_rates(settings, server, prices.xlm_usd_fixed)
+    offered = [dollar] if only_dollars_because else every_asset
 
     store = Store(folder / "gateway.db")
-    payment = build_payment(settings, server, {asset.code: contract}, store)
+    # Also those that we do not offer now, because a wallet can still owe for an earlier answer.
+    contracts = {each.code: each.contract_id(settings.network_passphrase) for each in every_asset}
+    payment = build_payment(settings, server, contracts, store)
     linking = None
     if isinstance(payment, SmartAccountPayment):
-        linking = Linking(payment, store, settings, asset.code, contract)
+        linking = Linking(payment, store, settings, dollar.code, contracts[dollar.code])
     demo_fund = None
     if settings.demo_mode:
-        demo_fund = DemoFund(settings, contract, INCLUSION_FEE_STROOPS)
-    prices = load_prices(ROOT / "config" / "prices.json")
-    billing = Billing(prices, FixedRates(prices.xlm_usd_fixed), payment, store, asset.code)
+        demo_fund = DemoFund(settings, contracts[dollar.code], INCLUSION_FEE_STROOPS)
+    billing = Billing(prices, rates, payment, store)
     chat = ChatService(billing, store, build_providers(settings))
     threading.Thread(target=chat.recover, daemon=True).start()
 
@@ -332,8 +394,9 @@ def build_app(settings: Settings, server: SorobanServer, folder: Path) -> FastAP
         chat=chat,
         payment=payment,
         store=store,
-        asset=asset.code,
-        public_config=public_config(settings, asset, contract),
+        assets=[asset.code for asset in offered],
+        only_dollars_because=only_dollars_because,
+        public_config=public_config(settings, offered),
         demo_fund=demo_fund,
         linking=linking,
     )

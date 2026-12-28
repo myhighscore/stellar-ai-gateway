@@ -22,7 +22,7 @@ from stellar_sdk import (
 from stellar_sdk.exceptions import AccountNotFoundException
 from stellar_sdk.soroban_rpc import GetTransactionStatus
 
-from gateway.main import require_right_clock, require_testnet
+from gateway.main import EURC, require_right_clock, require_testnet
 from gateway.patient_client import PatientClient
 from gateway.payments.allowance import INCLUSION_FEE_STROOPS
 from gateway.plain_errors import no_answer, plain_errors
@@ -71,6 +71,7 @@ def main() -> None:
 
     fund_with_xlm(server, settings, gateway.public_key, "gateway account")
     fund_with_xlm(server, settings, receiver.public_key, "receiving account")
+    add_trustline(server, settings, receiver, EURC)  # XLM needs none
     if not settings.demo_mode:
         add_trustline(server, settings, receiver, Asset("USDC", settings.usdc_issuer))
         return

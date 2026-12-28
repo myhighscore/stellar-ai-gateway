@@ -50,12 +50,17 @@ class RateSource(Protocol):
 
 
 class FixedRates:
-    """One test dollar is one dollar, and the XLM price comes from config/prices.json."""
+    """One test dollar is one dollar, and the XLM price comes from config/prices.json.
+
+    It has no price for anything that is not a dollar.
+    """
 
     def __init__(self, xlm_usd: Decimal):
         self._rate = Rate(asset_usd=Decimal(1), xlm_usd=xlm_usd, published_at=None)
 
     def get(self, asset: str) -> Rate:
+        if asset not in DOLLARS:
+            raise PriceUnavailable(f"no fixed price for {asset}")
         return self._rate
 
 
@@ -71,18 +76,20 @@ class OracleRates:
     def __init__(
         self,
         server: SorobanServer,
+        quick_server: SorobanServer,
         network_passphrase: str,
         max_age_seconds: int,
         fixed_xlm_usd: Decimal,
     ):
         """May raise PriceUnavailable, because it asks Reflector how to read its prices."""
-        self._server = server
+        self._server = server  # at the start there is time to ask a busy server again
         self._passphrase = network_passphrase
         self._max_age_seconds = max_age_seconds
         self._fixed = FixedRates(fixed_xlm_usd)
         if self._read(REFLECTOR, "base") != ["Other", "USD"]:
-            raise SystemExit("Refusing to start: Reflector's prices are not in US dollars.")
+            raise PriceUnavailable("Reflector's prices are not in US dollars")
         self._reflector_decimals = self._read(REFLECTOR, "decimals")
+        self._server = quick_server  # from now on a user is waiting
 
     def get(self, asset: str) -> Rate:
         if asset in DOLLARS:

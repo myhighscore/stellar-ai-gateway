@@ -17,6 +17,7 @@ from gateway.settings import ROOT
 from gateway.store import Store
 
 ASSET = "DUSD"
+ASSETS = [ASSET, "EURC", "XLM"]
 
 
 class FakeProvider:
@@ -42,6 +43,7 @@ class Gateway:
         self.db_path = db_path
         self.payment = FakePayment()
         self.provider = FakeProvider()
+        self.rates = FixedRates(Decimal("0.118"))
         self.linking = None  # only the Layer 2 tests set this
         self.start()
 
@@ -49,15 +51,14 @@ class Gateway:
         """Build everything again on the same database, as a restart does."""
         self.store = Store(self.db_path)
         prices = load_prices(ROOT / "config" / "prices.json")
-        rates = FixedRates(Decimal("0.118"))
-        self.billing = Billing(prices, rates, self.payment, self.store, ASSET)
+        self.billing = Billing(prices, self.rates, self.payment, self.store)
         self.chat = ChatService(self.billing, self.store, {"demo": self.provider})
         app = create_app(
             auth=Auth(self.store),
             chat=self.chat,
             payment=self.payment,
             store=self.store,
-            asset=ASSET,
+            assets=ASSETS,
             public_config={"payment_method": "allowance"},
             linking=self.linking,
         )
@@ -69,14 +70,17 @@ class Gateway:
         body = {"challenge_id": challenge["challenge_id"], "signature": signature}
         return self.http.post("/auth/token", json=body).json()["token"]
 
-    def ask(self, token: str, content: str = "Hello", **fields):
+    def ask(self, token: str, content: str = "Hello", asset: str | None = None, **fields):
         body = {"model": "demo-model", "messages": [{"role": "user", "content": content}]}
         headers = {"Authorization": f"Bearer {token}"}
+        if asset:
+            headers["X-Payment-Asset"] = asset
         return self.http.post("/v1/chat/completions", json=body | fields, headers=headers)
 
-    def usage(self, token: str) -> dict:
+    def usage(self, token: str, asset: str | None = None) -> dict:
         headers = {"Authorization": f"Bearer {token}"}
-        return self.http.get("/v1/usage", headers=headers).json()
+        params = {"asset": asset} if asset else None
+        return self.http.get("/v1/usage", params=params, headers=headers).json()
 
     def records(self, key: Keypair):
         return self.store.recent_records(key.public_key)

@@ -1,56 +1,15 @@
-"""A-L3: prices from Stellar. FakeFeeds takes the place of Stellar's server and both price feeds."""
+"""A-L3: prices from Stellar."""
 
 import time
 from decimal import Decimal
-from types import SimpleNamespace
 
 import pytest
-from fake_rpc import PASSPHRASE, read_call
-from stellar_sdk import scval
-from stellar_sdk.exceptions import ConnectionError as StellarConnectionError
 
-from gateway.rates import OracleRates, PriceUnavailable, Rate
+from gateway.rates import FixedRates, OracleRates, PriceUnavailable, Rate
+from tests.fake_rpc import NOW, PASSPHRASE, FakeFeeds
 
-NOW = 1_798_495_562
 FIXED_XLM = Decimal("0.118")
 ONE_DOLLAR = Decimal(1)
-
-
-class FakeFeeds:
-    """Reflector's prices for XLM and EURC, and RedStone's for XLM."""
-
-    def __init__(self):
-        self.reachable = True
-        self.base = "USD"
-        self.decimals = 14
-        self.reflector = {"XLM": ("0.1158", NOW - 200), "EURC": ("1.16", NOW - 200)}
-        self.redstone = ("0.1158", NOW - 7200)  # None: its contract refuses to answer
-
-    def simulate_transaction(self, envelope):
-        if not self.reachable:
-            raise StellarConnectionError("offline")
-        function, args = read_call(envelope)
-        error, answer = None, scval.to_void()
-        if function == "base":
-            answer = scval.to_enum("Other", scval.to_symbol(self.base))
-        elif function == "decimals":
-            answer = scval.to_uint32(self.decimals)
-        elif function == "lastprice" and args[0][1] in self.reflector:
-            usd, published_at = self.reflector[args[0][1]]
-            answer = price_data(usd, self.decimals, timestamp=published_at)
-        elif function == "read_price_data_for_feed" and self.redstone is None:
-            error = "HostError: Error(Context, InvalidAction)"
-        elif function == "read_price_data_for_feed":
-            usd, signed_at = self.redstone
-            answer = price_data(usd, 8, package_timestamp=signed_at * 1000)
-        return SimpleNamespace(error=error, results=[SimpleNamespace(xdr=answer.to_xdr())])
-
-
-def price_data(usd: str, decimals: int, **published_at: int):
-    price = {"price": scval.to_int128(int(Decimal(usd) * 10**decimals))}
-    return scval.to_struct(
-        price | {name: scval.to_uint64(value) for name, value in published_at.items()}
-    )
 
 
 @pytest.fixture
@@ -60,7 +19,7 @@ def feeds(monkeypatch):
 
 
 def rates_from(feeds: FakeFeeds) -> OracleRates:
-    return OracleRates(feeds, PASSPHRASE, 900, FIXED_XLM)
+    return OracleRates(feeds, feeds, PASSPHRASE, 900, FIXED_XLM)
 
 
 def test_each_asset_has_its_own_price(feeds):
@@ -148,5 +107,19 @@ def test_the_number_of_decimals_comes_from_the_feed(feeds, decimals):  # A-L3-8
 
 def test_a_feed_that_is_not_in_dollars_is_refused_at_the_start(feeds):
     feeds.base = "EUR"
-    with pytest.raises(SystemExit, match="not in US dollars"):
+    with pytest.raises(PriceUnavailable, match="not in US dollars"):
         rates_from(feeds)
+
+
+def test_only_the_start_waits_for_a_busy_server(feeds):
+    """Afterwards a user waits for each price, so the server without retries is asked."""
+    patient, quick = FakeFeeds(), FakeFeeds()
+    rates = OracleRates(patient, quick, PASSPHRASE, 900, FIXED_XLM)
+    patient.reachable = False
+    assert rates.get("XLM").published_at == NOW - 200
+
+
+@pytest.mark.parametrize("asset", ["XLM", "EURC"])
+def test_the_fixed_rates_never_call_another_asset_a_dollar(asset):
+    with pytest.raises(PriceUnavailable):
+        FixedRates(FIXED_XLM).get(asset)

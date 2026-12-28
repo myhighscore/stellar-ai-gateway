@@ -5,7 +5,7 @@ import threading
 import time
 from dataclasses import dataclass
 
-from gateway.billing import Billing, payment_pending
+from gateway.billing import Billing, Cover, payment_pending
 from gateway.errors import GatewayError, invalid_request
 from gateway.payments.base import PaymentUnavailable
 from gateway.providers.base import Provider, ProviderError
@@ -55,7 +55,8 @@ class ChatService:
             if price.provider in self._providers
         ]
 
-    def complete(self, user: str, body: dict) -> dict:
+    def complete(self, user: str, body: dict, asset: str) -> dict:
+        """Answer one request. It is paid in this asset, which main.py has checked."""
         request = self._parse(body)
         # One request per wallet at a time, held until its payment is finished. This is why
         # a wallet can never owe for more than one answer.
@@ -63,12 +64,12 @@ class ChatService:
         charge_has_lock = False
         try:
             self._billing.collect_debts(user, WAIT_FOR_LAST_CHARGE_SECONDS)
-            payer = self._billing.require_cover(
-                user, request.model, request.messages, request.max_output_tokens
+            cover = self._billing.require_cover(
+                user, asset, request.model, request.messages, request.max_output_tokens
             )
-            completion = self._call_model(user, payer, request)
+            completion = self._call_model(user, cover, request)
             record = self._billing.record_answer(
-                user, payer, request.model, request.messages, completion
+                user, cover, request.model, request.messages, completion
             )
             # The payment runs in its own thread, so the user does not wait for Stellar and
             # it happens even if their app disconnects. If we crash, recover() finishes it.
@@ -116,7 +117,7 @@ class ChatService:
                 except Exception:
                     log.exception("could not recover the payments of one wallet")
 
-    def _call_model(self, user: str, payer: str, request: ChatRequest):
+    def _call_model(self, user: str, cover: Cover, request: ChatRequest):
         provider = self._providers[self._billing.prices.models[request.model].provider]
         started = time.monotonic()
         try:
@@ -128,7 +129,7 @@ class ChatService:
                 time.monotonic() - started,
                 error,
             )
-            self._billing.record_failure(user, payer, request.model)
+            self._billing.record_failure(user, cover, request.model)
             raise GatewayError(
                 502,
                 "provider_error",

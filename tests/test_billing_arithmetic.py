@@ -6,6 +6,7 @@ from decimal import Decimal
 import pytest
 
 from gateway.billing import (
+    Cover,
     ModelPrice,
     ai_cost_units,
     fee_credit_units,
@@ -16,6 +17,7 @@ from gateway.billing import (
 from gateway.providers.base import Completion, Usage
 from gateway.rates import Rate
 from gateway.settings import ROOT
+from tests.conftest import ASSET
 
 PRICE = ModelPrice("demo", Decimal("0.10"), Decimal("0.01"), Decimal("0.50"))
 RATE = Rate(asset_usd=Decimal(1), xlm_usd=Decimal("0.118"), published_at=None)
@@ -68,8 +70,9 @@ def answer_with(gateway, wallet, usage=Usage(500, 0, 300)):
     """Bill one answer directly, without the HTTP layer."""
     user = wallet.public_key
     messages = [{"role": "user", "content": "x" * 500}]
+    cover = Cover(user, ASSET, RATE)
     record = gateway.billing.record_answer(
-        user, user, "demo-model", messages, Completion("Hello", "stop", usage)
+        user, cover, "demo-model", messages, Completion("Hello", "stop", usage)
     )
     return gateway.billing.settle(record.id)
 

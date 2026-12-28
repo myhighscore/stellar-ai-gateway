@@ -5,6 +5,7 @@ keep a balance and a cap.
 """
 
 import time
+from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -21,6 +22,7 @@ RESOURCE_FEE = 13_039  # what the SDK adds to our offer after the simulation
 FEE_CHARGED = 21_000
 PASSPHRASE = Network.TESTNET_NETWORK_PASSPHRASE
 LATEST_LEDGER = 6_500_000
+NOW = 1_798_495_562  # the tests of prices stop the clock here
 
 
 def contract_address(name: str) -> str:
@@ -49,6 +51,7 @@ class FakeRpc:
         self.lost_sends = []  # what the next sends give, an answer or an error. None arrives
         self.fails_on_ledger = False  # although the simulation went well
         self.gateway_has_xlm = True
+        self.account = {}  # what the user's account has apart from the balance
         self.now = int(time.time())
         self.oldest = self.now - 7 * 24 * 3600
         self.sent = []  # every transaction we were sent, also those that got lost
@@ -65,6 +68,14 @@ class FakeRpc:
         units = self.balance if function == "balance" else self.allowance
         result = SimpleNamespace(xdr=scval.to_int128(units).to_xdr())
         return SimpleNamespace(error=self.read_error, results=[result])
+
+    def get_ledger_entries(self, keys):
+        """The user's own account, which holds the balance in XLM."""
+        self._require_reachable()
+        if self.account is None:
+            return SimpleNamespace(entries=[])
+        entry = account_entry(keys[0].account.account_id, self.balance, **self.account)
+        return SimpleNamespace(entries=[SimpleNamespace(xdr=entry.to_xdr())])
 
     def load_account(self, address):
         self._require_reachable()
@@ -117,6 +128,58 @@ class FakeRpc:
     def _require_reachable(self):
         if not self.reachable:
             raise StellarConnectionError("offline")
+
+
+class FakeFeeds:
+    """Reflector's prices for XLM and EURC, and RedStone's for XLM."""
+
+    def __init__(self):
+        self.reachable = True
+        self.base = "USD"
+        self.decimals = 14
+        self.reflector = {"XLM": ("0.1158", NOW - 200), "EURC": ("1.16", NOW - 200)}
+        self.redstone = ("0.1158", NOW - 7200)  # None: its contract refuses to answer
+
+    def simulate_transaction(self, envelope):
+        if not self.reachable:
+            raise StellarConnectionError("offline")
+        function, args = read_call(envelope)
+        error, answer = None, scval.to_void()
+        if function == "base":
+            answer = scval.to_enum("Other", scval.to_symbol(self.base))
+        elif function == "decimals":
+            answer = scval.to_uint32(self.decimals)
+        elif function == "lastprice" and args[0][1] in self.reflector:
+            usd, published_at = self.reflector[args[0][1]]
+            answer = price_data(usd, self.decimals, timestamp=published_at)
+        elif function == "read_price_data_for_feed" and self.redstone is None:
+            error = "HostError: Error(Context, InvalidAction)"
+        elif function == "read_price_data_for_feed":
+            usd, signed_at = self.redstone
+            answer = price_data(usd, 8, package_timestamp=signed_at * 1000)
+        return SimpleNamespace(error=error, results=[SimpleNamespace(xdr=answer.to_xdr())])
+
+
+class RpcWithFeeds(FakeRpc):
+    """A Layer 1 user, and the two price feeds."""
+
+    def __init__(self):
+        super().__init__()
+        self.allowance = 10_000_000  # an answer in XLM needs more than 0.1
+        self.feeds = FakeFeeds()
+
+    def simulate_transaction(self, envelope):
+        function, _ = read_call(envelope)
+        if function in ("balance", "allowance"):
+            return super().simulate_transaction(envelope)
+        return self.feeds.simulate_transaction(envelope)
+
+
+def price_data(usd: str, decimals: int, **published_at: int):
+    price = {"price": scval.to_int128(int(Decimal(usd) * 10**decimals))}
+    return scval.to_struct(
+        price | {name: scval.to_uint64(value) for name, value in published_at.items()}
+    )
 
 
 class SmartAccountRpc(FakeRpc):
@@ -212,6 +275,38 @@ class SmartAccountRpc(FakeRpc):
                 "spending_limit": scval.to_int128(self.allowance),
             }
         )
+
+
+def account_entry(
+    account_id, balance, subentries=0, sponsoring=0, sponsored=0, in_offers=None
+) -> xdr.LedgerEntryData:
+    """An account on the ledger. in_offers=None: an old one, without the two later parts."""
+    ext = xdr.AccountEntryExt(0)
+    if in_offers is not None:
+        second = xdr.AccountEntryExtensionV2(
+            num_sponsored=xdr.Uint32(sponsored),
+            num_sponsoring=xdr.Uint32(sponsoring),
+            signer_sponsoring_i_ds=[],
+            ext=xdr.AccountEntryExtensionV2Ext(0),
+        )
+        first = xdr.AccountEntryExtensionV1(
+            liabilities=xdr.Liabilities(buying=xdr.Int64(77), selling=xdr.Int64(in_offers)),
+            ext=xdr.AccountEntryExtensionV1Ext(2, v2=second),
+        )
+        ext = xdr.AccountEntryExt(1, v1=first)
+    account = xdr.AccountEntry(
+        account_id=account_id,
+        balance=xdr.Int64(balance),
+        seq_num=xdr.SequenceNumber(xdr.Int64(1)),
+        num_sub_entries=xdr.Uint32(subentries),
+        inflation_dest=None,
+        flags=xdr.Uint32(0),
+        home_domain=xdr.String32(b""),
+        thresholds=xdr.Thresholds(b"\x01\x00\x00\x00"),
+        signers=[],
+        ext=ext,
+    )
+    return xdr.LedgerEntryData(xdr.LedgerEntryType.ACCOUNT, account=account)
 
 
 def addresses(*each: str) -> xdr.SCVal:

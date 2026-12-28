@@ -40,6 +40,10 @@ SEND_AGAIN_SECONDS = 5
 INCLUSION_FEE_STROOPS = 10_000
 MAX_FEE_STROOPS = 1_000_000  # 0.1 XLM
 
+# An account must keep this much XLM, twice for itself and once for each thing it holds or pays for.
+# https://developers.stellar.org/docs/learn/fundamentals/lumens#minimum-balance
+BASE_RESERVE_STROOPS = 5_000_000  # 0.5 XLM
+
 # Token contract errors that mean "nothing available", not "broken".
 NO_ACCOUNT = "contract_error_6"
 NO_TRUSTLINE = "contract_error_13"
@@ -65,9 +69,13 @@ class AllowancePayment:
     def status(self, user: str, asset: str) -> PermissionStatus:
         owner = scval.to_address(user)
         spender = scval.to_address(self._key.public_key)
+        if asset == "XLM":
+            balance = self._spendable_xlm(user)
+        else:
+            balance = self._read_amount(asset, "balance", [owner])
         return PermissionStatus(
             payer=user,
-            balance=self._read_amount(asset, "balance", [owner]),
+            balance=balance,
             cap_remaining=self._read_amount(asset, "allowance", [owner, spender]),
             expires_ledger=None,  # the token interface has no call that returns it
         )
@@ -148,6 +156,27 @@ class AllowancePayment:
                         log.warning("Stellar refused a payment by the gateway's account: %s", code)
                     return result
                 time.sleep(1)
+
+    def _spendable_xlm(self, user: str) -> int:
+        """XLM without the part that the account must keep, which the token contract counts too."""
+        account_id = Keypair.from_public_key(user).xdr_account_id()
+        key = xdr.LedgerKey(xdr.LedgerEntryType.ACCOUNT, account=xdr.LedgerKeyAccount(account_id))
+        try:
+            entries = self._server.get_ledger_entries([key]).entries
+        except SdkError as error:
+            raise PaymentUnavailable from error
+        if not entries:  # this wallet has never held any XLM
+            return 0
+        account = xdr.LedgerEntryData.from_xdr(entries[0].xdr).account
+        reserves = 2 + account.num_sub_entries.uint32
+        in_open_offers = 0
+        extra = account.ext.v1  # only there if the account has ever needed it
+        if extra:
+            in_open_offers = extra.liabilities.selling.int64
+        if extra and extra.ext.v2:  # reserves that this account pays for others, or they for it
+            reserves += extra.ext.v2.num_sponsoring.uint32 - extra.ext.v2.num_sponsored.uint32
+        kept = reserves * BASE_RESERVE_STROOPS + in_open_offers
+        return max(account.balance.int64 - kept, 0)
 
     def _read_amount(self, asset: str, function: str, args: list[xdr.SCVal]) -> int:
         """Call a read-only function by simulating it. Nothing is sent and it is free."""

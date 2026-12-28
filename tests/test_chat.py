@@ -11,6 +11,7 @@ from gateway.chat import MAX_WAITING
 from gateway.payments.base import ChargeResult, PaymentUnavailable
 from gateway.payments.fake import VALID_UNTIL, SimulatedCrash
 from gateway.providers.base import ProviderError
+from tests.conftest import ASSET
 
 WORST_CASE_500_BYTES = 121_140
 OWED = "0.0002000 DUSD plus a network fee of up to 0.0118000."  # for one answer
@@ -81,6 +82,7 @@ def test_crash_before_the_record_is_saved(gateway, wallet, token, monkeypatch): 
         gateway.chat.complete(
             wallet.public_key,
             {"model": "demo-model", "messages": [{"role": "user", "content": "Hello"}]},
+            ASSET,
         )
     gateway.start()
     gateway.chat.recover()

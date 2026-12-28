@@ -20,7 +20,7 @@ from gateway.payments.base import (
     PaymentUnavailable,
 )
 from gateway.providers.base import Completion, Usage
-from gateway.rates import Rate, RateSource
+from gateway.rates import DOLLARS, PriceUnavailable, Rate, RateSource
 from gateway.store import BillingRecord, Store
 
 log = logging.getLogger("gateway")
@@ -31,6 +31,9 @@ TOKENS_PER_PRICE = 1_000_000  # prices are dollars per million tokens
 # Room for the formatting tokens a provider adds around each message and around the prompt.
 HIDDEN_TOKENS_PER_MESSAGE = 16
 HIDDEN_TOKENS_PER_REQUEST = 64
+
+# The highest cost in EURC or XLM is 5% higher, because the price can move before the charge.
+PRICE_MOVEMENT = Decimal("1.05")
 
 
 @dataclass(frozen=True)
@@ -46,6 +49,15 @@ class PriceTable:
     version: str
     xlm_usd_fixed: Decimal
     models: dict[str, ModelPrice]
+
+
+@dataclass(frozen=True)
+class Cover:
+    """What was agreed when a request was accepted: who pays, in which asset, at which price."""
+
+    payer: str
+    asset: str
+    rate: Rate
 
 
 def load_prices(path: Path) -> PriceTable:
@@ -105,27 +117,29 @@ class Billing:
         rates: RateSource,
         payment: PaymentMethod,
         store: Store,
-        asset: str,
     ):
         self.prices = prices
-        self.asset = asset
         self._rates = rates
         self._payment = payment
         self._store = store
 
     def require_cover(
-        self, user: str, model: str, messages: list[dict], max_output_tokens: int
-    ) -> str:
-        """Refuse unless balance and cap cover the highest possible cost. Returns the payer."""
-        rate = self._rates.get(self.asset)
+        self, user: str, asset: str, model: str, messages: list[dict], max_output_tokens: int
+    ) -> Cover:
+        """Refuse unless balance and cap cover the highest possible cost."""
+        rate = self._rates.get(asset)
         most_tokens = Usage(max_input_tokens(messages), 0, max_output_tokens)
         highest_fee = fee_units(self._payment.max_fee_stroops(), rate)
         worst_case = ai_cost_units(self.prices.models[model], most_tokens, rate) + highest_fee
-        permission = self._payment.status(user, self.asset)
+        if asset not in DOLLARS:
+            worst_case = _round(worst_case * PRICE_MOVEMENT, ROUND_CEILING)
+        permission = self._payment.status(user, asset)
         could_cost = (
-            f"this request could cost up to {format_units(worst_case)} {self.asset}, "
+            f"this request could cost up to {format_units(worst_case)} {asset}, "
             f"of which {format_units(highest_fee)} is the network fee"
         )
+        if asset not in DOLLARS:
+            could_cost += ", with 5% added in case the price moves"
         if permission.cap_remaining == 0:  # missing, expired, cancelled or used up
             raise GatewayError(
                 402,
@@ -146,41 +160,47 @@ class Billing:
                 402,
                 "insufficient_balance",
                 f"Your account {payer} holds {format_units(permission.balance)} and {could_cost}. "
-                f"Add {self.asset} to this account. A shorter answer lowers only the rest.",
+                f"Add {asset} to this account. A shorter answer lowers only the rest.",
             )
-        return permission.payer
+        return Cover(permission.payer, asset, rate)
 
     def record_answer(
-        self, user: str, payer: str, model: str, messages: list[dict], completion: Completion
+        self, user: str, cover: Cover, model: str, messages: list[dict], completion: Completion
     ) -> BillingRecord:
-        """Save what is owed. This must happen before the answer is returned."""
+        """Save what is owed, and at which price. This must happen before the answer is returned."""
         usage = completion.usage
         if usage.input_tokens > max_input_tokens(messages):
             log.warning("model=%s used more input tokens than our upper limit", model)
-        rate = self._rates.get(self.asset)
-        cost = ai_cost_units(self.prices.models[model], usage, rate)
+        cost = ai_cost_units(self.prices.models[model], usage, cover.rate)
         return self._add_record(
-            user, payer, model, usage, state="answered", ai_cost_units=cost, total_units=cost
+            user,
+            cover,
+            model,
+            usage,
+            state="answered",
+            ai_cost_units=cost,
+            total_units=cost,
+            **_rate_columns(cover.rate),
         )
 
-    def record_failure(self, user: str, payer: str, model: str) -> None:
-        self._add_record(user, payer, model, Usage(0, 0, 0), state="failed", error="provider_error")
+    def record_failure(self, user: str, cover: Cover, model: str) -> None:
+        self._add_record(user, cover, model, Usage(0, 0, 0), state="failed", error="provider_error")
 
     def _add_record(
-        self, user: str, payer: str, model: str, usage: Usage, **amounts
+        self, user: str, cover: Cover, model: str, usage: Usage, **amounts
     ) -> BillingRecord:
         record = BillingRecord(
             id="req_" + secrets.token_hex(12),
             created_at=int(time.time()),
             address=user,
-            payer=payer,
+            payer=cover.payer,
             model=model,
             simulated=self.prices.models[model].provider == "demo",
             input_tokens=usage.input_tokens,
             cached_input_tokens=usage.cached_input_tokens,
             output_tokens=usage.output_tokens,
             price_version=self.prices.version,
-            asset=self.asset,
+            asset=cover.asset,
             **amounts,
         )
         self._store.add_record(record)
@@ -218,7 +238,7 @@ class Billing:
 
     def _still_unpaid(self, record: BillingRecord) -> GatewayError:
         """Say what is owed and what helps. Each try sets the fee anew, so we name its limit."""
-        highest_fee = fee_units(self._payment.max_fee_stroops(), self._rates.get(record.asset))
+        highest_fee = fee_units(self._payment.max_fee_stroops(), self._rate_for(record))
         owed = (
             f"{format_units(record.ai_cost_units)} {record.asset} "
             f"plus a network fee of up to {format_units(highest_fee)}"
@@ -235,12 +255,28 @@ class Billing:
             )
         return GatewayError(402, "unpaid_balance", f"{message} It will be collected first.")
 
-    def _charge(self, record: BillingRecord) -> BillingRecord:
-        rate = self._rates.get(record.asset)
+    def _rate_for(self, record: BillingRecord) -> Rate:
+        """The price now, or the one saved with the answer if there is none that we may use."""
+        # EURC and XLM are priced again from the tokens. A new price table must not change that.
+        if record.asset not in DOLLARS and record.price_version != self.prices.version:
+            return _saved_rate(record)
         try:
-            estimate = self._payment.estimate_fee(
-                record.address, record.ai_cost_units, record.asset
-            )
+            return self._rates.get(record.asset)
+        except PriceUnavailable:
+            return _saved_rate(record)
+
+    def _ai_cost_now(self, record: BillingRecord, rate: Rate) -> int:
+        """What the answer costs at this rate. In dollars, and at the saved rate, that is known."""
+        if record.asset in DOLLARS or rate == _saved_rate(record):
+            return record.ai_cost_units
+        usage = Usage(record.input_tokens, record.cached_input_tokens, record.output_tokens)
+        return ai_cost_units(self.prices.models[record.model], usage, rate)
+
+    def _charge(self, record: BillingRecord) -> BillingRecord:
+        rate = self._rate_for(record)
+        ai_cost = self._ai_cost_now(record, rate)
+        try:
+            estimate = self._payment.estimate_fee(record.address, ai_cost, record.asset)
         except PaymentRefused as refusal:
             return self._save_unpaid(record, refusal.code)
         except PaymentUnavailable:
@@ -249,12 +285,11 @@ class Billing:
         charged_fee = min(estimate, self._payment.max_fee_stroops())
         gross_fee = fee_units(charged_fee, rate)
         credit = min(self._store.fee_credit(record.address, record.asset), gross_fee)
-        total = record.ai_cost_units + gross_fee - credit
+        total = ai_cost + gross_fee - credit
         self._store.update_record(
             record.id,
-            asset_usd=str(rate.asset_usd),
-            xlm_usd=str(rate.xlm_usd),
-            rate_time=rate.published_at,
+            **_rate_columns(rate),
+            ai_cost_units=ai_cost,
             fee_estimate_stroops=estimate,
             fee_credit_units=credit,
             fee_units=gross_fee - credit,
@@ -275,9 +310,8 @@ class Billing:
         if result.status == "failed":
             return self._save_unpaid(record, result.error, result.tx_hash)
         if result.status == "paid":
-            rate = Rate(Decimal(record.asset_usd), Decimal(record.xlm_usd), record.rate_time)
             charged_fee = min(record.fee_estimate_stroops, self._payment.max_fee_stroops())
-            new_credit = fee_credit_units(charged_fee, result.fee_stroops, rate)
+            new_credit = fee_credit_units(charged_fee, result.fee_stroops, _saved_rate(record))
             self._store.mark_paid(record, result.fee_stroops, new_credit)
         record = self._store.record(record.id)
         log.info("request=%s state=%s tx=%s", record.id, record.state, record.tx_hash)
@@ -289,6 +323,18 @@ class Billing:
         self._store.update_record(record.id, state="unpaid", error=error, tx_hash=tx_hash)
         log.info("request=%s state=unpaid reason=%s", record.id, error)
         return self._store.record(record.id)
+
+
+def _rate_columns(rate: Rate) -> dict:
+    return {
+        "asset_usd": str(rate.asset_usd),
+        "xlm_usd": str(rate.xlm_usd),
+        "rate_time": rate.published_at,
+    }
+
+
+def _saved_rate(record: BillingRecord) -> Rate:
+    return Rate(Decimal(record.asset_usd), Decimal(record.xlm_usd), record.rate_time)
 
 
 def payment_pending() -> GatewayError:
