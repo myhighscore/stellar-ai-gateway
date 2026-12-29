@@ -40,7 +40,7 @@ The first run takes one to three minutes. A simulated customer signs in, sets a 
 
 *Testnet, 29 December 2026, 01:08 UTC. Simulated: the model's answer and DUSD, our test dollar. Real: the payments in [XLM](https://stellar.expert/explorer/testnet/tx/ed28ef978c890848d51d7efe5decc6017a8f6be289df1b77571382e57eb2b609) and [DUSD](https://stellar.expert/explorer/testnet/tx/7e1080745d2c91120c0ef16c9d949e8926701ed781d5b89c27ea9fe9e039bf59).*
 
-`python3 demo.py --test` runs the 398 automated tests.
+`python3 demo.py --test` runs the 429 automated tests.
 
 `demo.py` writes `.env` with new testnet keys. You can change:
 
@@ -49,13 +49,11 @@ The first run takes one to three minutes. A simulated customer signs in, sets a 
 | `PAYMENT_METHOD` | `allowance` | Or `smart_account` |
 | `OPENAI_API_KEY` | `your-openai-key` | Optional, adds `gpt-6-luna` |
 | `ANTHROPIC_API_KEY` | `your-anthropic-key` | Optional, adds `claude-haiku-5-5` |
-| `DEMO_MODE` | `true` | `true`: DUSD, our test dollar. `false`: Circle's testnet USDC |
-| `PRICE_MAX_AGE_SECONDS` | `900` | An older price for XLM or EURC is refused |
-| `PORT` | `8000` | Port on this computer |
+| `ANSWERS_PER_PAYMENT` | `1` | Answers of a wallet that one payment covers, 1 to 20 |
+
+[All settings](docs/DETAILS.md#settings).
 
 **Limits of the API.** Text only: streaming, tools, images and options such as `temperature` are refused. At most 1,024 output tokens an answer, and 16 KB a request. One request of a wallet is answered at a time, and up to three wait.
-
-[docs/DETAILS.md](docs/DETAILS.md) has more commands, the page with your own passkey, troubleshooting and use from your own code.
 
 ## What each layer does
 
@@ -88,12 +86,22 @@ In all three, the gateway checks your limit before it calls a model.
 ## What is unfinished, mocked or untested
 
 **Costs and trust**
-- **The network fee is a large part of every bill** at today's model prices and limits. The largest answer the gateway allows from `claude-haiku-5-5`, 1,024 output tokens, costs about 0.0005 dollars of AI. The network fee charged for a first Layer 1 payment was about 0.0003 dollars, and for a first Layer 2 payment about 0.0116. The design fits larger answers, or several answers per payment, which is [proposed, not built](DECISIONS.md#proposed-not-built). [Arithmetic](docs/DETAILS.md#what-a-request-costs).
-- **We charge the highest possible fee, up to 0.1 XLM, and credit the difference to your next charge.** If you leave, you lose that credit: 0.0012 test dollars after the first Layer 2 payment above. So "no deposit" is not wholly exact.
+
+**The network fee is a large part of every bill.** Five short answers, 0.0001127 DUSD of AI together, on testnet on 29 December 2026:
+
+| | Network fee, five payments | one payment | User paid, five payments | one payment |
+|---|---|---|---|---|
+| Layer 1 | 46,665 stroops ([first](https://stellar.expert/explorer/testnet/tx/6d312f4ad03d07a94bcdca4c8a1c779d9733fa9e00c638bac08816e766873599)) | 9,333 ([b3c33517…](https://stellar.expert/explorer/testnet/tx/b3c33517ff0b68c67d1a367586068849161d2d6fda01a5247362f2aaf65d8b1a)) | 0.0008387 DUSD | 0.0003975 |
+| Layer 2, new account | 1,191,543 ([first](https://stellar.expert/explorer/testnet/tx/d0ab786a160f226b724b6b4400431ed6cafe46f71f55359ceabd0d132f854af7)) | 896,945 ([a135c7f8…](https://stellar.expert/explorer/testnet/tx/a135c7f84c32cdb22d760e37f5219ff4913f36c26e0fbb838ee259ab228f925c)) | 0.0144548 | 0.0119127 |
+| Layer 2, account used before | 369,091 ([first](https://stellar.expert/explorer/testnet/tx/16b97d7f79e86f3fa23bc552302c4737f82fdb5290a33b04f158193a23bbd8f1)) | 73,591 ([f19c6544…](https://stellar.expert/explorer/testnet/tx/f19c6544d37726bffbd89a32b8da39cac437faebed1660affab839506d049912)) | 0.0044686 | 0.0001127 |
+
+A new smart account's first payment costs about 0.09 XLM (896,945 stroops) whatever it carries. So one payment for five saves 25% of the network fee there, and four fifths on an account used before. In the last cell an earlier fee credit covered the fee. The default is one payment per answer; with N answers per payment, a user can take up to N answers per asset without paying. [Arithmetic](docs/DETAILS.md#what-a-request-costs).
+
+- **We charge the highest possible fee, up to 0.1 XLM, and credit the difference to your next charge.** If you leave, you lose that credit: 0.0012 test dollars after a first Layer 2 payment. So "no deposit" is not wholly exact.
 - **You trust us** for the token counts and an honest page. In Layer 1, whoever steals the gateway's key could send what is left of each allowance anywhere.
 - **The contracts are [unaudited](https://github.com/stellar/smart-account-kit/blob/main/SECURITY.md)** in these versions.
 - **Reselling model access** is forbidden without approval by [Anthropic](https://www.anthropic.com/legal/commercial-terms?facet2=pdf), and [OpenAI](https://openai.com/policies/business-terms) forbids reselling access to an account. A real service would need an agreement with each AI company, or serve models that it hosts itself. This project has neither.
-- **One answer per wallet can stay unpaid,** and wallets are free to make. When a user cancels between our check and the charge, the failed pull can still enter the ledger, and our account pays its network fee. The debt is collected first when the wallet returns.
+- **With the default, one answer per wallet can stay unpaid,** and wallets are free to make. When a user cancels between our check and the charge, the failed pull can still enter the ledger, and our account pays its network fee. The debt is collected first when the wallet returns.
 
 **Mocked or manual**
 - The demo model returns fixed text. Its payments are real testnet transactions.
@@ -105,7 +113,7 @@ In all three, the gateway checks your limit before it calls a model.
 - The OpenAI adapter has never run against the real service. Claude Haiku 5.5 answered three questions, in Layer 1.
 - Layer 3 works with the allowance only, and EURC has one price source.
 - Layer 3: an independent test found one fault. A second passed its repair, without a payment in EURC. No public price site was compared with the feed (FR-19c).
-- **Windows and macOS:** only the automated tests run there, on GitHub [for every push](.github/workflows/tests.yml), with Python 3.11 and 3.13. At `78c9589`, 398 passed; on Windows 390, without 8 that need Unix signals, links or file modes. No demo, page or testnet on macOS; on Windows only Layer 1, on 27 December.
+- **Windows and macOS:** only the automated tests run there, on GitHub [for every push](.github/workflows/tests.yml), with Python 3.11 and 3.13. At `78c9589`, 398 passed; on Windows 390, where 8 are skipped. No demo, page or testnet on macOS; on Windows only Layer 1, on 27 December.
 
 The [full list](docs/DETAILS.md#what-is-unfinished-mocked-or-manual) and the [open faults](STATUS.md#open-faults) have more.
 
