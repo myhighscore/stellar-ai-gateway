@@ -98,7 +98,17 @@ GATEWAY_TOKEN=your-gateway-token .venv/bin/python examples/chat.py
 
 In PowerShell on Windows: `$env:GATEWAY_TOKEN="your-gateway-token"; .venv\Scripts\python examples\chat.py`
 
-[examples/chat.py](../examples/chat.py) is ordinary code for OpenAI's Python library. Only the address and the key differ. Streaming, images, tools and extra options such as `temperature` are refused.
+[examples/chat.py](../examples/chat.py) is ordinary code for OpenAI's Python library. Only the address and the key differ.
+
+**Limits of the API.** They are constants in the code:
+
+| Limit | Where |
+|---|---|
+| A request may hold only `model`, `messages`, `max_completion_tokens` or `max_tokens`, and `stream` set to false. Anything else, such as `tools` or `temperature`, is refused with 400. Streaming is refused | `ALLOWED_FIELDS` in `gateway/chat.py` |
+| A message is a role (system, user or assistant) and text. An image is refused. 1 to 50 messages, and the last one from the user | `MAX_MESSAGES` in `gateway/chat.py` |
+| An answer has at most 1,024 output tokens, and 512 if you name no limit | `MAX_OUTPUT_TOKENS`, `DEFAULT_OUTPUT_TOKENS` in `gateway/chat.py` |
+| A request body has at most 16 KB (16 × 1,024 bytes). A larger one gets 413 `request_too_large` | `MAX_BODY_BYTES` in `gateway/main.py` |
+| One request of a wallet is answered at a time, because its payment must finish first. Up to three more wait, each for at most 15 seconds. Another one, or one that waited too long, is refused | `MAX_WAITING`, `WAIT_FOR_LAST_CHARGE_SECONDS` in `gateway/chat.py` |
 
 **Pay in another asset (allowance only).** Send the header `X-Payment-Asset` with `XLM` or `EURC`. With OpenAI's library that is `default_headers={"X-Payment-Asset": "XLM"}` in `OpenAI(...)`, as the code on the page shows, or `extra_headers` with the same value in one `create(...)`. Without the header, the gateway takes its dollar. `GET /v1/usage?asset=XLM` gives the balance, the limit and the unpaid amount in that asset, and its `records` list the answers in every asset. <http://localhost:8000/config> lists the assets that the gateway offers now. A name that is not in that list gets 400 `invalid_request`, before anything else happens. Each asset needs its own permission: `approve` on that asset's contract.
 
@@ -124,15 +134,15 @@ In PowerShell on Windows: `$env:GATEWAY_TOKEN="your-gateway-token"; .venv\Script
 **Layer 3, payment in EURC or XLM (allowance only)**
 
 1. **Choose** the asset: **Pay in** on the page, or the header `X-Payment-Asset`. The balance, the limit and the permission are then in that asset. EURC needs a trustline, which the page can add, and EURC in the wallet. XLM needs neither. The XLM balance shown is what you can spend: the part that Stellar keeps locked in every account is left out.
-2. **Price.** One feed gives the price of XLM and of EURC in dollars: Reflector's on testnet, [`CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63`](https://stellar.expert/explorer/testnet/contract/CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63). The gateway refuses a price that is older than `PRICE_MAX_AGE_SECONDS` (900), more than 60 seconds in the future, or not above zero. For every XLM price that it uses, also one that only converts the network fee of a EURC payment, it also reads RedStone's feed (since `a3eea5b`; at the tested commit `4952b6e`, only when XLM pays), [`CBIHT4HVRIT5OMVLSXZ44J2ZAXYBDDGOSCN3LTN2DOC6SWHDS5IP6BK3`](https://stellar.expert/explorer/testnet/contract/CBIHT4HVRIT5OMVLSXZ44J2ZAXYBDDGOSCN3LTN2DOC6SWHDS5IP6BK3): the two must be within 2% of the lower one, and RedStone's price at most 25 hours old. RedStone's price is never charged. If a price is refused, you get 503 `price_unavailable` before a model is called, and nothing is charged.
+2. **Price.** One feed gives the price of XLM and of EURC in dollars: Reflector's on testnet, [`CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63`](https://stellar.expert/explorer/testnet/contract/CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63). The gateway refuses a price that is older than `PRICE_MAX_AGE_SECONDS` (900), more than 60 seconds in the future, or not above zero. For every XLM price that it uses, also one that only converts the network fee of a EURC payment, it also reads RedStone's feed (since `a3eea5b`; at the tested commit `4952b6e`, only when XLM pays), [`CBIHT4HVRIT5OMVLSXZ44J2ZAXYBDDGOSCN3LTN2DOC6SWHDS5IP6BK3`](https://stellar.expert/explorer/testnet/contract/CBIHT4HVRIT5OMVLSXZ44J2ZAXYBDDGOSCN3LTN2DOC6SWHDS5IP6BK3): the two must be within 2% of the lower one, and RedStone's price at most 25 hours old. So the second price can be up to 25 hours older than the first: RedStone writes a new price when it has moved by 0.5%, or else once a day (`REDSTONE_MAX_AGE_SECONDS` in `gateway/rates.py`). RedStone's price is never charged. If a price is refused, you get 503 `price_unavailable` before a model is called, and nothing is charged.
 3. **Cover.** The price is fixed when the request is accepted. Your balance and limit must cover the highest possible cost plus 5%, because the price can move before the charge.
 4. **Pay.** The price is saved with the answer and read again at the charge. At the charge the new price is used only if neither the asset's price nor the XLM price is more than 5% away from the one saved when the request was accepted; otherwise the saved price is used, as when the feed fails. 5% is counted as a part of the lower of the two prices. A debt collected later uses its saved price if the market moved more. This is built in `971e26f`. Each record keeps the asset, its price, the XLM price and the time of the price.
 
 The dollar asks no feed. Its network fee is always converted with the fixed XLM price in `config/prices.json`, as before Layer 3. This is built in `a3eea5b`. At the tested commit `4952b6e` the dollar's fee used the feed's XLM price when that was fresh: the tester showed that a wrong price at that one feed then set the fee unchecked, and that a slow feed cost each dollar request 2 seconds. For EURC and XLM, the gateway asks for prices through a separate client with a limit of 2 seconds.
 
-![The page with one row paid in XLM and one in DUSD](page-assets.png)
+![The page with one row paid in XLM and one in DUSD](page.png)
 
-*Stellar testnet, 28 December 2026, demo model, port 8030. The row in XLM shows the price used and its time.*
+*Stellar testnet, 29 December 2026, 01:08 UTC, as `python3 demo.py --serve` shows the page on port 8000, taken by `tests/browser` (suite `assets`) in Google Chrome. Simulated: the model's answer, which is fixed text, and DUSD, our test dollar; the wallet is a throwaway one that the page made. Real testnet transactions: the payments of [0.0025857 XLM](https://stellar.expert/explorer/testnet/tx/ed28ef978c890848d51d7efe5decc6017a8f6be289df1b77571382e57eb2b609) and [0.0003075 DUSD](https://stellar.expert/explorer/testnet/tx/7e1080745d2c91120c0ef16c9d949e8926701ed781d5b89c27ea9fe9e039bf59), both read from Stellar's RPC server at 01:09 UTC. The row in XLM shows the price used and its time.*
 
 | | Allowance | Smart account |
 |---|---|---|
@@ -213,6 +223,19 @@ These contracts were on testnet on 28 December 2026:
 | The smart account in the table above. Each user gets a copy of the same program | [`CBVV…P5M7`](https://stellar.expert/explorer/testnet/contract/CBVVOE43DF2JSQNVFJ7DFRSQZ5DPQRFGXB7ZAYKPAAKDLOFT65JSP5M7) | Program: Smart Account Kit team. Copy: the user |
 | DUSD in the table above. Each fresh clone makes its own | [`CBON…JI5U`](https://stellar.expert/explorer/testnet/contract/CBON4UDEY6LUG2BQNTWB4OJVHGTU77IESME3WQBLU7DVZB25353PJI5U) | `demo.py` |
 
+## Other ways to pay
+
+As their sources described them on 28 December 2026:
+
+| | How it pays | Better than ours at |
+|---|---|---|
+| [x402 on Stellar](https://developers.stellar.org/docs/build/agentic-payments/x402) | The client signs a [fixed amount](https://github.com/x402-foundation/x402/blob/main/specs/schemes/exact/scheme_exact_stellar.md), settled before the answer. A scheme for [metered amounts](https://github.com/x402-foundation/x402/tree/main/specs/schemes/upto) exists, with no Stellar version yet | An open protocol for any seller. The facilitator pays the network fee |
+| [MPP charge](https://developers.stellar.org/docs/build/agentic-payments/mpp/charge-guide) | One transfer per request | An open protocol. The server can pay the fee |
+| [MPP session](https://developers.stellar.org/docs/build/agentic-payments/mpp/channel-guide) | A deposit in a channel, then signed amounts off the chain | Many small payments: no transaction for each |
+| [x402 LLM gateway](https://github.com/mallonepay/pay-per-token-llm-gateway) | For prices per token, a deposit first | No API key or sign-in |
+
+Limits on a smart account also work [with x402](https://github.com/JoseCToscano/stellar-x402-policies). Ours differs in charging the counted tokens after the answer, without a signature or deposit for each request.
+
 ## Credits
 
 We wrote no smart contract.
@@ -228,7 +251,18 @@ We wrote no smart contract.
 
 `AI cost + network fee`, each rounded up to 0.0000001. The AI cost is the token counts the provider reports, at the provider's list price in [config/prices.json](../config/prices.json), with no markup.
 
-**On short answers the network fee is larger than the AI cost.** One demo answer has an AI cost of 0.0000227 test dollars. The network fee for it is about:
+**At today's model prices and limits, the network fee is a large part of every bill.** The arithmetic, in dollars:
+
+| | Amount | From |
+|---|---|---|
+| AI cost of the largest answer that the gateway allows from `claude-haiku-5-5` | 1,024 output tokens × 0.50 / 1,000,000 = 0.000512. The question's tokens come on top, at 0.10 per million | `MAX_OUTPUT_TOKENS` in `gateway/chat.py`, [config/prices.json](../config/prices.json) |
+| AI cost of one demo answer | (7 × 0.10 + 44 × 0.50) / 1,000,000 = 0.0000227 | The row in the README's picture |
+| Network fee charged for a wallet's first Layer 1 payment | 0.0003075 − 0.0000227 = 0.0002848, which is the estimate of 24,130 stroops × 0.118. Stellar took 9,333 stroops, 0.00011; the rest became credit. A wallet's second payment was charged 0.0001328 − 0.0000227 = 0.0001101 (row I-4a of TEST_CASES.md) | [3e89a184…](https://stellar.expert/explorer/testnet/tx/3e89a184b04e661d2768bb6adf5dbe6e188d6bdee066aa70deb1599a56647d5a), "Measured fee, Layer 1" in [STATUS.md](../STATUS.md#on-testnet) |
+| Network fee charged for a first Layer 2 payment | 0.0116482 − 0.0000227 = 0.0116255, which is 0.1 XLM × 0.118 = 0.0118 less a credit of 0.0001745. Stellar took 896,945 stroops, 0.0106 | [e87fbf22…](https://stellar.expert/explorer/testnet/tx/e87fbf2217f2ad0cefcb777296970e33c8bffd6535e5e5c4770f78e2830bca4d), the Layer 2 smoke test in [TEST_CASES.md](../requirements/TEST_CASES.md#11-run-log) |
+
+So for the largest Claude Haiku answer, a first Layer 1 payment would be 36% network fee (0.0002848 of 0.0007968) and a later one about 18% (0.00011 of 0.00062). A first Layer 2 payment would be 96% network fee (0.0116255 of 0.0121375), and a later one about 64% (0.0009 of 0.0014). These shares are worked out, not measured: no answer of that size was paid. The design fits larger answers than the gateway allows today, or several answers per payment, which is proposed and not built ([DECISIONS.md](../DECISIONS.md#proposed-not-built)).
+
+One demo answer has an AI cost of 0.0000227 test dollars. The network fee for it is about:
 
 | | Allowance | Smart account |
 |---|---|---|
@@ -236,7 +270,7 @@ We wrote no smart contract.
 | First payment of a new wallet or smart account | 0.00028 | up to 0.0118 |
 | First payment after you change the budget | 0.00011 | 0.006 |
 
-You are charged the most that Stellar could take for the payment, because the amount must be fixed before the payment is sent. What Stellar does not take is a credit that lowers your next charges. It is never paid out, so whoever leaves loses it. In the run above, the first payment from the smart account was charged a fee of 0.1 XLM and Stellar took 0.0896945, which left a credit of 0.0012160 test dollars. The first payment of a new wallet has no credit yet. With a smart account, a first payment also pays rent for storage on Stellar, and so does the next one after you removed access and allowed a new budget. That amount contains 10,000 stroops (0.001 XLM) for getting into a full ledger. In a quiet one, Stellar takes 100 of them. The network fee for one answer is never more than 0.1 XLM. That is 0.0118 test dollars at the fixed price in `config/prices.json`, which a smart account always uses. With the allowance on `layer3`, the fee was converted at the feed's price of XLM in the runs recorded here, about $0.111 on 28 December. By the decision of 29 December, which is being built, a payment in dollars uses the fixed price again. In the run above, the first payment was charged that much, less a credit of 0.0001745 from Layer 1. [DECISIONS.md](../DECISIONS.md#the-recipient-limit-fr-16) has more measurements.
+You are charged the most that Stellar could take for the payment, because the amount must be fixed before the payment is sent. What Stellar does not take is a credit that lowers your next charges. It is never paid out, so whoever leaves loses it. In the run above, the first payment from the smart account was charged a fee of 0.1 XLM and Stellar took 0.0896945, which left a credit of 0.0012160 test dollars. The first payment of a new wallet has no credit yet. With a smart account, a first payment also pays rent for storage on Stellar, and so does the next one after you removed access and allowed a new budget. That amount contains 10,000 stroops (0.001 XLM) for getting into a full ledger. In a quiet one, Stellar takes 100 of them. The network fee for one answer is never more than 0.1 XLM. That is 0.0118 test dollars at the fixed price in `config/prices.json`, which a smart account always uses. With the allowance, the runs of 28 December that are recorded here converted the fee at the feed's price of XLM, about $0.111. Since the decision of 29 December, built in `a3eea5b`, a payment in dollars uses the fixed price again. In the run above, the first payment was charged that much, less a credit of 0.0001745 from Layer 1. [DECISIONS.md](../DECISIONS.md#the-recipient-limit-fr-16) has more measurements.
 
 ## What is unfinished, mocked or manual
 
@@ -244,7 +278,7 @@ You are charged the most that Stellar could take for the payment, because the am
 - **The demo model is fake.** It returns fixed text, calls no AI and has an invented price. The model list, its answers and the page call it simulated. Its payments are real testnet transactions.
 - **DUSD is our own test dollar**, issued by `demo.py`. It is not Circle's USDC.
 - **The customer in the demo is a script** with a throwaway wallet. For the smart account, it uses a software key in place of a passkey. The page uses a real passkey.
-- **By hand,** we copy the prices of the models and one price of XLM into `config/prices.json`, and top up our accounts at the AI companies. That XLM price converts the network fee of every payment in dollars (since `a3eea5b`; at `4952b6e`, with the allowance, only when no feed gave a fresh one).
+- **By hand,** we copy the prices of the models and one price of XLM into `config/prices.json`, and top up our accounts at the AI companies. That XLM price converts the network fee of every payment in dollars (since `a3eea5b`; at `4952b6e`, with the allowance, only when no feed gave a fresh one). It is 0.118 dollars, copied on 26 December. Reflector's feed said 0.110777 on 29 December at 01:05 UTC, which is 6.1% lower, so the fee part of a dollar payment is converted 6.5% too high (0.118 / 0.110777 = 1.065) until someone updates the file. The AI cost is not affected.
 
 **Not tested**
 - **A passkey on a real device**, such as a fingerprint reader or a phone. We checked the page with Chrome's simulated one.
@@ -257,7 +291,7 @@ You are charged the most that Stellar could take for the payment, because the am
 
 **Limits**
 - **You trust us for two things that Stellar cannot check:** the token counts, and an honest page. A changed page could ask your passkey to approve something else.
-- **We trust each wallet for one answer.** Someone who cancels before we collect gets that answer free, and can do it again with a new wallet, because wallets are free to make.
+- **We trust each wallet for one answer.** Someone who cancels before we collect gets that answer free, and can do it again with a new wallet, because wallets are free to make. A free answer can cost us a network fee too. If the cancellation is already on Stellar when the gateway prepares the pull, Stellar's simulation refuses it and nothing is sent. If it arrives after that, the pull is sent, fails, still enters the ledger, and the gateway's account pays its network fee: the failed `transfer_from` of `--prove-cap` in [More on testnet](#more-on-testnet) cost its sender 8,717 stroops, about 0.0001 dollars. The answer stays as a debt, and it is collected first when the wallet asks again.
 - **Unused credit is not paid back.** See [what a request costs](#what-a-request-costs).
 - **The owner of a smart account can take the recipient limit off the rule after linking.** Neither the gateway nor the page notices. [DECISIONS.md](../DECISIONS.md#layer-2) has this and other limits of Layer 2, and [those of the page](../DECISIONS.md#layer-2-the-page).
 - **A smart account can be managed only in the browser that made it**, and the page cannot move money back out of it.
@@ -273,7 +307,7 @@ You are charged the most that Stellar could take for the payment, because the am
 - **A row in dollars shows no price on the page.** The API returns it (`xlm_usd`).
 - **The header `X-Payment-Asset` sent twice** is read as its first value, not refused.
 - **A wallet that owes XLM is blocked** if the same `data` folder is then run with a smart account.
-- **`--prove-cap` is about the dollar only,** and the simulated customer never pays in EURC: testnet's pool for it is tiny.
+- **A stranger cannot try EURC.** Testnet has almost no EURC to buy: our test wallet got 0.10 EURC for 43.8 XLM on testnet's own exchange, and we did not test whether Circle's faucet gives EURC on Stellar. So the demo pays in XLM, and the simulated customer never pays in EURC. We paid answers in EURC on testnet on 28 December: the two rows in [More on testnet](#more-on-testnet). `--prove-cap` is about the dollar only.
 
 **To settle before any real use**
 - **The smart account contracts have not been audited in the versions used here.** [The kit's security page](https://github.com/stellar/smart-account-kit/blob/main/SECURITY.md) says that OpenZeppelin's audit covers an earlier version and that the kit itself has had none. The recipient policy is newer still: it is in OpenZeppelin's release candidate v0.9.0-rc.1, not in a full release.

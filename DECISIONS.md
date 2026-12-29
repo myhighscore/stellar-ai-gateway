@@ -75,6 +75,7 @@ Made on 28 December 2026. [PLAN.md](PLAN.md) has the steps and the times.
 | `python3 demo.py` still shows Layer 1. `--smart-account` shows Layer 2 | Layer 1 works with any wallet and is the fallback (ARCH 10). An `.env` made before Layer 2 keeps working |
 | Transactions were looked up through Stellar's RPC server (`getTransaction`) | This session cannot reach stellar.expert or Horizon. The RPC server keeps transactions for about seven days |
 | Layer 2 was run only with the demo model | The Anthropic key is on the founders' computer and was not copied to this session. The code that calls a model is the same in both layers |
+| The scores of our own reviews before submission are reported to the founders and are not published in the repository. What each review found, and what was corrected, stays in [PLAN.md](PLAN.md). Decided on 29 December 2026; the scores of the first review were in PLAN.md until then, and stay in Git's history | A reader could take published scores of a self-assessment as an attempt to influence the evaluation |
 
 No Stellar skill or MCP server was connected here either. On-chain calls were checked against OpenZeppelin's source at v0.8.0, the source of smart-account-kit 0.11.1 and of the installed SDKs, Stellar's documentation, and transactions on testnet.
 
@@ -201,7 +202,7 @@ Made on 28 December 2026. "The kit" is smart-account-kit 0.11.1.
 
 ## Layer 3
 
-Made on 28 December 2026. Layer 3 is built on the branch `layer3`. A tester who wrote none of the code tested it at `4952b6e` on 28 and 29 December ([TEST_CASES.md](requirements/TEST_CASES.md#11-run-log)). Three decisions of 29 December [change three rows of this table](#layer-3-three-decisions-after-the-independent-test). The prices are Reflector's and RedStone's, not ours.
+Made on 28 December 2026. Layer 3 was built on the branch `layer3`, and is on `main` since 29 December, 01:02 UTC. A tester who wrote none of the code tested it at `4952b6e` on 28 and 29 December ([TEST_CASES.md](requirements/TEST_CASES.md#11-run-log)). Three decisions of 29 December [change three rows of this table](#layer-3-three-decisions-after-the-independent-test). The prices are Reflector's and RedStone's, not ours.
 
 | Decision | Reason |
 |---|---|
@@ -224,7 +225,7 @@ Made on 28 December 2026. Layer 3 is built on the branch `layer3`. A tester who 
 
 ### Layer 3: three decisions after the independent test
 
-The lead made these on 29 December 2026, 00:15 UTC, after the sixth round of tests (tester H, at `4952b6e`). They are built: the first two in `a3eea5b`, the third in `971e26f`, and four texts in `7890e10`. The engineer tested them (382 automated tests, one answer each in DUSD and XLM on testnet, four browser suites); [STATUS.md](STATUS.md#layer-3-on-the-branch-layer3) says what was run and what was not. An independent tester repeated them at `489404d` on 29 December, 00:27 to 00:40 UTC (seventh round): 20 of 20 rows passed, H-13 among them, without a payment in EURC. The lead confirms them at the merge.
+The lead made these on 29 December 2026, 00:15 UTC, after the sixth round of tests (tester H, at `4952b6e`). They are built: the first two in `a3eea5b`, the third in `971e26f`, and four texts in `7890e10`. The engineer tested them (382 automated tests, one answer each in DUSD and XLM on testnet, four browser suites); [STATUS.md](STATUS.md#layer-3) says what was run and what was not. An independent tester repeated them at `489404d` on 29 December, 00:27 to 00:40 UTC (seventh round): 20 of 20 rows passed, H-13 among them, without a payment in EURC. The merge into `main` followed on 29 December, 01:02 UTC.
 
 | Decision | Reason |
 |---|---|
@@ -241,7 +242,7 @@ What stays as it is: EURC has a single price source, Reflector. RedStone's testn
 
 ## Proposed, not built
 
-- **Refuse the `X-Payment-Asset` header until Layer 3.** Layer 1 ignores it, so a user who sends `XLM` is still charged in the default asset. Built with Layer 3, on the branch `layer3`: an asset that is not offered gets 400.
+- **Refuse the `X-Payment-Asset` header until Layer 3.** Layer 1 ignores it, so a user who sends `XLM` is still charged in the default asset. Built with Layer 3: an asset that is not offered gets 400.
 - **Pay for several answers in one payment.** On short answers the network fee is larger than the AI cost, and several answers would share one fee. We have not measured how much that saves. It is a non-goal today ([REQUIREMENTS](requirements/REQUIREMENTS.md#out-of-scope-argued-for)): several answers could then be unpaid at once, and an answer would no longer have a transaction of its own.
 - **A limit on `/demo/fund` and on sign-in attempts.** Needed before the gateway is reachable from outside this computer.
 - **Show when the permission expires on the page.** It needs a direct read of the contract's stored data.
