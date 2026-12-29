@@ -1,6 +1,6 @@
 # Developer requirements: pay-as-you-go AI gateway on Stellar
 
-Version 1, 26 December 2026. Companion to `REQUIREMENTS.md`; the FR and NFR numbers match. On 28 December 2026, the sections on Layers 1 and 2 were brought into line with the code, and then those on Layer 3 (4.2, 4.3, 4.5, 5.2, 5.3, 6.4, 10.2, 10.3), which is built on the branch `layer3` for the allowance only. A tester who wrote none of the code tested it at `4952b6e` on 28 and 29 December (TEST_CASES.md, sixth round). Three decisions of the lead of 29 December are built in `a3eea5b`, `971e26f` and `7890e10` and tested by the engineer, and again by an independent tester at `489404d` on 29 December (TEST_CASES.md, seventh round: 20 of 20 rows passed, without a payment in EURC) (5.3, 6.4). Sections 12 and 14 stay as they were written, as the plan and the research of 26 December. Written for the two founders and for a Claude Code session with no other context.
+Version 1, 26 December 2026. Companion to `REQUIREMENTS.md`; the FR and NFR numbers match. On 28 December 2026, the sections on Layers 1 and 2 were brought into line with the code, and then those on Layer 3 (4.2, 4.3, 4.5, 5.2, 5.3, 6.4, 10.2, 10.3), which is built for the allowance only and on `main` since 29 December 2026. A tester who wrote none of the code tested it at `4952b6e` on 28 and 29 December (TEST_CASES.md, sixth round). Three decisions of the lead of 29 December are built in `a3eea5b`, `971e26f` and `7890e10` and tested by the engineer, and again by an independent tester at `489404d` on 29 December (TEST_CASES.md, seventh round: 20 of 20 rows passed, without a payment in EURC) (5.3, 6.4). Sections 12 and 14 stay as they were written, as the plan and the research of 26 December. Written for the two founders and for a Claude Code session with no other context.
 
 **Status labels.** *Confirmed*: read in a primary source. *Unconfirmed*: test it before relying on it. "Decision:" marks an engineering choice the founders can overrule.
 
@@ -564,7 +564,7 @@ RECIPIENT_POLICY=CDG4KCV4A7WEV4RKGJMYCCBCGX7WMQN3H5VOT5UV4IMYJBPYYQE2SKIS
 PRICE_MAX_AGE_SECONDS=900
 ```
 
-The last two lines are for Layer 3. They are in the file on the branch `layer3`: 1 to 3600 seconds. An empty value means "not set", and the default applies. So an empty `RECIPIENT_POLICY=`, as in an `.env` from before FR-16, means our contract, not "no limit".
+The last two lines are for Layer 3. They are in the file since Layer 3: 1 to 3600 seconds. An empty value means "not set", and the default applies. So an empty `RECIPIENT_POLICY=`, as in an `.env` from before FR-16, means our contract, not "no limit".
 
 In demo mode, DUSD takes the place of USDC and is labelled DUSD on the page. **Decision:** we issue DUSD ourselves so a fresh clone needs no website visit. Alternative: Circle's testnet USDC only, with a manual faucet step.
 
