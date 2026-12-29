@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 from stellar_sdk import Keypair
 
-from gateway.main import build_app, main
+from gateway.main import build_app, main, public_config
 from tests.conftest import ASSET
 from tests.fake_rpc import (
     ACCOUNT,
@@ -82,3 +82,18 @@ def test_the_gateway_listens_only_where_the_settings_say(settings, tmp_path, mon
     )
     main()
     assert listening == [("127.0.0.5", 8005)]
+
+
+def test_an_option_sets_the_answers_per_payment_for_one_run(settings, tmp_path, monkeypatch):
+    """demo.py --shared-payment starts the gateway so, and .env stays as it is."""
+    built = []
+    for name in ("lock_folder", "require_testnet", "require_right_clock"):
+        monkeypatch.setattr(f"gateway.main.{name}", lambda *args: None)
+    monkeypatch.setattr("gateway.main.build_app", lambda settings, *rest: built.append(settings))
+    monkeypatch.setattr("gateway.main.load_settings", lambda: settings)
+    monkeypatch.setattr("sys.argv", ["gateway", "--answers-per-payment", "5"])
+    monkeypatch.setattr("os.umask", lambda mask: None)  # a real change stays for all later tests
+    monkeypatch.setattr("uvicorn.run", lambda app, **options: None)
+    main()
+    assert (settings.answers_per_payment, built[0].answers_per_payment) == (1, 5)
+    assert public_config(built[0], [])["answers_per_payment"] == 5

@@ -270,6 +270,9 @@ def add_error_handlers(app: FastAPI, dollar: str) -> None:
 
     @app.exception_handler(HTTPException)
     def http_error(request: Request, error: HTTPException) -> JSONResponse:
+        if error.status_code == 405:
+            message = "This address does not take this method. Check the method, such as POST."
+            return reply(GatewayError(405, "method_not_allowed", message))
         message = "There is nothing at this address. Check the path and the method."
         return reply(GatewayError(error.status_code, "not_found", message))
 
@@ -345,6 +348,8 @@ def public_config(settings: Settings, assets: list[Asset]) -> dict:
         "receiver_address": settings.receiver_address,
         "payment_method": settings.payment_method,
         "demo_mode": settings.demo_mode,
+        # Above 1, answers wait and are paid together, and the page says so.
+        "answers_per_payment": settings.answers_per_payment,
         "assets": [
             {
                 "code": asset.code,
@@ -471,11 +476,20 @@ def main() -> None:
         choices=PAYMENT_METHODS,
         help="use this instead of PAYMENT_METHOD in .env",
     )
+    parser.add_argument(
+        "--answers-per-payment",
+        type=int,
+        choices=range(1, 21),
+        metavar="1..20",
+        help="use this instead of ANSWERS_PER_PAYMENT in .env",
+    )
     options = parser.parse_args()
 
     settings = load_settings()
     if options.payment_method:
         settings = dataclasses.replace(settings, payment_method=options.payment_method)
+    if options.answers_per_payment:
+        settings = dataclasses.replace(settings, answers_per_payment=options.answers_per_payment)
     lock_folder(DATA)
     # Short timeouts: a user is waiting for these answers.
     client = PatientClient(request_timeout=10, post_timeout=10, num_retries=1)

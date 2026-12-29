@@ -468,6 +468,12 @@ def test_an_unknown_address_has_the_same_shape(gateway):
     assert set(reply.json()["error"]) == {"message", "type", "code"}
 
 
+def test_a_method_that_an_address_does_not_take_is_named_so(gateway):
+    reply = gateway.http.get("/v1/chat/completions")
+    assert error_of(reply) == (405, "method_not_allowed")
+    assert "does not take this method" in reply.json()["error"]["message"]
+
+
 def test_an_error_that_nobody_expected_tells_the_user_no_details(gateway, token):  # NFR-6a
     gateway.provider.error = RuntimeError("private detail")
     reply = gateway.ask(token)
