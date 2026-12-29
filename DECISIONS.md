@@ -237,6 +237,28 @@ The lead made these on 29 December 2026, 00:15 UTC, after the sixth round of tes
 
 What stays as it is: EURC has a single price source, Reflector. RedStone's testnet adapter has no price for EURC, so nothing compares it.
 
+## One payment for several answers
+
+The lead decided this on 29 December 2026, after the founders asked for whatever makes the product more convincing within the schedule. It lifts the argued non-goal "collecting several small charges in one payment" ([REQUIREMENTS](requirements/REQUIREMENTS.md#out-of-scope-argued-for), section 6, and section 11, item 1). It was built on 29 December, 01:32 to 01:58 UTC, in `a1b7376`, `ec3b919` and `10a420c` on the branch `shared-payment`. Who ran what is in [TEST_CASES](requirements/TEST_CASES.md#shared-payment-one-payment-for-several-answers).
+
+Why: the network fee is larger than the AI cost of an answer. In the engineer's measurement on testnet, five answers cost 0.0001127 DUSD of AI together and, each paid on its own with the allowance, 0.0007260 DUSD of network fees. An outside review named this the main weakness twice.
+
+| Decision | Reason |
+|---|---|
+| `ANSWERS_PER_PAYMENT` (1 to 20) is 1 unless the operator changes it | With 1 the gateway runs the same statements in the same order as before, so what the seven rounds of tests verified stays as it was. `gateway/chat.py` asks "is it 1" in three places and takes the old path; the timer is not started |
+| The functions for several answers stand beside those for one: `settle_group`, `pay_group`, `_charge_group`, `_save_group_result`, `collect_group_debts` and `require_cover_with_waiting` in `gateway/billing.py`, and `mark_group_submitted`, `mark_group_paid`, `mark_group_unpaid` and `waiting_since` in `gateway/store.py`. `settle`, `_charge`, `_save_result` and `collect_debts` are unchanged. `require_cover` got one argument, `waiting`, which is 0 for one answer | The path for one answer is the verified one. Two short paths are easier to read and to explain than one path with a condition in every step |
+| The payment's hash is saved on all rows of the group, in one statement, before the payment is sent | As for one answer (NFR-5). After a crash the gateway asks Stellar about that hash, and pays again only when the old payment can no longer happen. Because the rows change together, none can be paid twice or left out |
+| A timer pays what waits. Every 5 seconds it looks for a wallet and an asset whose oldest waiting answer is older than `PAY_AFTER_SECONDS` (60, from 5 to 3600), and pays these answers under the wallet's lock. It starts and stops with the server, and only when `ANSWERS_PER_PAYMENT` is above 1 | A user who asks fewer questions than that and leaves must still pay |
+| What a user can take without paying grows from one answer to `ANSWERS_PER_PAYMENT` answers in each asset | Accepted by the lead. The operator chooses the number, and it is at most 20. A request is accepted only if the cap and the balance cover it and what waits, but the user can still cancel before the payment |
+| Each row keeps its own AI cost. The network fee and the fee credit are written on the newest row of the group only | One fee was paid, so it is shown once, and the totals of the rows add up to the payment. The rows of a group share one transaction hash |
+
+Known limits, read in the code and named in the engineer's report:
+
+- The timer does not try again a payment that failed. The wallet's next request does, or a restart.
+- A restart pays everything that waits at once, whatever the number.
+- At the payment each row asks for its price on its own. What waits in EURC or XLM is counted with 5% added, rounded up once for the sum.
+- If the setting goes back to 1 while a payment for several answers is sent, the path for one answer finishes it, and writes the real network fee on every row. This is the engineer's statement; we did not check it.
+
 ## Mistakes
 
 - **28 December 2026, Layer 3.** An engineer's first test purchase of EURC took about 1.2 of the 1.7 EURC in a public testnet pool, and the keys of the wallet that received it were not kept. That EURC is lost to our tests, and other people on testnet found the pool smaller. Since then: buy an exact small amount (0.05 to 0.10 EURC, with a path payment that fixes what is received), only for the test wallet, and keep its keys.
@@ -244,7 +266,7 @@ What stays as it is: EURC has a single price source, Reflector. RedStone's testn
 ## Proposed, not built
 
 - **Refuse the `X-Payment-Asset` header until Layer 3.** Layer 1 ignores it, so a user who sends `XLM` is still charged in the default asset. Built with Layer 3: an asset that is not offered gets 400.
-- **Pay for several answers in one payment.** On short answers the network fee is larger than the AI cost, and several answers would share one fee. We have not measured how much that saves. It is a non-goal today ([REQUIREMENTS](requirements/REQUIREMENTS.md#out-of-scope-argued-for)): several answers could then be unpaid at once, and an answer would no longer have a transaction of its own.
+- **Pay for several answers in one payment.** Built on 29 December 2026, switched off by default: see [above](#one-payment-for-several-answers).
 - **A limit on `/demo/fund` and on sign-in attempts.** Needed before the gateway is reachable from outside this computer.
 - **Show when the permission expires on the page.** It needs a direct read of the contract's stored data.
 - **A command that lists wallets stuck because of the seven-day rule above.**
