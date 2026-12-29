@@ -498,6 +498,9 @@ async function removeAccess(network, wallet) {
 
 onAction('ask', 'submit', async () => {
   const waiting = 'Waiting for the answer.';
+  // The answer to the question before must not stand under a refusal of this one.
+  $('answer').hidden = true;
+  $('answer').textContent = '';
   notify(waiting);
   const reply = await call('/v1/chat/completions', {
     token: session.token,

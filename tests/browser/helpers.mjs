@@ -123,7 +123,6 @@ export async function saysOtherBudget(page, isSaid = true) {
 
 /** Ask. Returns "answered", or the gateway's error code once the page shows its message. */
 export async function ask(page) {
-  await page.evaluate(() => { document.getElementById('answer').hidden = true; });
   const replied = page.waitForResponse('**/v1/chat/completions', { timeout: 60_000 });
   await page.click('#ask button');
   const reply = await replied;
@@ -133,6 +132,8 @@ export async function ask(page) {
   }
   const { error } = await reply.json();
   await notice(page, error.message);
+  // The page removes the answer to the question before. Under a refusal it would mislead.
+  check(!(await page.isVisible('#answer')), 'an earlier answer stays under the refusal');
   return error.code;
 }
 
