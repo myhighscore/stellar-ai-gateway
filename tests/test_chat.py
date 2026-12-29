@@ -9,9 +9,9 @@ from stellar_sdk import Keypair
 
 from gateway.chat import MAX_WAITING
 from gateway.payments.base import ChargeResult, PaymentUnavailable
-from gateway.payments.fake import VALID_UNTIL, SimulatedCrash
 from gateway.providers.base import ProviderError
 from tests.conftest import ASSET
+from tests.fake_payment import VALID_UNTIL, SimulatedCrash
 
 WORST_CASE_500_BYTES = 121_140
 OWED = "0.0002000 DUSD plus a network fee of up to 0.0118000 DUSD."  # for one answer

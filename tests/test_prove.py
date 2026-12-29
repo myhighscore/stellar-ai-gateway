@@ -4,7 +4,7 @@ import pytest
 
 import tools.prove
 import tools.prove_smart_account
-from gateway.payments.fake import VALID_UNTIL
+from tests.fake_payment import VALID_UNTIL
 from tests.fake_rpc import FakeRpc
 
 

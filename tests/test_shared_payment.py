@@ -15,10 +15,10 @@ from stellar_sdk import Keypair, TransactionEnvelope
 from gateway.auth import Auth
 from gateway.chat import ChatService
 from gateway.main import build_app, create_app
-from gateway.payments.fake import SimulatedCrash
 from gateway.rates import OracleRates
 from gateway.settings import load_settings
 from tests.conftest import ASSET, ASSETS, Gateway
+from tests.fake_payment import SimulatedCrash
 from tests.fake_rpc import (
     ACCOUNT,
     CONTRACTS,

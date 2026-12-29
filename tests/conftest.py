@@ -10,11 +10,11 @@ from gateway.auth import Auth
 from gateway.billing import Billing, load_prices
 from gateway.chat import ChatService
 from gateway.main import create_app
-from gateway.payments.fake import FakePayment
 from gateway.providers.base import Completion, Usage
 from gateway.rates import FixedRates
 from gateway.settings import ROOT
 from gateway.store import Store
+from tests.fake_payment import FakePayment
 
 ASSET = "DUSD"
 ASSETS = [ASSET, "EURC", "XLM"]
