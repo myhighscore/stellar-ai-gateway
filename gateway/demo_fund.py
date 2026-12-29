@@ -33,6 +33,14 @@ class DemoFund:
             raise invalid_request("The address must start with G or C.")
         try:
             with self._sending:
+                # Read inside the lock, so that two requests at once cannot both be funded.
+                if self._held(address) >= FUND_UNITS:
+                    raise GatewayError(
+                        409,
+                        "already_funded",
+                        "This address already holds 5 DUSD or more, so no test money was sent. "
+                        "It can get more when it holds less than 5 DUSD.",
+                    )
                 transfer = self._client.invoke(
                     "transfer",
                     [
@@ -59,3 +67,13 @@ class DemoFund:
                 "expected. Try again in a minute.",
             ) from error
         return transfer.built_transaction.hash_hex()
+
+    def _held(self, address: str) -> int:
+        """The DUSD of an address. Asking the token is a simulation: it is free and sends nothing."""
+        balance = self._client.invoke(
+            "balance",
+            [scval.to_address(address)],
+            source=self._issuer.public_key,
+            parse_result_xdr_fn=scval.from_int128,
+        )
+        return balance.result()
