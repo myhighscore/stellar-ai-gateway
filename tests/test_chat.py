@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from stellar_sdk import Keypair
 
 from gateway.chat import MAX_WAITING
+from gateway.main import contains_stellar_secret
 from gateway.payments.base import ChargeResult, PaymentUnavailable
 from gateway.providers.base import ProviderError
 from tests.conftest import ASSET
@@ -363,6 +364,13 @@ def test_provider_failure_is_not_charged(gateway, wallet, token):  # A-PROV-4, A
 
 # Limits and refusals
 
+IMAGE = {"type": "image_url", "image_url": {"url": "https://example.com/cat.png"}}
+
+
+def parts(*texts) -> list[dict]:
+    """A content in the other form that OpenAI's API takes: a list of text parts."""
+    return [{"type": "text", "text": text} for text in texts]
+
 
 @pytest.mark.parametrize(
     ("fields", "code"),
@@ -373,7 +381,12 @@ def test_provider_failure_is_not_charged(gateway, wallet, token):  # A-PROV-4, A
         ({"messages": []}, "invalid_request"),
         ({"messages": [{"role": "user", "content": "x"}] * 51}, "invalid_request"),
         ({"messages": [{"role": "tool", "content": "x"}]}, "invalid_request"),
+        ({"messages": [{"role": "user", "content": []}]}, "invalid_request"),
         ({"messages": [{"role": "user", "content": [{"type": "text"}]}]}, "invalid_request"),
+        ({"messages": [{"role": "user", "content": [{"text": "x"}]}]}, "invalid_request"),
+        ({"messages": [{"role": "user", "content": ["x"]}]}, "invalid_request"),
+        ({"messages": [{"role": "user", "content": parts("x", 5)}]}, "invalid_request"),
+        ({"messages": [{"role": "user", "content": parts("x") * 2 + [IMAGE]}]}, "invalid_request"),
         ({"model": "unknown"}, "model_not_found"),
         ({"model": ["demo-model"]}, "model_not_found"),
         ({"stream": True}, "unsupported_parameter"),
@@ -403,6 +416,64 @@ def test_a_pasted_secret_key_is_refused(gateway, token, caplog):
     assert error_of(reply) == (400, "invalid_request")
     assert secret not in reply.text and secret not in caplog.text
     assert gateway.provider.calls == 0
+
+
+def test_text_parts_reach_the_model_as_one_text(gateway, token, monkeypatch):
+    seen = []
+    answer = gateway.provider.complete
+
+    def remember(model, messages, max_output_tokens):
+        seen.extend(messages)
+        return answer(model, messages, max_output_tokens)
+
+    monkeypatch.setattr(gateway.provider, "complete", remember)
+    messages = [
+        {"role": "system", "content": parts("Be brief.")},
+        {"role": "user", "content": parts("Hello", "world")},
+    ]
+    assert gateway.ask(token, messages=messages).status_code == 200
+    assert seen == [
+        {"role": "system", "content": "Be brief."},
+        {"role": "user", "content": "Hello\nworld"},
+    ]
+
+
+def test_the_cover_check_counts_text_parts_as_the_same_plain_text(gateway, token):
+    content = parts("x" * 249, "x" * 250)  # 500 bytes with the line break between them
+    gateway.payment.balance = WORST_CASE_500_BYTES
+    gateway.payment.cap = WORST_CASE_500_BYTES - 1
+    assert error_of(gateway.ask(token, content)) == (402, "insufficient_permission")
+    gateway.payment.cap = WORST_CASE_500_BYTES
+    assert gateway.ask(token, content).status_code == 200
+
+
+def test_a_part_that_is_not_text_is_named(gateway, token):
+    reply = gateway.ask(token, parts("What is this?") + [IMAGE])
+    assert error_of(reply) == (400, "invalid_request")
+    assert "type 'image_url' is not supported" in reply.json()["error"]["message"]
+    assert gateway.provider.calls == 0
+
+
+def test_large_text_parts_are_refused(gateway, token):
+    content = parts("x" * 8_500, "x" * 8_500)
+    assert error_of(gateway.ask(token, content)) == (413, "request_too_large")
+
+
+def test_a_secret_key_in_a_text_part_is_refused(gateway, token, caplog):
+    secret = Keypair.random().secret
+    reply = gateway.ask(token, parts("My key is", f"{secret}, is it safe?"))
+    assert error_of(reply) == (400, "invalid_request")
+    assert "Stellar secret key" in reply.json()["error"]["message"]
+    assert secret not in reply.text and secret not in caplog.text
+    assert gateway.provider.calls == 0
+
+
+def test_two_text_parts_never_form_a_secret_key(gateway, token):
+    """The body is checked before the parts are joined, so joining must not build a key."""
+    secret = Keypair.random().secret
+    body = {"messages": [{"role": "user", "content": parts(secret[:28], secret[28:])}]}
+    request = gateway.chat._parse({"model": "demo-model"} | body)
+    assert not contains_stellar_secret(request.messages[0]["content"])
 
 
 def provoke(code, gateway, wallet, token):

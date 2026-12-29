@@ -252,16 +252,44 @@ class ChatService:
                 not isinstance(message, dict)
                 or set(message) != {"role", "content"}
                 or message["role"] not in ROLES
-                or not isinstance(message["content"], str)
             ):
-                raise invalid_request(
-                    "Each message needs exactly a role (system, user or assistant) "
-                    "and a content that is text."
-                )
+                raise _bad_message()
+        # From here on a content is one text, whichever way it was sent. The cover check, the
+        # record and the providers all read these messages and never the body.
+        messages = [{"role": each["role"], "content": _text(each["content"])} for each in messages]
         if messages[-1]["role"] != "user":
             raise invalid_request("The last message must have the role user.")
 
         return ChatRequest(body["model"], messages, _output_limit(body))
+
+
+def _text(content: object) -> str:
+    """The text of one message. OpenAI's API also takes a list of parts: we take text parts."""
+    if isinstance(content, str):
+        return content
+    if not isinstance(content, list) or not content:
+        raise _bad_message()
+    for part in content:
+        if not isinstance(part, dict):
+            raise _bad_message()
+        if isinstance(part.get("type"), str) and part["type"] != "text":
+            raise invalid_request(
+                f"A content part of the type {part['type']!r} is not supported. "
+                "Send parts of the type text only."
+            )
+        if set(part) != {"type", "text"} or not isinstance(part["text"], str):
+            raise _bad_message()
+    # OpenAI's reference does not say what stands between two parts. A line break keeps them
+    # apart for the model, and two parts can never form a secret key that the check of the
+    # body did not see.
+    return "\n".join(part["text"] for part in content)
+
+
+def _bad_message() -> GatewayError:
+    return invalid_request(
+        "Each message needs exactly a role (system, user or assistant) and a content "
+        "that is text, or a list of parts that each have exactly the type text and a text."
+    )
 
 
 def _output_limit(body: dict) -> int:
