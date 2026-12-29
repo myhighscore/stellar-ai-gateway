@@ -73,6 +73,11 @@ def main() -> None:
     if not ENV_FILE.exists():
         shutil.copyfile(ROOT / ".env.example", ENV_FILE)
     settings = load_settings()  # first, so that a mistake in .env is reported at once
+    one_step = options.cancel or options.prove_cap or options.prove_recipient
+    if not (one_step or options.prove_cancelled):  # every other mode starts a gateway
+        lock_this_folder()  # first: a second start in this folder is told about the first one
+        # Before the set-up, which takes minutes and makes accounts that nobody would use.
+        require_free_port(settings.port)
     install_python_packages()
 
     smart_account = options.smart_account or settings.payment_method == "smart_account"
@@ -92,7 +97,6 @@ def main() -> None:
     if options.prove_cancelled:
         sys.exit(run(PYTHON, "-m", prover, "--cancelled"))
 
-    lock_this_folder()
     build_page()
     print("Checking testnet accounts")
     if run(PYTHON, "-m", "tools.testnet") != 0:
@@ -262,12 +266,7 @@ def fingerprint(files: list[Path]) -> str:
 def serve(port: int, gateway_options: list[str], demo: list[str] | None) -> None:
     """Run the gateway until Ctrl+C. First run the demonstration, if there is one."""
     address = f"http://localhost:{port}"
-    if is_in_use(port):
-        sys.exit(
-            f"Something is already running at {address}. If it is this gateway, stop it with "
-            "Ctrl+C in its window, or restart the computer if that window is gone. If it is "
-            "another program, choose another PORT in .env."
-        )
+    require_free_port(port)  # again: another program can have taken it during the set-up
     from gateway.settings import load_settings  # read now: the set-up has just made the accounts
 
     receiver = load_settings().receiver_address
@@ -303,6 +302,16 @@ def serve(port: int, gateway_options: list[str], demo: list[str] | None) -> None
             gateway.wait(STOP_SECONDS)  # it may be in the middle of an answer
         except subprocess.TimeoutExpired:
             gateway.kill()
+
+
+def require_free_port(port: int) -> None:
+    """Stop here if a program listens on the port that our gateway needs."""
+    if is_in_use(port):
+        sys.exit(
+            f"Something is already running at http://localhost:{port}. If it is this gateway, "
+            "stop it with Ctrl+C in its window, or restart the computer if that window is gone. "
+            "If it is another program, choose another PORT in .env."
+        )
 
 
 def is_in_use(port: int) -> bool:
