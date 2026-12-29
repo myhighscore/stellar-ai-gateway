@@ -284,7 +284,7 @@ Stated as limits, where a user or an operator meets them (README, [DETAILS](../D
 - `waiting` and `unpaid` in `/v1/usage` are AI costs without the network fee. With the default, an answer shows under `waiting` for the moment before its payment is sent.
 - The fee credit belongs to the wallet and the asset, also across smart accounts: a new smart account of the same wallet uses the credit that the old one earned.
 
-No tester has run the two repairs (J3.5 and J7), so their rows stay Fails.
+No tester has run the two repairs (J3.5 and J7), so their rows stay Fails. The engineer's commit for J3.5 was not on the branch on 29 December at 02:50 UTC: until it is, the code still pays what waits before such a request, and the documents describe the decision.
 
 ## Mistakes
 
