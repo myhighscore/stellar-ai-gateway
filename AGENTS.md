@@ -11,7 +11,7 @@ You need Python 3.11 or later, Node.js 22.12 or later and an internet connection
 | `python3 demo.py` | The first run installs everything, creates testnet accounts and writes `.env`. Every run starts the gateway and a simulated customer who pays from an allowance |
 | `python3 demo.py --smart-account` | The same, paid from a smart account |
 | `python3 demo.py --serve` | The gateway and the page at <http://localhost:8000>, without the customer. Add `--smart-account` for the page with a passkey |
-| `python3 demo.py --test` | The 442 automated tests, in about 20 seconds on Linux and about two minutes on Windows. They need no network after the first run |
+| `python3 demo.py --test` | The 443 automated tests, in about 30 seconds on Linux and about two minutes on Windows. They need no network after the first run |
 
 `tests/browser` checks the page in Google Chrome against testnet. The first lines of `page.mjs` say how to run it. It reads these variables:
 
@@ -30,8 +30,9 @@ You need Python 3.11 or later, Node.js 22.12 or later and an internet connection
 
 - `demo.py` sets up, starts and stops everything.
 - `gateway/chat.py` runs one question from start to finish. `gateway/billing.py` has prices and charges. `gateway/rates.py` reads the prices of XLM and EURC from the price feeds on Stellar.
-- `gateway/payments/` has one class for each layer. Both follow the interface in `base.py` and send a payment again while testnet is busy. `gateway/sending.py` does the same for every transaction that does not pay for an answer.
+- `gateway/payments/` has one class for each layer. Both follow the interface in `base.py` and send a payment again while testnet is busy. The payment that the tests use in memory is `tests/fake_payment.py`. `gateway/sending.py` does the same for every transaction that does not pay for an answer.
 - `web/src/` is the page. `web/src/permission/` has one file for each layer.
+- `requirements.in` names the six direct Python packages and their versions. `requirements.txt` is compiled from it, and its first lines give the command.
 - `customer/` has the simulated customers. `tools/` creates the testnet accounts and checks that Stellar enforces the limits.
 - `docs/DETAILS.md` has what README.md leaves out: more commands, proofs, costs and every known limit.
 - `requirements/` says what to build and how to test it. `docs/project/DECISIONS.md` has the choices we made and why. Add yours.
@@ -46,4 +47,4 @@ You need Python 3.11 or later, Node.js 22.12 or later and an internet connection
 5. Only `gateway/main.py` names a payment class. `tests/test_structure.py` checks rule 1, this rule and the file in rule 4.
 6. Use `demo-model` in tests. The other models cost real money.
 7. Every command must work on Windows, macOS and Linux.
-8. Format and check Python with ruff 0.16.9, which the project does not install: `ruff format .`, then `ruff check .`. `ruff.toml` has the settings: lines of 100 columns and ruff's default rules. GitHub runs `ruff format --check .`, `ruff check .` and the tests for every push: `.github/workflows/tests.yml`.
+8. Format and check Python with ruff 0.16.9, which the project does not install: `ruff format .`, then `ruff check .`. `ruff.toml` has the settings: lines of 100 columns and ruff's default rules. GitHub runs `ruff format --check .`, `ruff check .` and the tests for every push: `.github/workflows/tests.yml`. A newer push to the same branch cancels the run of the older one.
