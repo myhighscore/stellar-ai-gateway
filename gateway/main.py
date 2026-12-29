@@ -244,6 +244,8 @@ def add_error_handlers(app: FastAPI, dollar: str) -> None:
 
     @app.exception_handler(PriceUnavailable)
     def price_unavailable(request: Request, error: PriceUnavailable) -> JSONResponse:
+        # The user is told no more than "no price". Whoever runs the gateway must see which feed.
+        log.warning("No price to charge with: %s", error)
         return reply(
             GatewayError(
                 503,

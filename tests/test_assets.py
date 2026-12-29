@@ -323,6 +323,14 @@ def start(monkeypatch, tmp_path, gateway):
     return start
 
 
+def test_the_log_says_why_a_price_was_refused(gateway, feeds, wallet, token, caplog):
+    feeds.reflector["XLM"] = ("0.1158", NOW - 901)
+    question = "Where did I leave my keys?"
+    assert error_of(gateway.ask(token, question, asset="XLM")) == (503, "price_unavailable")
+    assert "No price to charge with: a price of 0.1158 dollars, 901 seconds old" in caplog.text
+    assert question not in caplog.text
+
+
 def test_the_dollar_comes_first_and_xlm_has_no_issuer(start):
     dollar, eurc, xlm = start(RpcWithFeeds())
     assert dollar["code"] == "DUSD"
