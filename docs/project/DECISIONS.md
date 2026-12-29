@@ -302,6 +302,14 @@ Tester K ran 29 rows at `178e718` (code `167f005`) on 29 December 2026, 02:52 to
 |---|---|---|
 | K1.7: `python3 demo.py --shared-payment` left a sixth answer owed, and the next demo run collected it without saying so. A new smart account paid 0.0116477 DUSD for the old answer while the output named only 0.0002470 | Repaired in `0915d53`: the demonstration no longer asks a sixth question. It ends like `python3 demo.py`, with the cancel and the refusal of the next request, and leaves nothing owed. The same commit shortens the 405 message to "This address does not take this method.", because its hint "such as POST" was wrong for the addresses that take only GET | A demonstration must leave the account explainable by its own output: a judge who compares the printed numbers with the account must find every payment named in the run that caused it |
 
+## After the first outside review of `main`
+
+The review ran on 29 December 2026, 04:14 to 04:30 UTC, at `dc7e8d3`. What it ran and confirmed is in [STATUS.md](STATUS.md), as the lead reported it; its scores are not recorded ([above](#how-the-work-after-layer-1-was-organised)). The lead decided what the last round of changes to the code takes. It is on the branch `last-docs`.
+
+| Finding | Decision | Reason |
+|---|---|---|
+| The faults that the review named | Repaired: the function that reads a contract's error code from Stellar's message has a public name, `contract_error_code` in `gateway/payments/allowance.py`, so the smart account's payment class imports no private name (`bc61fdf`, no change of behaviour). Left as they are, and stated under "Limits" in [DETAILS.md](../DETAILS.md#what-is-unfinished-mocked-or-manual): without a key only the simulated model answers; `stream`, `temperature` and tools are refused; one payment at a time; the check before a request reserves the highest network fee (0.1 XLM), so about 0.012 DUSD of a cap stays unused; the first payment of a new smart account costs about 0.09 XLM; `expires_ledger` is null in Layer 1's `/v1/usage`; the per-wallet lock tables never shrink, and the design is one process; the fixed XLM price for the fee part of a payment in dollars | No change to what a payment takes this close to the deadline. None of the repairs changes that |
+
 ## Mistakes
 
 - **29 December 2026, the shared payment.** A mistake of the lead: the documents announced that the payment before a request that is not covered was removed (`491bc37`, `178e718`) before the engineer had confirmed it. The code was never changed, because the engineer found, and ran on testnet, a case in which that payment lets the request through ([above](#j35-why-the-payment-before-a-request-stays)). The documents were corrected within the hour.
