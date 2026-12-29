@@ -384,7 +384,7 @@ await kit.signAndSubmitAdmin(tx);
 await kit.signAndSubmitAdmin(await kit.rules.remove(ruleId));
 ```
 
-- This shows the calls. The page prepares and signs with the kit, but sends each transaction itself, because the kit offers only the lowest network fee and sends once (DECISIONS.md, "Layer 2, the page").
+- This shows the calls. The page prepares and signs with the kit, but sends each transaction itself, because the kit offers only the lowest network fee and sends once (docs/project/DECISIONS.md, "Layer 2, the page").
 - Find `ruleId` by reading rules for the token contract and matching `ruleName`.
 - Before chatting, the user moves USDC or DUSD to the `C...` address with a normal token `transfer`. In demo mode, `/demo/fund` can do it.
 - **Fee payer.** **Decision:** the page creates a throwaway key, funds it from Friendbot, keeps it in browser storage and passes it as `deployerSecret`. It only pays network fees and does not control the account. It is needed because the kit's default key [cannot pay fees](https://github.com/stellar/smart-account-kit#deployer-keypair), and the public fee service is [set to accept only the kit's own demo site](https://github.com/stellar/smart-account-kit/blob/main/relayer-proxy/wrangler.toml). Do not lose this key: the account address is derived from it.
@@ -439,11 +439,11 @@ This is how `gateway/payments/smart_account.py` signs. It has worked on testnet 
 stellar contract build --locked --optimize=true --package multisig-recipient-guard-policy-example
 stellar contract deploy --wasm <built file> --source <funded testnet key> --network testnet
 ```
-- **Decision:** build from this fixed commit, because the policy is not in a full release. We deployed it once, on 28 December 2026, as `CDG4KCV4A7WEV4RKGJMYCCBCGX7WMQN3H5VOT5UV4IMYJBPYYQE2SKIS`, and every copy of the project uses that contract. DECISIONS.md says how to build it again and compare.
+- **Decision:** build from this fixed commit, because the policy is not in a full release. We deployed it once, on 28 December 2026, as `CDG4KCV4A7WEV4RKGJMYCCBCGX7WMQN3H5VOT5UV4IMYJBPYYQE2SKIS`, and every copy of the project uses that contract. docs/project/DECISIONS.md says how to build it again and compare.
 - Install parameter: a map `{recipients: [<receiving address>]}`, added to `policies` beside the spending limit. Not the gateway's own address: whoever steals its key could otherwise collect the money there and send it on.
 - A payment to another address fails with error 3245 (`NotAllowed`).
 - This build (Rust SDK 30) works with the deployed v0.8.0 account (Rust SDK 28): tested on testnet.
-- The policies, the period and the list are checked only when linking. DECISIONS.md, "Layer 2", names what an owner can change afterwards.
+- The policies, the period and the list are checked only when linking. docs/project/DECISIONS.md, "Layer 2", names what an owner can change afterwards.
 - Evidence that the approach works: another project ran an allowlist policy with this same account program and spending limit [on testnet](https://github.com/JoseCToscano/stellar-x402-policies/blob/main/docs/testnet-results-kit.md). Do not use its contract as ours.
 
 ### 6.4 Layer 3: price feeds
@@ -465,7 +465,7 @@ Interface: [SEP-40](https://github.com/stellar/stellar-protocol/blob/master/ecos
 - **Decision:** add 5% to the highest possible cost for EURC and XLM, because the price can move before the charge. At the charge the new price is used only if neither the asset's price nor the XLM price is more than 5% away from the one saved when the request was accepted; otherwise the saved price is used, as when the feed fails. 5% is counted as a part of the lower of the two prices. A debt collected later uses its saved price if the market moved more. Built in `971e26f`. One wrong EURC price at the charge then cannot take a wallet's whole cap. Known limit: for EURC the network fee part can be up to 10.25% above the accepted one, when XLM rises and EURC falls by 5% each.
 - USDC and DUSD charges use the fixed XLM rate of `config/prices.json` for the fee, always, and ask no feed. Built in `a3eea5b`. Before, they used the live XLM rate when it was fresh: the tester showed that a wrong XLM price at one feed then set a dollar payment's fee unchecked (H-13), and that a slow feed cost each dollar request 2 seconds.
 - Known limits: after a start without prices, EURC and XLM stay off until the next start, and `/v1/usage?asset=XLM` then gets 400, so the gateway does not show a wallet its open XLM permission (`python3 demo.py --cancel` and the page of a gateway with prices still close it). The header `X-Payment-Asset` sent twice is read as its first value.
-- With smart accounts, each asset would need its own rule and daily limit. **Not built:** with `PAYMENT_METHOD=smart_account` only the dollar is offered, and Layer 2 has no rule per asset ([DECISIONS.md](../DECISIONS.md)).
+- With smart accounts, each asset would need its own rule and daily limit. **Not built:** with `PAYMENT_METHOD=smart_account` only the dollar is offered, and Layer 2 has no rule per asset ([DECISIONS.md](../docs/project/DECISIONS.md)).
 - *Confirmed* on testnet on 28 December (task D1): the feeds are updating, Reflector lists XLM and EURC, and RedStone lists XLM.
 
 ## 7. Data storage
@@ -668,7 +668,7 @@ One command: `python3 demo.py --test`. It works offline once the first install i
 
 ## 12. Tasks
 
-This is the plan of 26 December, with its cut lines. Layers 1 and 2 are built, with FR-16. [PLAN.md](../PLAN.md) has what was done when, and the cut lines that count now.
+This is the plan of 26 December, with its cut lines. Layers 1 and 2 are built, with FR-16. [PLAN.md](../docs/project/PLAN.md) has what was done when, and the cut lines that count now.
 
 **Agree first (30 minutes, together):** sections 3, 4 and 5.2. After that, change them only together.
 
@@ -729,10 +729,12 @@ While waiting for C2, A reads the account source and writes the signing function
 
 ```
 demo.py                 one command, standard library only
-README.md  AGENTS.md  STATUS.md  DECISIONS.md  LICENSE  .env.example  .gitignore
+README.md  AGENTS.md  LICENSE  .env.example  .gitignore
 requirements.txt        exact versions
 config/prices.json
 docs/      DETAILS.md  page.png
+  project/   PLAN.md  DECISIONS.md  STATUS.md  VERIFICATION.md  SUBMISSION.md
+             L2_PASSKEY_TEST.md  WALLET_TEST.md    the record of the project
 gateway/   main.py  settings.py  auth.py  chat.py  billing.py  rates.py  store.py  errors.py
            sending.py  patient_client.py  plain_errors.py  demo_fund.py
   providers/   base.py  openai_chat.py  anthropic_chat.py  demo.py
@@ -752,7 +754,7 @@ tests/     browser/ drives the page in Chrome
 
 ## 14. Research findings
 
-Checked 26 December 2026. I could not reach Stellar testnet from my environment, so nothing here was tested live by me. Settled since then, on testnet: rows 2 and 3 (our own fees are in [DECISIONS.md](../DECISIONS.md#the-recipient-limit-fr-16)), row 4 (the recipient policy works with this account) and row 14 (our signer works).
+Checked 26 December 2026. I could not reach Stellar testnet from my environment, so nothing here was tested live by me. Settled since then, on testnet: rows 2 and 3 (our own fees are in [DECISIONS.md](../docs/project/DECISIONS.md#the-recipient-limit-fr-16)), row 4 (the recipient policy works with this account) and row 14 (our signer works).
 
 | # | Question | Finding | Status |
 |---|---|---|---|

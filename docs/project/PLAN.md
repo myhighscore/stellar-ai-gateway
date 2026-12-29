@@ -70,7 +70,7 @@ The second review was by a fresh AI agent that had only the repository's address
 | The second price source, RedStone's, may be up to 25 hours old, which was not said beside "within 2%" | Corrected on `final-docs`. The limit itself stays |
 | A free answer can also cost us a network fee, when the pull fails on Stellar | Corrected on `final-docs`: the README and DETAILS say so. The limit itself stays |
 | The fixed XLM price of 0.118 dollars was copied on 26 December. On 29 December the feed said about 0.111, so the fee part of a dollar payment is converted about 6% too high | Not changed in `config/prices.json`. The README and DETAILS say so since `final-docs` |
-| The fee against the AI cost was worded vaguely | Corrected on `final-docs`: numbers in the README, the arithmetic in [docs/DETAILS.md](docs/DETAILS.md#what-a-request-costs) |
+| The fee against the AI cost was worded vaguely | Corrected on `final-docs`: numbers in the README, the arithmetic in [docs/DETAILS.md](../DETAILS.md#what-a-request-costs) |
 | The README's picture was of an older page: numbered headings, port 8010, Layer 2 | Corrected on `final-docs`: a new picture of 29 December, port 8000, with rows in XLM and DUSD |
 | PLAN.md published the scores of our own first review | Corrected on `final-docs`: removed here. The findings stay |
 
@@ -91,7 +91,7 @@ State: built, gate pending. One payment for several answers (FR-22), on the bran
 | 1 | The gateway: two settings, the functions for several answers, the timer, recovery after a crash, `waiting` in `/v1/usage`, 31 tests | Engineering | `python3 demo.py --test`, payments on testnet | 29 Dec, 01:32 to 01:58 UTC (`a1b7376`, `ec3b919`, `10a420c`) |
 | 2 | `python3 demo.py --shared-payment`, the page, and the engineer's open points | Engineering | Its tests and runs | Started 29 Dec, 02:02 UTC |
 | 3 | Documents, the measured table in the README, and the process documents moved to `docs/project/` | Release | Link check, every hash by RPC, `python3 demo.py --test` | 29 Dec, from 02:02 UTC |
-| 4 | Independent test | Quality | [TEST_CASES](requirements/TEST_CASES.md#shared-payment-the-engineers-runs-on-testnet) | Pending |
+| 4 | Independent test | Quality | [TEST_CASES](../../requirements/TEST_CASES.md#shared-payment-the-engineers-runs-on-testnet) | Pending |
 | 5 | Gate: the lead decides on the merge into `main` | Lead | The tester's result | Pending |
 
 ## Group C: submission readiness

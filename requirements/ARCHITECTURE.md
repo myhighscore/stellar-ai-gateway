@@ -291,7 +291,7 @@ sequenceDiagram
 
 Only the price changes. The payment call is the same one, with a different `asset`.
 
-As built: EURC and XLM can be paid only with `PAYMENT_METHOD=allowance`. With a smart account the gateway uses `FixedRates` and offers only the dollar, because the page's code for budgets removes every other rule of the gateway (see [DECISIONS.md](../DECISIONS.md)).
+As built: EURC and XLM can be paid only with `PAYMENT_METHOD=allowance`. With a smart account the gateway uses `FixedRates` and offers only the dollar, because the page's code for budgets removes every other rule of the gateway (see [DECISIONS.md](../docs/project/DECISIONS.md)).
 
 ```mermaid
 sequenceDiagram
@@ -491,7 +491,7 @@ We write none. I read all of these on testnet on 26 December, except where noted
 | Smart account program | OpenZeppelin, v0.8.0 | hash `c514d35e...04b9e1` | Uploaded; each user gets their own copy |
 | Passkey and Ed25519 verifiers | OpenZeppelin, commit [`1e513890`](https://github.com/OpenZeppelin/stellar-contracts/commit/1e513890ecf79833c9d6e7ef38a9358001c0b111), which is earlier than v0.8.0 ([record](https://github.com/stellar/smart-account-kit/blob/main/docs/deployments-protocol-27-2026-07-09.md)) | DEV 6.3 | In use |
 | Spending-limit policy | OpenZeppelin, v0.8.0 | `CC3CEYQAP6NPNFIYSWL5MVZRCPJZGWX4XO7WDEJOUVGO2FZX5OONYPA5` | Live and in regular use by others |
-| Recipient policy (FR-16) | OpenZeppelin, commit `bb10b0a` | `CDG4KCV4A7WEV4RKGJMYCCBCGX7WMQN3H5VOT5UV4IMYJBPYYQE2SKIS` | Deployed by us, unchanged, on 28 December 2026. Works with this account ([DECISIONS.md](../DECISIONS.md#the-recipient-limit-fr-16)) |
+| Recipient policy (FR-16) | OpenZeppelin, commit `bb10b0a` | `CDG4KCV4A7WEV4RKGJMYCCBCGX7WMQN3H5VOT5UV4IMYJBPYYQE2SKIS` | Deployed by us, unchanged, on 28 December 2026. Works with this account ([DECISIONS.md](../docs/project/DECISIONS.md#the-recipient-limit-fr-16)) |
 | Reflector price feed | Reflector | `CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63` | Live; has XLM **and EURC** |
 | RedStone adapter | RedStone | `CBIHT4HVRIT5OMVLSXZ44J2ZAXYBDDGOSCN3LTN2DOC6SWHDS5IP6BK3` | Live; has XLM, not EURC |
 
@@ -528,7 +528,7 @@ A brand-new test wallet also needs a few free setup transactions, which `demo.py
 
 ### 6.4 What a charge costs in network fees
 
-These are other people's transactions, read from testnet on 26 December. Our own, measured on 28 December: usually 0.0009 XLM in Layer 1, and in Layer 2 0.007 XLM, or up to 0.09 for a first payment ([DECISIONS.md](../DECISIONS.md#the-recipient-limit-fr-16)).
+These are other people's transactions, read from testnet on 26 December. Our own, measured on 28 December: usually 0.0009 XLM in Layer 1, and in Layer 2 0.007 XLM, or up to 0.09 for a first payment ([DECISIONS.md](../docs/project/DECISIONS.md#the-recipient-limit-fr-16)).
 
 | Kind of charge | Sample | Fee in XLM | In dollars |
 |---|---|---|---|
@@ -693,7 +693,7 @@ Layer 3 also changed four files that are not in this table: `gateway/settings.py
 
 **Not fully covered**
 - **FR-20** is met before the model runs. After an answer is served, the earlier price may be used. You approved this, and the wording needs updating.
-- **FR-16** is checked when a smart account is linked. An owner who takes the recipient limit off the rule afterwards is not noticed ([DECISIONS.md](../DECISIONS.md#layer-2)).
+- **FR-16** is checked when a smart account is linked. An owner who takes the recipient limit off the rule afterwards is not noticed ([DECISIONS.md](../docs/project/DECISIONS.md#layer-2)).
 - **NFR-9** is a writing task. The design supplies the facts for it.
 
 **`--prove-cap` in Layer 2.** A normal send would stop at simulation, before reaching the chain. To get a failed transaction that anyone can open, the check takes the resource settings from an in-budget simulation and submits the over-budget payment with them. Another project got its refusal on chain [this way](https://github.com/JoseCToscano/stellar-x402-policies/blob/main/docs/testnet-results-kit.md).
@@ -716,7 +716,7 @@ Layer 3 also changed four files that are not in this table: `gateway/settings.py
 
 ### Risks
 1. **Time.** Settled for Layers 1 and 2: both are built, with FR-11 (fee credit), FR-13 (throwaway wallet) and FR-16 (recipient limit).
-2. **Fees above the AI cost.** True in both layers for very short answers, and more so in Layer 2. We say so openly. Combining payments is not built ([DECISIONS.md](../DECISIONS.md#proposed-not-built)).
+2. **Fees above the AI cost.** True in both layers for very short answers, and more so in Layer 2. We say so openly. Combining payments is not built ([DECISIONS.md](../docs/project/DECISIONS.md#proposed-not-built)).
 3. **First Layer 2 payment.** It is charged up to 0.0118 dollars in fees, more than a tenth of a 0.10 daily budget. What Stellar does not take comes back as credit. Later payments are far cheaper.
 4. **Provider terms.** Unchanged from REQUIREMENTS section 8.
 

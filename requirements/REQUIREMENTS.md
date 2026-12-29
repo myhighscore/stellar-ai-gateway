@@ -81,13 +81,13 @@ In Layer 3 each asset has its own permission and its own cap. A single combined 
 
 **As built on 28 December.** EURC and XLM can be paid only from an allowance (Layer 1). With a smart account only the dollar can be used: a budget per asset is not built. FR-20: the price is fixed when the request is accepted, read again at the charge, and the earlier one is used if the feed fails then. The dollar never waits for a price. If no feed answers when the gateway starts, it offers only the dollar until the next start. In demo mode the dollar is DUSD, not USDC.
 
-**Decided by the lead on 29 December, 00:15 UTC, and built** in `a3eea5b`, `971e26f` and `7890e10` (tested by the engineer, and again by an independent tester at `489404d` on 29 December (TEST_CASES.md, seventh round: 20 of 20 rows passed, without a payment in EURC); merged into `main` on 29 December, 01:02 UTC). Dollars always use the fixed XLM price of `config/prices.json` for the network fee, as before Layer 3, and ask no feed. Every XLM price that is used is compared with RedStone (FR-21), also when it only converts the fee of a EURC payment. At the charge the new price is used only if neither the asset's price nor the XLM price is more than 5% away from the one saved when the request was accepted; otherwise the saved price is used, as when the feed fails. 5% is counted as a part of the lower of the two prices. A debt collected later uses its saved price if the market moved more. [DECISIONS.md](../DECISIONS.md#layer-3-three-decisions-after-the-independent-test) has the reasons.
+**Decided by the lead on 29 December, 00:15 UTC, and built** in `a3eea5b`, `971e26f` and `7890e10` (tested by the engineer, and again by an independent tester at `489404d` on 29 December (TEST_CASES.md, seventh round: 20 of 20 rows passed, without a payment in EURC); merged into `main` on 29 December, 01:02 UTC). Dollars always use the fixed XLM price of `config/prices.json` for the network fee, as before Layer 3, and ask no feed. Every XLM price that is used is compared with RedStone (FR-21), also when it only converts the fee of a EURC payment. At the charge the new price is used only if neither the asset's price nor the XLM price is more than 5% away from the one saved when the request was accepted; otherwise the saved price is used, as when the feed fails. 5% is counted as a part of the lower of the two prices. A debt collected later uses its saved price if the market moved more. [DECISIONS.md](../docs/project/DECISIONS.md#layer-3-three-decisions-after-the-independent-test) has the reasons.
 
 **Known limits of Layer 3.** After a start without prices, EURC and XLM stay off until the next start, and the gateway then does not show a wallet its open XLM permission (`python3 demo.py --cancel` and the page of a gateway with prices still close it). EURC has a single price source. A row in dollars shows no price on the page, although FR-19 asks for it (the API returns it). The header `X-Payment-Asset` sent twice is read as its first value. FR-19c is not done: no public price site can be opened from our machine.
 
 ### One payment for several answers
 
-The lead decided this on 29 December 2026 ([DECISIONS.md](../DECISIONS.md#one-payment-for-several-answers)). Until then it was an argued non-goal (section 6).
+The lead decided this on 29 December 2026 ([DECISIONS.md](../docs/project/DECISIONS.md#one-payment-for-several-answers)). Until then it was an argued non-goal (section 6).
 
 | ID | Priority | Requirement | Acceptance check |
 |---|---|---|---|
@@ -115,14 +115,14 @@ The lead decided this on 29 December 2026 ([DECISIONS.md](../DECISIONS.md#one-pa
 - User accounts, passwords, admin panel, database server, or any billing screen beyond the one page.
 - Mainnet, real money, card payments, swapping between currencies, or a DEX.
 - Letting AI providers register themselves, or topping up our provider balances automatically.
-- Payment channels, mobile app, microservices, Kubernetes, or a CI pipeline beyond the test command. The workflow `.github/workflows/tests.yml` runs the test command and two lint commands, and nothing else: we read this non-goal as allowing that ([DECISIONS.md](../DECISIONS.md#choices-made-while-building)).
+- Payment channels, mobile app, microservices, Kubernetes, or a CI pipeline beyond the test command. The workflow `.github/workflows/tests.yml` runs the test command and two lint commands, and nothing else: we read this non-goal as allowing that ([DECISIONS.md](../docs/project/DECISIONS.md#choices-made-while-building)).
 - More than three models or three payment assets.
 - A smart contract we wrote ourselves. FR-16 uses OpenZeppelin's published source unchanged.
 - **Decision:** answers that stream word by word, images, files and tool calling are left out of every layer. You excluded streaming from Layer 1; I extended that because each adds billing cases without helping the demo.
 
 ### Out of scope, argued for
 
-- **Collecting several small charges in one payment.** The network fee is larger than the cost of a typical short answer (section 8, risk 1), so a real product would need this. The decision was to keep one payment per answer (section 11, item 1). **Lifted by the lead on 29 December 2026:** it is built as FR-22, and one payment per answer stays the default ([DECISIONS.md](../DECISIONS.md#one-payment-for-several-answers)).
+- **Collecting several small charges in one payment.** The network fee is larger than the cost of a typical short answer (section 8, risk 1), so a real product would need this. The decision was to keep one payment per answer (section 11, item 1). **Lifted by the lead on 29 December 2026:** it is built as FR-22, and one payment per answer stays the default ([DECISIONS.md](../docs/project/DECISIONS.md#one-payment-for-several-answers)).
 
 ## 7. Assumptions and open questions
 
@@ -135,7 +135,7 @@ The lead decided this on 29 December 2026 ([DECISIONS.md](../DECISIONS.md#one-pa
 **Open questions**
 - Do both of you meet every eligibility rule? Besides age, the digest lists residence, sanctions, and whether receiving cryptocurrency is legal where you live. I have not checked your country's law.
 - Do OpenAI's and Anthropic's terms allow even a free public demonstration? I could not confirm this, and it is not legal advice.
-- What will a pull really cost? Answered on 28 December: about 0.0009 XLM in Layer 1, and in Layer 2 0.007 XLM, or up to 0.09 for a first payment ([DECISIONS.md](../DECISIONS.md#the-recipient-limit-fr-16)). Section 8 still has other projects' measurements.
+- What will a pull really cost? Answered on 28 December: about 0.0009 XLM in Layer 1, and in Layer 2 0.007 XLM, or up to 0.09 for a first payment ([DECISIONS.md](../docs/project/DECISIONS.md#the-recipient-limit-fr-16)). Section 8 still has other projects' measurements.
 - Are the testnet price feeds updating reliably? I confirmed their published addresses, not their live behaviour. This matters only for Layer 3.
 
 ## 8. Risks, fallbacks and cut lines
@@ -153,7 +153,7 @@ The lead decided this on 29 December 2026 ([DECISIONS.md](../DECISIONS.md#one-pa
 
 ### Cut lines
 
-These are the cut lines of 26 December. Layers 1 and 2 are built, with FR-16. [PLAN.md](../PLAN.md) has the later times that replaced those of Layer 2 and Layer 3.
+These are the cut lines of 26 December. Layers 1 and 2 are built, with FR-16. [PLAN.md](../docs/project/PLAN.md) has the later times that replaced those of Layer 2 and Layer 3.
 
 | Layer | Must work by | If not |
 |---|---|---|
@@ -192,7 +192,7 @@ Wording for the README, to be trimmed to match what ships:
 
 The documents already follow these choices. If you say nothing, they stand.
 
-1. **Decision: one Stellar payment per answer.** Reason: it is what you asked for, it is the simplest to build, and each answer can be matched to its own transaction. Cost: the network fee is larger than the AI cost of a short answer (risk 1). Alternative: combine small charges into one payment, which lowers fees but lets several answers go unpaid at once and adds billing code. **Overruled on 29 December 2026:** the alternative is built as FR-22. One payment per answer is still the default ([DECISIONS.md](../DECISIONS.md#one-payment-for-several-answers)).
+1. **Decision: one Stellar payment per answer.** Reason: it is what you asked for, it is the simplest to build, and each answer can be matched to its own transaction. Cost: the network fee is larger than the AI cost of a short answer (risk 1). Alternative: combine small charges into one payment, which lowers fees but lets several answers go unpaid at once and adds billing code. **Overruled on 29 December 2026:** the alternative is built as FR-22. One payment per answer is still the default ([DECISIONS.md](../docs/project/DECISIONS.md#one-payment-for-several-answers)).
 2. **Decision: Layer 3 is optional and starts only after Layer 2 meets its cut line.** Reason: Layer 2 is what sets us apart, and its schedule is already tight. Alternatives: drop Layer 3 now and list it as future work, or keep it as a firm goal, which needs an earlier Layer 2 cut line and raises the risk of shipping only Layer 1.
 3. **Decision: the one-command demo uses DUSD, our own test dollar.** Reason: a fresh clone then needs no website visit. We should also record real transactions with Circle's testnet USDC. Alternative: Circle's testnet USDC only, with a manual faucet step for everyone who runs the project.
 4. **Decision: the models are GPT-6 Luna, Claude Haiku 5.5 and the demo model.** Reason: two companies, low cost, three in total. Alternative: a larger model from either company, at a higher price per answer.

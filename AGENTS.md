@@ -34,7 +34,8 @@ You need Python 3.11 or later, Node.js 22.12 or later and an internet connection
 - `web/src/` is the page. `web/src/permission/` has one file for each layer.
 - `customer/` has the simulated customers. `tools/` creates the testnet accounts and checks that Stellar enforces the limits.
 - `docs/DETAILS.md` has what README.md leaves out: more commands, proofs, costs and every known limit.
-- `requirements/` says what to build and how to test it. `DECISIONS.md` has the choices we made and why. Add yours.
+- `requirements/` says what to build and how to test it. `docs/project/DECISIONS.md` has the choices we made and why. Add yours.
+- `docs/project/` is the record of the project: the plan, the status, the decisions, the checks and the text of the submission. Nothing there is needed to run or change the code.
 
 ## Rules
 

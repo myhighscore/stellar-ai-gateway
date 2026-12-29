@@ -6,7 +6,7 @@ The final text, written on 29 December 2026 at 01:16 UTC for `main` with all thr
 
 Pay-as-you-go AI gateway on Stellar
 
-This is the title of [README.md](README.md) and of the three requirements documents. None of our documents uses another name. We have not seen what DoraHacks shows, so [step 13](#what-the-founders-do-by-hand) compares the two.
+This is the title of [README.md](../../README.md) and of the three requirements documents. None of our documents uses another name. We have not seen what DoraHacks shows, so [step 13](#what-the-founders-do-by-hand) compares the two.
 
 ## One-line summary
 
@@ -28,7 +28,7 @@ It runs on Stellar testnet only, with a demo model and a test dollar. We wrote n
 
 ## Contracts and key transactions
 
-All on Stellar testnet. They are the ones in [README.md](README.md#what-each-layer-does), and the two token contracts of Layer 3.
+All on Stellar testnet. They are the ones in [README.md](../../README.md#what-each-layer-does), and the two token contracts of Layer 3.
 
 | Contract | Address |
 |---|---|

@@ -21,10 +21,10 @@ One address for several AI models, each answer paid from your own Stellar accoun
 
 ## How to run
 
-| | Layers 1 and 3: allowance | Layer 2: smart account |
-|---|---|---|
-| macOS, Linux | `python3 demo.py` | `python3 demo.py --smart-account` |
-| Windows | `py demo.py` | `py demo.py --smart-account` |
+| | Layers 1 and 3: allowance | Layer 2: smart account | One payment, five answers |
+|---|---|---|---|
+| macOS, Linux | `python3 demo.py` | `python3 demo.py --smart-account` | `python3 demo.py --shared-payment` |
+| Windows | `py demo.py` | `py demo.py --smart-account` | `py demo.py --shared-payment` |
 
 **You need** Python 3.11 or later, Node.js 22.12 or later, Git and internet access. Debian and Ubuntu also need `python3-venv`. No wallet, AI key or account is needed.
 
@@ -34,7 +34,7 @@ cd stellar-ai-gateway
 python3 demo.py
 ```
 
-The first run takes one to three minutes. A simulated customer signs in, sets a limit, asks two questions, pays for a third in XLM, cancels and is refused. The page stays at <http://localhost:8000> until Ctrl+C. Stop one demo before you start the other.
+The first run takes one to three minutes. A simulated customer signs in, sets a limit, asks two questions, pays for a third in XLM, cancels and is refused. The page stays at <http://localhost:8000> until Ctrl+C. Stop one demo before you start another.
 
 ![The page with two paid answers](docs/page.png)
 
@@ -49,7 +49,6 @@ The first run takes one to three minutes. A simulated customer signs in, sets a 
 | `PAYMENT_METHOD` | `allowance` | Or `smart_account` |
 | `OPENAI_API_KEY` | `your-openai-key` | Optional, adds `gpt-6-luna` |
 | `ANTHROPIC_API_KEY` | `your-anthropic-key` | Optional, adds `claude-haiku-5-5` |
-| `ANSWERS_PER_PAYMENT` | `1` | Answers of a wallet that one payment covers, 1 to 20 |
 
 [All settings](docs/DETAILS.md#settings).
 
@@ -95,7 +94,7 @@ In all three, the gateway checks your limit before it calls a model.
 | Layer 2, new account | 1,191,543 ([first](https://stellar.expert/explorer/testnet/tx/d0ab786a160f226b724b6b4400431ed6cafe46f71f55359ceabd0d132f854af7)) | 896,945 ([a135c7f8…](https://stellar.expert/explorer/testnet/tx/a135c7f84c32cdb22d760e37f5219ff4913f36c26e0fbb838ee259ab228f925c)) | 0.0144548 | 0.0119127 |
 | Layer 2, account used before | 369,091 ([first](https://stellar.expert/explorer/testnet/tx/16b97d7f79e86f3fa23bc552302c4737f82fdb5290a33b04f158193a23bbd8f1)) | 73,591 ([f19c6544…](https://stellar.expert/explorer/testnet/tx/f19c6544d37726bffbd89a32b8da39cac437faebed1660affab839506d049912)) | 0.0044686 | 0.0001127 |
 
-A new smart account's first payment costs about 0.09 XLM (896,945 stroops) whatever it carries. So one payment for five saves 25% of the network fee there, and four fifths on an account used before. In the last cell an earlier fee credit covered the fee. The default is one payment per answer; with N answers per payment, a user can take up to N answers per asset without paying. [Arithmetic](docs/DETAILS.md#what-a-request-costs).
+A new smart account's first payment costs about 0.09 XLM (896,945 stroops) whatever it carries. So one payment for five saves 25% of the network fee there, and four fifths on an account used before. In the last cell an earlier fee credit covered the fee. The default is one payment per answer (`ANSWERS_PER_PAYMENT=1`); with N, a user can take up to N answers per asset without paying. [Arithmetic](docs/DETAILS.md#what-a-request-costs).
 
 - **We charge the highest possible fee, up to 0.1 XLM, and credit the difference to your next charge.** If you leave, you lose that credit: 0.0012 test dollars after a first Layer 2 payment. So "no deposit" is not wholly exact.
 - **You trust us** for the token counts and an honest page. In Layer 1, whoever steals the gateway's key could send what is left of each allowance anywhere.
@@ -115,8 +114,9 @@ A new smart account's first payment costs about 0.09 XLM (896,945 stroops) whate
 - Layer 3: an independent test found one fault. A second passed its repair, without a payment in EURC. No public price site was compared with the feed (FR-19c).
 - **Windows and macOS:** only the automated tests run there, on GitHub [for every push](.github/workflows/tests.yml), with Python 3.11 and 3.13. At `78c9589`, 398 passed; on Windows 390, where 8 are skipped. No demo, page or testnet on macOS; on Windows only Layer 1, on 27 December.
 
-The [full list](docs/DETAILS.md#what-is-unfinished-mocked-or-manual) and the [open faults](STATUS.md#open-faults) have more.
+## Map
 
-## More
+- **For developers:** [docs/DETAILS.md](docs/DETAILS.md) with [every limit](docs/DETAILS.md#what-is-unfinished-mocked-or-manual), [AGENTS.md](AGENTS.md), [requirements/ARCHITECTURE.md](requirements/ARCHITECTURE.md).
+- **The record of the project:** [status and open faults](docs/project/STATUS.md#open-faults), [decisions](docs/project/DECISIONS.md), [the rest](docs/project/), [requirements/TEST_CASES.md](requirements/TEST_CASES.md).
 
-[Status and test results](STATUS.md) · [decisions](DECISIONS.md) · [architecture](requirements/ARCHITECTURE.md) · [rules for changing the code](AGENTS.md) · [MIT licence](LICENSE)
+[MIT licence](LICENSE)

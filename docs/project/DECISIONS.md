@@ -203,7 +203,7 @@ Made on 28 December 2026. "The kit" is smart-account-kit 0.11.1.
 
 ## Layer 3
 
-Made on 28 December 2026. Layer 3 was built on the branch `layer3`, and is on `main` since 29 December, 01:02 UTC. A tester who wrote none of the code tested it at `4952b6e` on 28 and 29 December ([TEST_CASES.md](requirements/TEST_CASES.md#11-run-log)). Three decisions of 29 December [change three rows of this table](#layer-3-three-decisions-after-the-independent-test). The prices are Reflector's and RedStone's, not ours.
+Made on 28 December 2026. Layer 3 was built on the branch `layer3`, and is on `main` since 29 December, 01:02 UTC. A tester who wrote none of the code tested it at `4952b6e` on 28 and 29 December ([TEST_CASES.md](../../requirements/TEST_CASES.md#11-run-log)). Three decisions of 29 December [change three rows of this table](#layer-3-three-decisions-after-the-independent-test). The prices are Reflector's and RedStone's, not ours.
 
 | Decision | Reason |
 |---|---|
@@ -237,9 +237,17 @@ The lead made these on 29 December 2026, 00:15 UTC, after the sixth round of tes
 
 What stays as it is: EURC has a single price source, Reflector. RedStone's testnet adapter has no price for EURC, so nothing compares it.
 
+## Where the documents are
+
+Decided by the lead on 29 December 2026.
+
+| Decision | Reason |
+|---|---|
+| `PLAN.md`, `DECISIONS.md`, `STATUS.md`, `VERIFICATION.md`, `SUBMISSION.md`, `L2_PASSKEY_TEST.md` and `WALLET_TEST.md` are in `docs/project/`. The founders' brief asked for these files in the root, and they are one folder down now. `README.md`, `AGENTS.md` and `LICENSE` stay in the root, and `requirements/` stays where it is | Two outside reviews said that the documents about how the project was run bury what a developer needs. The root now shows the code and the three files a developer opens first. Nothing was removed: the README's last section says where each document is, and every link was repaired and checked |
+
 ## One payment for several answers
 
-The lead decided this on 29 December 2026, after the founders asked for whatever makes the product more convincing within the schedule. It lifts the argued non-goal "collecting several small charges in one payment" ([REQUIREMENTS](requirements/REQUIREMENTS.md#out-of-scope-argued-for), section 6, and section 11, item 1). It was built on 29 December, 01:32 to 01:58 UTC, in `a1b7376`, `ec3b919` and `10a420c` on the branch `shared-payment`. Who ran what is in [TEST_CASES](requirements/TEST_CASES.md#shared-payment-one-payment-for-several-answers).
+The lead decided this on 29 December 2026, after the founders asked for whatever makes the product more convincing within the schedule. It lifts the argued non-goal "collecting several small charges in one payment" ([REQUIREMENTS](../../requirements/REQUIREMENTS.md#out-of-scope-argued-for), section 6, and section 11, item 1). It was built on 29 December, 01:32 to 01:58 UTC, in `a1b7376`, `ec3b919` and `10a420c` on the branch `shared-payment`. Who ran what is in [TEST_CASES](../../requirements/TEST_CASES.md#shared-payment-one-payment-for-several-answers).
 
 Why: the network fee is larger than the AI cost of an answer. In the engineer's measurement on testnet, five answers cost 0.0001127 DUSD of AI together and, each paid on its own with the allowance, 0.0007260 DUSD of network fees. An outside review named this the main weakness twice.
 
