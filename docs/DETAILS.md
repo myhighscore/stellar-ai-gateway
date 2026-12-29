@@ -363,7 +363,7 @@ How to read it:
 
 **To settle before any real use**
 - **The smart account contracts have not been audited in the versions used here.** [The kit's security page](https://github.com/stellar/smart-account-kit/blob/main/SECURITY.md) says that OpenZeppelin's audit covers an earlier version and that the kit itself has had none. The recipient policy is newer still: it is in OpenZeppelin's release candidate v0.9.0-rc.1, not in a full release.
-- **Reselling model access.** [Anthropic's terms](https://www.anthropic.com/legal/commercial-terms?facet2=pdf) forbid it without approval, and [OpenAI's](https://openai.com/policies/business-terms) forbid reselling access to an account.
+- **Reselling model access.** [Anthropic's terms](https://www.anthropic.com/legal/commercial-terms?facet2=pdf) forbid it without approval, and [OpenAI's](https://openai.com/policies/business-terms) forbid reselling access to an account. A real service would need an agreement with each AI company, or serve models that it hosts itself. This project has neither.
 
 ## Code
 
