@@ -268,7 +268,7 @@ Known limits, read in the code and named in the engineer's report:
 
 ## After the independent test of the shared payment
 
-Tester J ran 42 rows at `9601b72` on 29 December 2026, 02:03 to 02:25 UTC: 38 passed and 4 failed ([TEST_CASES](../../requirements/TEST_CASES.md#shared-payment-the-independent-test)). In every run the money was right to the last unit, and nothing was paid twice. The lead decided this on the four Fails and on the tester's other findings. The four rows stay Fails in the run log.
+Tester J ran 42 rows at `9601b72` on 29 December 2026, 02:03 to 02:25 UTC: 38 passed and 4 failed ([TEST_CASES](../../requirements/TEST_CASES.md#shared-payment-the-independent-test)). In every run the money was right to the last unit, and nothing was paid twice. The lead decided this on the four Fails and on the tester's other findings. J7 was tested again and passed ([below](#after-the-second-independent-test-of-the-shared-payment)); the three others stay Fails in the run log.
 
 | Finding | Decision | Reason |
 |---|---|---|
@@ -284,7 +284,7 @@ Stated as limits, where a user or an operator meets them (README, [DETAILS](../D
 - `waiting` and `unpaid` in `/v1/usage` are AI costs without the network fee. With the default, an answer shows under `waiting` for the moment before its payment is sent.
 - The fee credit belongs to the wallet and the asset, also across smart accounts: a new smart account of the same wallet uses the credit that the old one earned.
 
-No tester has run the repair of J7, so its row stays a Fail, as do the three accepted ones.
+Tester K ran the repair of J7 at `178e718` and it passed (K3.1 to K3.3). The three accepted rows stay Fails.
 
 ### J3.5: why the payment before a request stays
 
@@ -293,6 +293,14 @@ No tester has run the repair of J7, so its row stays a Fail, as do the three acc
 **In XLM and EURC** the first check counts each waiting answer with 5% added, and the payment takes the costs without that 5%, plus one fee. So paying first lets the request through when 5% of what waits is more than the fee. The engineer ran this on testnet on 29 December at 02:40 UTC. 19 long answers waited in XLM: their AI costs were 1,310,506 units, and 1,376,037 with the 5%. The cap was 2,429,989, which is 20,862 short of the first check. The gateway paid the 19 with [29a4c6fe…](https://stellar.expert/explorer/testnet/tx/29a4c6fe376363bc01fb619a38448d14cf1394e688c574965df4fd87d1e82fc2) (1,319,538 units, fee 9,032 stroops) and answered the request: the allowance afterwards was 1,110,451 against a highest cost of 1,074,814. This is the engineer's result, and no tester has repeated it. The release manager looked the hash up on Stellar's RPC server on 29 December at 02:53 UTC: SUCCESS, 02:40:26, a `transfer_from` of 1,319,538 units, 9,032 stroops taken. The 19 answers, the cap and the answer to the request cannot be seen on the ledger.
 
 **Why it was not removed for dollars only:** one rule for all assets is simpler to read than two, and the money it takes is owed.
+
+## After the second independent test of the shared payment
+
+Tester K ran 29 rows at `178e718` (code `167f005`) on 29 December 2026, 02:52 to 03:10 UTC: 28 passed and 1 failed ([TEST_CASES](../../requirements/TEST_CASES.md#shared-payment-the-second-independent-test)). The money was right in every run, and the repair of J7 passed. The lead decided this on the one Fail. No tester has run the change, so the row stays a Fail in the run log.
+
+| Finding | Decision | Reason |
+|---|---|---|
+| K1.7: `python3 demo.py --shared-payment` left a sixth answer owed, and the next demo run collected it without saying so. A new smart account paid 0.0116477 DUSD for the old answer while the output named only 0.0002470 | Repaired in `0915d53`: the demonstration no longer asks a sixth question. It ends like `python3 demo.py`, with the cancel and the refusal of the next request, and leaves nothing owed. The same commit shortens the 405 message to "This address does not take this method.", because its hint "such as POST" was wrong for the addresses that take only GET | A demonstration must leave the account explainable by its own output: a judge who compares the printed numbers with the account must find every payment named in the run that caused it |
 
 ## Mistakes
 

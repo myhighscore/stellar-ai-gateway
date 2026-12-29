@@ -508,6 +508,7 @@ The chain is the only truth for balances and caps; never store them. The simulat
 | FR-19 | **DR-19.1** `X-Payment-Asset` and per-asset permissions. **DR-19.2** Save `asset_usd`, `xlm_usd` and `rate_time` |
 | FR-20 | **DR-20.1** Freshness rule in 6.4, checked before the model call and again at charge time. If stale at charge time, or more than 5% away from the pre-check price, use the pre-check price and record its time |
 | FR-21 | **DR-21.1** Compare two sources; refuse above 2% difference |
+| FR-22 | **DR-22.1** `ANSWERS_PER_PAYMENT` and `PAY_AFTER_SECONDS`, sections 5.3 and 5.4. **DR-22.2** `python3 demo.py --shared-payment` starts the gateway with five answers per payment, asks five questions that one payment takes, cancels, and shows the next request refused. It asks no sixth question and leaves nothing owed, so that the account can be explained by the run's own output |
 | NFR-1 | **DR-N1.1** No request field accepts a secret; any body containing a valid Stellar secret key is refused and not logged |
 | NFR-2 | **DR-N2.1** `--prove-cap` passes for each layer shipped |
 | NFR-3 | **DR-N3.1** Section 9. **DR-N3.2** Secret scan of the full history before submission |

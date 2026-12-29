@@ -61,7 +61,7 @@ Reason: error 3245 (recipient not allowed)
 | `python3 demo.py --keep-grant` | Runs the customer, leaves the permission open, and prints the customer's gateway token. That is by design: it is the token of a throwaway testnet wallet, shown so that `examples/chat.py` can be tried. Stop it with Ctrl+C before you run the next command |
 | `python3 demo.py --prove-cap` | Sends a payment one unit above the limit. It is about the dollar only. Run `--keep-grant` first |
 | `python3 demo.py --smart-account --prove-recipient` | Sends a payment to another address. Run `--smart-account --keep-grant` first |
-| `python3 demo.py --shared-payment` | Starts the gateway with five answers per payment, whatever `.env` says. The customer asks five questions, and one payment takes them. A sixth answer waits, the customer cancels, and that answer stays owed. Also works with `--serve`, `--keep-grant` and `--smart-account` |
+| `python3 demo.py --shared-payment` | Starts the gateway with five answers per payment, whatever `.env` says. The customer asks five questions, and one payment takes them. Then it ends like `python3 demo.py`: the customer cancels, and the next request is refused. It asks no sixth question and leaves nothing owed. Also works with `--serve`, `--keep-grant` and `--smart-account` |
 | `python3 demo.py --cancel` | Cancels the simulated customer's permissions, always both: in dollars and in XLM. Works with the gateway off |
 | `python3 demo.py --prove-cancelled` | After a cancel, asks Stellar whether an ordinary payment would work. Sends nothing |
 | `python3 demo.py --test` | Runs the automated tests. Works offline once installed |
