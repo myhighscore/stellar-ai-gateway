@@ -11,7 +11,7 @@ You need Python 3.11 or later, Node.js 22.12 or later and an internet connection
 | `python3 demo.py` | The first run installs everything, creates testnet accounts and writes `.env`. Every run starts the gateway and a simulated customer who pays from an allowance |
 | `python3 demo.py --smart-account` | The same, paid from a smart account |
 | `python3 demo.py --serve` | The gateway and the page at <http://localhost:8000>, without the customer. Add `--smart-account` for the page with a passkey |
-| `python3 demo.py --test` | The automated tests, in about 20 seconds. They need no network after the first run |
+| `python3 demo.py --test` | The 398 automated tests, in about 20 seconds on Linux and about two minutes on Windows. They need no network after the first run |
 
 `tests/browser` checks the page in Google Chrome against testnet. The first lines of `page.mjs` say how to run it. It reads these variables:
 
@@ -43,4 +43,4 @@ You need Python 3.11 or later, Node.js 22.12 or later and an internet connection
 5. Only `gateway/main.py` names a payment class. `tests/test_structure.py` checks rule 1, this rule and the file in rule 4.
 6. Use `demo-model` in tests. The other models cost real money.
 7. Every command must work on Windows, macOS and Linux.
-8. Format Python with ruff, which the project does not install: `ruff format --line-length 100 demo.py customer examples gateway tests tools`
+8. Format and check Python with ruff 0.16.9, which the project does not install: `ruff format .`, then `ruff check .`. `ruff.toml` has the settings: lines of 100 columns and ruff's default rules. GitHub runs `ruff format --check .`, `ruff check .` and the tests for every push: `.github/workflows/tests.yml`.

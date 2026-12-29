@@ -105,7 +105,7 @@ In Layer 3 each asset has its own permission and its own cap. A single combined 
 - User accounts, passwords, admin panel, database server, or any billing screen beyond the one page.
 - Mainnet, real money, card payments, swapping between currencies, or a DEX.
 - Letting AI providers register themselves, or topping up our provider balances automatically.
-- Payment channels, mobile app, microservices, Kubernetes, or a CI pipeline beyond the test command.
+- Payment channels, mobile app, microservices, Kubernetes, or a CI pipeline beyond the test command. The workflow `.github/workflows/tests.yml` runs the test command and two lint commands, and nothing else: we read this non-goal as allowing that ([DECISIONS.md](../DECISIONS.md#choices-made-while-building)).
 - More than three models or three payment assets.
 - A smart contract we wrote ourselves. FR-16 uses OpenZeppelin's published source unchanged.
 - **Decision:** answers that stream word by word, images, files and tool calling are left out of every layer. You excluded streaming from Layer 1; I extended that because each adds billing cases without helping the demo.

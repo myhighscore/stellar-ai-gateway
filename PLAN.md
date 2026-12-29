@@ -76,11 +76,11 @@ The second review was by a fresh AI agent that had only the repository's address
 
 | What it found in the code | State |
 |---|---|
-| On the page, an old answer stayed visible under a refusal | Being repaired on the branch `final-fixes` |
-| A port that was already taken was noticed only after the set-up | Being repaired on `final-fixes` |
-| The repository has no lint configuration and no test workflow | Being repaired on `final-fixes` |
+| On the page, an old answer stayed visible under a refusal | Corrected in `d1047df`, checked by the engineer |
+| A port that was already taken was noticed only after the set-up | Corrected in `a9c57d8`, checked by the engineer |
+| The repository had no lint configuration and no test workflow | Corrected in `998e952` (`ruff.toml`) and `a39325f` (`.github/workflows/tests.yml`). The run on `main` at `78c9589` passed on Ubuntu, Windows and macOS: [STATUS.md](STATUS.md) |
 
-Nothing of `final-docs` or `final-fixes` is on `main` yet.
+`final-docs` and `final-fixes` are on `main` since 29 December, 01:30 UTC (`78c9589`).
 
 ## Group C: submission readiness
 
@@ -91,7 +91,7 @@ State: started. Always runs. Complete by **29 Dec 12:00**.
 | C1 | README, AGENTS.md, STATUS.md, SUBMISSION.md, `L2_PASSKEY_TEST.md` | Release | TEST_CASES section 8 | 15:42, and again after each round, last at 23:20, after the fifth round. SUBMISSION.md: a first draft at 23:25, and its final form on 29 December on the branch `final-docs`. README does not link to it: it is for the founders |
 | C2 | Bring REQUIREMENTS, DEV and ARCHITECTURE into line with what shipped | Release | Read against the code | Layers 1 and 2: 22:42. Layer 3: 28 Dec, 23:56, on `layer3`, together with README, DETAILS, TEST_CASES, DECISIONS, STATUS and SUBMISSION |
 | C3 | Secret scan, fresh-clone run, every hash looked up | Quality | Commands and output | Fresh clone and hashes: 21:16. Secret scan: 19:26. All due again after the last commit |
-| C4 | Final run by the reviewer, fixes, second run | Reviewer, engineering | Both sets of findings | The reviewer's run: 29 Dec, [above](#gate-b4-the-reviewers-result). Fixes: under way on `final-docs` and `final-fixes`. Second run: open |
+| C4 | Final run by the reviewer, fixes, second run | Reviewer, engineering | Both sets of findings | The reviewer's run: 29 Dec, [above](#gate-b4-the-reviewers-result). Fixes: on `main` since 29 Dec, 01:30 UTC (`78c9589`), from `final-docs` and `final-fixes`. Second run: open |
 | C5 | `FINAL_REPORT.md` | Lead | Reports only what was run | Open |
 
 No new features after 29 Dec 09:00. Everything stops at 29 Dec 13:00.
