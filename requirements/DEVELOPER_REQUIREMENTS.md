@@ -172,7 +172,7 @@ Response (standard OpenAI shape, plus header `X-Gateway-Request-Id`):
 | Request | Returns |
 |---|---|
 | `GET /v1/models` | `{"object":"list","data":[{"id":"demo-model","object":"model","owned_by":"demo (simulated)","input_usd_per_million":"0.10","output_usd_per_million":"0.50"}]}`. Lists only models that can be used now |
-| `GET /v1/usage` (token) | `{"address":"G...","payer":"G...","asset":"USDC","balance":"4.9995281","cap_remaining":"0.0995281","expires_ledger":null,"unpaid":null,"waiting":null,"records":[...]}`. `unpaid` is a decimal string or null: the sum of the `unpaid` rows in the asset. `waiting` is a decimal string or null: the sum of the AI costs of the `answered` rows in the asset, which wait for a payment that takes several answers (5.4). Latest 50 records, in the public form shown in 5.2. Layer 3: `?asset=XLM` or `?asset=EURC` gives `balance`, `cap_remaining`, `expires_ledger` and `unpaid` in that asset, with the same check as the header. Without it they are in the dollar. `records` always lists the answers in every asset. The XLM `balance` leaves out what the account must keep |
+| `GET /v1/usage` (token) | `{"address":"G...","payer":"G...","asset":"USDC","balance":"4.9995281","cap_remaining":"0.0995281","expires_ledger":null,"unpaid":null,"waiting":null,"records":[...]}`. `unpaid` is a decimal string or null: the sum of the `unpaid` rows in the asset. `waiting` is a decimal string or null: the sum of the AI costs of the `answered` rows in the asset, which wait for a payment that takes several answers (5.4). Both are AI costs without the network fee. With the default, an answer shows under `waiting` for the moment before its payment is sent. Latest 50 records, in the public form shown in 5.2. Layer 3: `?asset=XLM` or `?asset=EURC` gives `balance`, `cap_remaining`, `expires_ledger` and `unpaid` in that asset, with the same check as the header. Without it they are in the dollar. `records` always lists the answers in every asset. The XLM `balance` leaves out what the account must keep |
 | `GET /config` | Public settings: `network_passphrase`, `rpc_url`, `gateway_address`, `payment_method`, `demo_mode`, `receiver_address`, `friendbot_url`, `answers_per_payment` (since FR-22, so that the page and the demo know how the gateway pays), and `assets` (code, contract, issuer). In Layer 2 also `account_wasm_hash`, `webauthn_verifier`, `ed25519_verifier`, `spending_limit_policy` and `recipient_policy`. The last is never null: there is no setting that switches the recipient limit off |
 | `GET /healthz` | `{"status":"ok"}` |
 | `POST /demo/fund` (demo mode only) | Body `{"address":"G... or C..."}`. Sends 5 DUSD; returns `{"tx_hash":"..."}`. A `G...` address must already have a trustline |
@@ -291,7 +291,7 @@ waiting     = sum of ai_cost of the wallet's `answered` rows in the asset
 allow only if min(balance, cap_remaining) >= worst_case + waiting
 ```
 - `worst_case` holds the highest network fee once, because one payment takes all of it. For EURC and XLM, each `ai_cost` in `waiting` is multiplied by 1.05 and rounded up, because the payment rounds each answer up too.
-- If the check fails and something waits, pay what waits first, then check the request with `waiting` 0.
+- If the check fails, refuse the request, and name what waits in the refusal. Do not pay what waits at that moment: the payment lowers the cap and the balance by `waiting` and a fee, so it can never let the request through.
 - On every row of the group: its own `ai_cost`, `fee_estimate_stroops` 0, `fee_credit` 0, `fee_units` 0 and `total = ai_cost`. On the newest row also the estimate, the credit, `fee_units = fee_gross - fee_credit` and, after the payment, `fee_actual_stroops`. So the totals of the rows add up to the payment. The fee is converted at the newest row's price, and the new credit is worked out from the newest row.
 
 ### 5.4 States and avoiding double charges
@@ -309,10 +309,10 @@ One lock covers all sends from the gateway account, because Stellar requires its
 With `ANSWERS_PER_PAYMENT` above 1 (FR-22) the states are the same, and the rows of one payment change together:
 
 1. Save each record as `answered`, as in step 1. The wallet's `answered` rows in one asset wait, and the wallet's lock is free.
-2. Pay them with one payment when `ANSWERS_PER_PAYMENT` of them wait (the request that brings the last one starts the payment and keeps the lock until it ends), when the oldest has waited `PAY_AFTER_SECONDS` (a timer looks every 5 seconds and takes the wallet's lock), on startup, or before a request that is not covered together with them (5.3).
+2. Pay them with one payment when `ANSWERS_PER_PAYMENT` of them wait (the request that brings the last one starts the payment and keeps the lock until it ends), when the oldest has waited `PAY_AFTER_SECONDS` (a timer looks every 5 seconds and takes the wallet's lock, one wallet after another), or on startup.
 3. In `on_signed`, save `tx_hash`, `tx_valid_until` and state `submitted` on all rows in one statement. Only then send it.
 4. `SUCCESS` marks all rows `paid` and adjusts the fee credit in one database transaction. `FAILED`, or a refused simulation, marks all rows `unpaid`. Step 4 above holds for the one shared hash.
-5. Before each new request from a wallet, settle its payments that were sent or that failed, in every asset, or refuse the request. Rows that wait in the same asset join that payment; rows that only wait in another asset are left alone. The timer does not try an `unpaid` group again.
+5. Before each new request from a wallet, settle its payments that were sent or that failed, in every asset, or refuse the request. Rows that wait in the same asset join that payment; rows that only wait in another asset are left alone. The timer does not try an `unpaid` group again, because a wallet that cancelled would be tried every five seconds for ever. The refusal names the debt in the asked asset only.
 
 The timer runs only when `ANSWERS_PER_PAYMENT` is above 1, and starts and stops with the server. The log has one line for each payment: `answers=5 state=paid tx=…`.
 
@@ -530,7 +530,7 @@ The chain is the only truth for balances and caps; never store them. The simulat
 **Never serving what we cannot charge for**
 - The pre-check fails closed: any doubt means no model call.
 - One request per wallet at a time, and an unpaid record blocks the next one.
-- Remaining exposure: one answer per wallet, or with `ANSWERS_PER_PAYMENT` above 1 that many answers per wallet and asset. One person can use many wallets, so do not run a public site with real provider keys.
+- Remaining exposure: one answer per wallet, or with `ANSWERS_PER_PAYMENT` above 1 that many answers per wallet and asset: N − 1 that wait, and the N-th if the payment then fails. The fee credit belongs to the wallet and the asset, also across smart accounts. One person can use many wallets, so do not run a public site with real provider keys.
 
 **Other**
 - Bind to `127.0.0.1` by default. No cross-origin access.
@@ -593,7 +593,7 @@ ANSWERS_PER_PAYMENT=1
 PAY_AFTER_SECONDS=60
 ```
 
-`RECIPIENT_POLICY` and `PRICE_MAX_AGE_SECONDS` are for Layer 3. They are in the file since Layer 3: 1 to 3600 seconds. `ANSWERS_PER_PAYMENT` and `PAY_AFTER_SECONDS` are in the file since 29 December (FR-22, section 5.4). A value outside its range stops the start. An empty value means "not set", and the default applies. So an empty `RECIPIENT_POLICY=`, as in an `.env` from before FR-16, means our contract, not "no limit".
+`RECIPIENT_POLICY` and `PRICE_MAX_AGE_SECONDS` are for Layer 3. They are in the file since Layer 3: 1 to 3600 seconds. `ANSWERS_PER_PAYMENT` and `PAY_AFTER_SECONDS` are in the file since 29 December (FR-22, section 5.4). `python3 demo.py` and `python3 demo.py --smart-account` start their gateway with one answer per payment whatever `.env` says, because their steps wait for the payment of each answer; `--serve` alone keeps `.env`. A value outside its range stops the start. An empty value means "not set", and the default applies. So an empty `RECIPIENT_POLICY=`, as in an `.env` from before FR-16, means our contract, not "no limit".
 
 In demo mode, DUSD takes the place of USDC and is labelled DUSD on the page. **Decision:** we issue DUSD ourselves so a fresh clone needs no website visit. Alternative: Circle's testnet USDC only, with a manual faucet step.
 

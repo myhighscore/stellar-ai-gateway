@@ -247,7 +247,7 @@ Decided by the lead on 29 December 2026.
 
 ## One payment for several answers
 
-The lead decided this on 29 December 2026, after the founders asked for whatever makes the product more convincing within the schedule. It lifts the argued non-goal "collecting several small charges in one payment" ([REQUIREMENTS](../../requirements/REQUIREMENTS.md#out-of-scope-argued-for), section 6, and section 11, item 1). It was built on 29 December, 01:32 to 01:58 UTC, in `a1b7376`, `ec3b919` and `10a420c` on the branch `shared-payment`. The demo command, the page's part and two repairs followed in `19575cd`, `113b0d5`, `fe58df9` and `4733c69`. Who ran what is in [TEST_CASES](../../requirements/TEST_CASES.md#shared-payment-one-payment-for-several-answers).
+The lead decided this on 29 December 2026, after the founders asked for whatever makes the product more convincing within the schedule. It lifts the argued non-goal "collecting several small charges in one payment" ([REQUIREMENTS](../../requirements/REQUIREMENTS.md#out-of-scope-argued-for), section 6, and section 11, item 1). It was built on 29 December, 01:32 to 01:58 UTC, in `a1b7376`, `ec3b919` and `10a420c` on the branch `shared-payment`. The demo command, the page's part and two repairs followed in `19575cd`, `113b0d5`, `fe58df9` and `4733c69`. Who ran what is in [TEST_CASES](../../requirements/TEST_CASES.md#shared-payment-one-payment-for-several-answers). A tester who wrote none of it tested it at `9601b72`: the lead's decisions on that result are [below](#after-the-independent-test-of-the-shared-payment).
 
 Why: the network fee is larger than the AI cost of an answer. In the engineer's measurement on testnet, five answers cost 0.0001127 DUSD of AI together and, each paid on its own with the allowance, 0.0007260 DUSD of network fees. An outside review named this the main weakness twice.
 
@@ -263,8 +263,28 @@ Why: the network fee is larger than the AI cost of an answer. In the engineer's 
 Known limits, read in the code and named in the engineer's report:
 
 - The timer does not try again a payment that failed. The wallet's next request does, or a restart.
-- A restart pays everything that waits at once, whatever the number.
+- A start pays everything that waits, whatever the number, one wallet after the other.
 - At the payment each row asks for its price on its own. What waits in EURC or XLM is counted with 5% added and each answer rounded up, as the payment rounds them (since `19575cd`; before, the sum was rounded once and could be a few units too low).
+
+## After the independent test of the shared payment
+
+Tester J ran 42 rows at `9601b72` on 29 December 2026, 02:03 to 02:25 UTC: 38 passed and 4 failed ([TEST_CASES](../../requirements/TEST_CASES.md#shared-payment-the-independent-test)). In every run the money was right to the last unit, and nothing was paid twice. The lead decided this on the four Fails and on the tester's other findings. The four rows stay Fails in the run log.
+
+| Finding | Decision | Reason |
+|---|---|---|
+| J4.19: answers taken and never paid. With N answers per payment a wallet can take up to N answers in each asset it has a permission for without paying: N − 1 that wait, and the N-th if the payment then fails. The default takes one. Measured: 8 answers with N at 5 in two assets, none paid | Accepted and stated | It is the price of sharing a payment, and it is why the default is 1 and why the setting is the operator's risk. We recommend a small N. The tester's one try to take the N-th answer as well failed |
+| J4.17: the timer does not try a failed payment again | Accepted and stated. As with one answer per payment, a failed payment is collected before the wallet's next request and at the next start, not by the timer | A wallet that cancelled would be tried every five seconds for ever |
+| J3.5: paying what waits before a request that is not covered | Removed. Three things start a payment: N answers wait, the timer, and a start. A request that is not covered together with what waits is refused, and the refusal names what waits | That payment could never let the request through: after it the cap and the balance are lower by what waits and a fee. It took money right before a refusal |
+| J7: the default demonstration stopped at step 3 when `.env` had `ANSWERS_PER_PAYMENT` above 1 | Repaired in `167f005`: `python3 demo.py` and `python3 demo.py --smart-account` start their gateway with one answer per payment whatever `.env` says. `--shared-payment` keeps its five, and `--serve` keeps `.env` | In the words of `demo.py`: "The demonstrations without --shared-payment start the gateway with one answer per payment, whatever .env says, because they show each answer paid at once. With --serve alone, ANSWERS_PER_PAYMENT in .env decides." |
+
+Stated as limits, where a user or an operator meets them (README, [DETAILS](../DETAILS.md#one-payment-for-several-answers)):
+
+- The timer pays one wallet after another, and each payment takes about 5 seconds. Three wallets due together were paid 12.9, 18.6 and 23.0 seconds after their answers, with `PAY_AFTER_SECONDS=5`.
+- A refusal names the debt in the asked asset only. A wallet that owes in two assets learns of the second debt after it paid the first.
+- `waiting` and `unpaid` in `/v1/usage` are AI costs without the network fee. With the default, an answer shows under `waiting` for the moment before its payment is sent.
+- The fee credit belongs to the wallet and the asset, also across smart accounts: a new smart account of the same wallet uses the credit that the old one earned.
+
+No tester has run the two repairs (J3.5 and J7), so their rows stay Fails.
 
 ## Mistakes
 

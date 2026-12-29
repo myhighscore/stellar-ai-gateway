@@ -202,10 +202,11 @@ The request goes ahead only if the balance and the cap are both at least that mu
 
 - when that many wait: the request that brings the last one starts the payment and keeps the lock until it ends;
 - when the oldest has waited `PAY_AFTER_SECONDS` (60): a timer looks every 5 seconds and pays under the wallet's lock;
-- when the gateway starts;
-- before a request that the cap or the balance does not cover together with what waits.
+- when the gateway starts.
 
-The check before the model runs becomes `worst case + the AI costs of the answers that wait`, with the highest network fee counted once. What waits in EURC or XLM is counted with 5% added. If that is not covered and something waits, the gateway pays what waits first and checks the request alone.
+The timer pays one wallet after another, about 5 seconds each. It does not try a failed payment again: that one is collected before the wallet's next request and at the next start, as with one answer per payment, because a wallet that cancelled would otherwise be tried every five seconds for ever.
+
+The check before the model runs becomes `worst case + the AI costs of the answers that wait`, with the highest network fee counted once. What waits in EURC or XLM is counted with 5% added. If that is not covered, the request is refused, and the refusal names what waits. Nothing is paid at that moment: until 29 December the gateway paid what waits first, which could never let the request through and took money right before a refusal ([DECISIONS](../docs/project/DECISIONS.md#after-the-independent-test-of-the-shared-payment)).
 
 The payment is simulated once, for the sum of the AI costs. Each record keeps its own AI cost; the fee and the fee credit are written on the newest record, so the totals of the records add up to the payment.
 
@@ -429,7 +430,7 @@ Request and response shapes are in DEV section 4 and stay as they are, except wh
 | `POST /auth/token` | no | Swap the signature for a token | none |
 | `POST /v1/chat/completions` | yes | Ask a model | Layer 3 adds the header `X-Payment-Asset`; without it the dollar pays. An asset that is not offered gets 400 |
 | `GET /v1/models` | no | List usable models | none |
-| `GET /v1/usage` | yes | Balance, cap, records | Layer 3 adds `?asset=XLM`; the default is unchanged. Balance, cap and unpaid amount are in that asset, and the records list every asset. Since FR-22 the reply also has `waiting`: the sum of the AI costs of the answers that wait for a shared payment in that asset, or null. `unpaid` is the sum of the unpaid records in that asset |
+| `GET /v1/usage` | yes | Balance, cap, records | Layer 3 adds `?asset=XLM`; the default is unchanged. Balance, cap and unpaid amount are in that asset, and the records list every asset. Since FR-22 the reply also has `waiting`: the sum of the AI costs of the answers that wait for a shared payment in that asset, or null. `unpaid` is the sum of the unpaid records in that asset. Both are AI costs without the network fee. With the default, an answer shows under `waiting` for the moment before its payment is sent |
 | `GET /config` | no | Public settings for the page | adds `receiver_address`, and since FR-22 `answers_per_payment` |
 | `GET /healthz` | no | Is it running? | none |
 | `POST /demo/fund` | no | Test dollars, demo mode only | none |
@@ -550,7 +551,7 @@ Dollar values use Reflector's testnet price, 0.1158 per XLM. **The fee is often 
 | User | Stellar | To enforce the cap and honour a cancellation |
 | User | Us | To send prompts to the right model, report token counts honestly, and serve an honest page. **The chain cannot check any of these** |
 | User | OpenZeppelin, in Layer 2 | That the account and policy programs are correct. The kit is unaudited |
-| Us | The user | For the cost of one answer at a time. With `ANSWERS_PER_PAYMENT` above 1: for that many answers in each asset |
+| Us | The user | For the cost of one answer at a time. With `ANSWERS_PER_PAYMENT` above 1: for that many answers in each asset the wallet has a permission for, which is the operator's risk |
 | Us | AI providers | For correct token counts |
 | Us | Reflector and RedStone, in Layer 3 | For correct prices |
 
