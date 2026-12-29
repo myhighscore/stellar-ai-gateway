@@ -84,7 +84,7 @@ The second review was by a fresh AI agent that had only the repository's address
 
 ## Group D, shared payment
 
-State: built, tested independently, repairs made after the test, gate pending. One payment for several answers (FR-22), on the branch `shared-payment`. The lead decided it on 29 December 2026, after the founders asked for whatever makes the product more convincing within the schedule ([DECISIONS.md](DECISIONS.md#one-payment-for-several-answers)). This group was first called "C1" here: C1 is a step of group C below, so it is group D now.
+State: built, tested independently twice, one repair after the second test, gate pending. One payment for several answers (FR-22), on the branch `shared-payment`. The lead decided it on 29 December 2026, after the founders asked for whatever makes the product more convincing within the schedule ([DECISIONS.md](DECISIONS.md#one-payment-for-several-answers)). This group was first called "C1" here: C1 is a step of group C below, so it is group D now.
 
 | Step | Task | Owner | Proof | Done |
 |---|---|---|---|---|
@@ -92,8 +92,10 @@ State: built, tested independently, repairs made after the test, gate pending. O
 | 2 | `python3 demo.py --shared-payment`, the page, and the engineer's open points | Engineering | Its tests and runs | Started 29 Dec, 02:02 UTC. The demo command is on the branch since `fe58df9`, with an option `--answers-per-payment` of `gateway.main` for that one run (`113b0d5`). The page: `4733c69` |
 | 3 | Documents, the measured table in the README, and the process documents moved to `docs/project/` | Release | Link check, every hash by RPC, `python3 demo.py --test` | 29 Dec, from 02:02 UTC |
 | 4 | Independent test | Quality, tester J | [TEST_CASES](../../requirements/TEST_CASES.md#shared-payment-the-independent-test) | 29 Dec, 02:02 to 02:28 UTC, at `9601b72` (the rows themselves 02:03 to 02:25): 42 rows, 38 Pass and 4 Fail (J3.5, J4.17, J4.19, J7) |
-| 5 | The lead's decisions on the four Fails, and the repairs | Lead, Engineering, Release | [DECISIONS.md](DECISIONS.md#after-the-independent-test-of-the-shared-payment), the engineer's tests | J4.19 and J4.17 accepted and stated as limits. J7 repaired in `167f005`. J3.5, the payment before a request that is not covered: kept as built and accepted, so one repair and three accepted. Decisions made on 29 Dec, 02:55 UTC. The documents: `6129e28`, `491bc37`, and the correction for J3.5 after `178e718`. A second independent test of the demo command, the page and the repair is running |
-| 6 | Gate: the lead decides on the merge into `main` | Lead | The tester's result and the repairs | Pending |
+| 5 | The lead's decisions on the four Fails, and the repairs | Lead, Engineering, Release | [DECISIONS.md](DECISIONS.md#after-the-independent-test-of-the-shared-payment), the engineer's tests | J4.19 and J4.17 accepted and stated as limits. J7 repaired in `167f005`. J3.5, the payment before a request that is not covered: kept as built and accepted, so one repair and three accepted. Decisions made on 29 Dec, 02:55 UTC. The documents: `6129e28`, `491bc37`, and the correction for J3.5 after `178e718`. The second independent test is step 6 |
+| 6 | Second independent test: the demo command, the page and the repairs | Quality, tester K | [TEST_CASES](../../requirements/TEST_CASES.md#shared-payment-the-second-independent-test) | 29 Dec, 02:52 to 03:10 UTC, at `178e718` (code `167f005`): 29 rows, 28 Pass and 1 Fail (K1.7). J7 retested: Pass |
+| 7 | The lead's decision on K1.7, and the repair | Lead, Engineering, Release | [DECISIONS.md](DECISIONS.md#after-the-second-independent-test-of-the-shared-payment), the engineer's tests | Repaired in `0915d53`: the demonstration asks no sixth question and leaves nothing owed, and the 405 message names no method. No tester has run it. `python3 demo.py --test` at `0915d53`: 442 passed on 29 Dec at 03:18 UTC |
+| 8 | Gate: the lead's own run and an outside review, then the lead decides on the merge into `main` | Lead | Both testers' results, the repairs, the lead's run, the review | Pending |
 
 ## Group C: submission readiness
 
