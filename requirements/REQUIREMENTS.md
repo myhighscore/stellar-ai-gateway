@@ -173,7 +173,7 @@ Wording for the README, to be trimmed to match what ships:
 - The one-command demo uses DUSD, a test dollar we issue ourselves on testnet. It is not Circle's USDC and has no value. The project can also be set to use Circle's testnet USDC.
 - The simulated customer in the demo is a script with its own throwaway key. The gateway never sees that key.
 - Prices for AI models are copied by hand from the providers' pages, with the date shown.
-- The XLM price used to convert the network fee is a fixed number in a settings file with a smart account, and with an allowance whenever the price feed gives no fresh one. Otherwise Layer 3 reads it from the feed.
+- The XLM price used to convert the network fee is a fixed number in a settings file for every payment in dollars. This was decided on 29 December and is being built: as tested at `4952b6e`, an allowance in dollars used the feed's price when it was fresh. For EURC and XLM, Layer 3 reads it from the feed.
 - We top up our AI provider accounts by hand.
 - The smart account and daily-budget contracts were written by OpenZeppelin and deployed by the Smart Account Kit team, not by us. These kits have not been publicly audited.
 - Testnet only. AI provider terms on resale would have to be settled before any commercial use.
