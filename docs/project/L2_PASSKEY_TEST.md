@@ -83,4 +83,4 @@ A smart account has never paid for a real model's answer. This step costs a frac
 ## Afterwards
 
 23. Write down the date, the device and its operating system, the browser and its version, and how you confirmed (fingerprint, face, PIN or phone). Add which steps passed, and the links from steps 6, 10, 11, 14, 19 and 22. For a step that failed, note its number and the message, but never a key, PIN or token.
-24. Put this in `STATUS.md`. Then correct "Not tested" in `README.md`.
+24. Put this in `docs/project/STATUS.md`. Then correct "Not tested" in `README.md`.

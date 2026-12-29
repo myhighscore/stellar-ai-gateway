@@ -716,7 +716,7 @@ Layer 3 also changed four files that are not in this table: `gateway/settings.py
 
 ### Risks
 1. **Time.** Settled for Layers 1 and 2: both are built, with FR-11 (fee credit), FR-13 (throwaway wallet) and FR-16 (recipient limit).
-2. **Fees above the AI cost.** True in both layers for very short answers, and more so in Layer 2. We say so openly. Combining payments is not built ([DECISIONS.md](../docs/project/DECISIONS.md#proposed-not-built)).
+2. **Fees above the AI cost.** True in both layers for very short answers, and more so in Layer 2. We say so openly. Combining payments is built since 29 December 2026 and switched off by default (FR-22, section 3.2, [DECISIONS.md](../docs/project/DECISIONS.md#one-payment-for-several-answers)).
 3. **First Layer 2 payment.** It is charged up to 0.0118 dollars in fees, more than a tenth of a 0.10 daily budget. What Stellar does not take comes back as credit. Later payments are far cheaper.
 4. **Provider terms.** Unchanged from REQUIREMENTS section 8.
 

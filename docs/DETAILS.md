@@ -124,7 +124,7 @@ In PowerShell on Windows: `$env:GATEWAY_TOKEN="your-gateway-token"; .venv\Script
 1. **Sign in.** Your wallet signs one message, and you get a gateway token. There is no password, and the gateway never sees your key.
 2. **Allow.** Your wallet calls `approve` on the token contract: this gateway may take up to 0.10, for seven days.
 3. **Ask.** Your app calls `POST /v1/chat/completions`, as OpenAI's Python library does. Before a model is called, the gateway reads your balance and limit from Stellar, and refuses if they could not cover the highest possible cost.
-4. **Pay.** You get the answer. Then the gateway calls `transfer_from` for the exact amount. Each answer has its own transaction.
+4. **Pay.** You get the answer. Then the gateway calls `transfer_from` for the exact amount. Each answer has its own transaction, unless `ANSWERS_PER_PAYMENT` is above 1 ([below](#one-payment-for-several-answers)).
 5. **Cancel.** Your wallet calls `approve` with 0. This goes straight to Stellar.
 
 **Layer 2, a smart account with a daily budget**

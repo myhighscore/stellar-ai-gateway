@@ -530,7 +530,7 @@ The chain is the only truth for balances and caps; never store them. The simulat
 **Never serving what we cannot charge for**
 - The pre-check fails closed: any doubt means no model call.
 - One request per wallet at a time, and an unpaid record blocks the next one.
-- Remaining exposure: one answer per wallet. One person can use many wallets, so do not run a public site with real provider keys.
+- Remaining exposure: one answer per wallet, or with `ANSWERS_PER_PAYMENT` above 1 that many answers per wallet and asset. One person can use many wallets, so do not run a public site with real provider keys.
 
 **Other**
 - Bind to `127.0.0.1` by default. No cross-origin access.

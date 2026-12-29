@@ -59,4 +59,4 @@ If testnet is busy, a step takes longer, up to about a minute. If the page then 
 ## Afterwards
 
 19. Change `.env` back to `DEMO_MODE=true`.
-20. Write down which steps passed. Add the links from steps 11, 12 and 15 to `STATUS.md`. For a step that failed, note the step number and the message, but never a key or token.
+20. Write down which steps passed. Add the links from steps 11, 12 and 15 to `docs/project/STATUS.md`. For a step that failed, note the step number and the message, but never a key or token.
