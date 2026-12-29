@@ -1,6 +1,6 @@
 # Submission
 
-The final text, written on 29 December 2026 at 01:16 UTC for `main` with all three layers (`ec98fc2`, since 01:02 UTC). Nothing has been submitted. The two founders fill in the form on DoraHacks themselves. Nobody else touches it.
+The final text, written on 29 December 2026 at 01:16 UTC for `main` with all three layers (`ec98fc2`, since 01:02 UTC). The description was brought up to date on 29 December 2026 after one payment for several answers was merged into `main` (`6cf938b`). Nothing has been submitted. The two founders fill in the form on DoraHacks themselves. Nobody else touches it.
 
 ## Project name
 
@@ -14,13 +14,11 @@ One address for several AI models, with each answer paid from the user's own Ste
 
 ## Description
 
-An AI bill is paid per answer on Stellar, from the user's own wallet, for the tokens it used. The user sets a limit once. After that no answer needs another signature, and Stellar itself refuses any payment above the limit. The payment is in a dollar token, or in EURC or XLM at a price from price feeds on Stellar. There is no deposit to open or top up, only a small fee credit.
+An AI bill is paid per answer on Stellar, from the user's own smart account, for the tokens it used. The user sets a daily budget once, under a passkey. After that no answer needs another signature, and Stellar itself refuses a payment above the budget or to another address. Billing comes after the answer, when its price is known. There is no deposit, only a small fee credit.
 
-The gateway is one address for models of several AI companies, for independent developers who want no account, card and prepaid balance at each. Layer 1: the wallet approves a total on the token contract, and the gateway pulls the cost of each answer. Layer 2: the money is in a smart account under the user's passkey, and the gateway's key may only transfer one token, up to a daily budget, to one address, until a date. Layer 3: an allowance also pays in EURC or XLM. The user cancels directly on Stellar.
+The gateway is one address for models of several AI companies, with no account or card at each. Layer 1: the wallet approves a total on the token contract, and the gateway pulls each cost. Layer 2: the smart account, where the gateway's key may only transfer one token to one address, within the budget, until a date. Layer 3: an allowance also pays in EURC or XLM, at a price from feeds on Stellar. With one setting, one payment covers several answers: for five, testnet charged a fifth of the network fee, or three quarters on a new smart account. The default is one payment per answer.
 
-It runs on Stellar testnet only, with a demo model and a test dollar. We wrote no smart contract: the smart account and its policies are OpenZeppelin's, unaudited in these versions. At today's model prices the network fee is a large part of every bill. No real passkey device and no real Varial wallet has been tried.
-
-`if merged` (this paragraph is for the description and for what is new, and holds only once the branch `shared-payment` is on `main`; otherwise leave it out): With one setting, a single payment covers several answers, so that the network fee is paid once: for five answers, testnet charged a fifth of the fee of five payments, or three quarters when it was a new smart account's first payment, and the default stays one payment per answer.
+Stellar testnet only, with a demo model and a test dollar. We wrote no smart contract: the smart account and its policies are OpenZeppelin's, unaudited in these versions. The network fee is a large part of every bill. No real passkey device or Varial wallet has been tried.
 
 ## Repository
 

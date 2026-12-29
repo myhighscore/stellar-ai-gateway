@@ -84,7 +84,7 @@ The second review was by a fresh AI agent that had only the repository's address
 
 ## Group D, shared payment
 
-State: built, tested independently twice, one repair after the second test, gate pending. One payment for several answers (FR-22), on the branch `shared-payment`. The lead decided it on 29 December 2026, after the founders asked for whatever makes the product more convincing within the schedule ([DECISIONS.md](DECISIONS.md#one-payment-for-several-answers)). This group was first called "C1" here: C1 is a step of group C below, so it is group D now.
+State: merged into `main` on 29 December 2026 at 03:47 UTC (`6cf938b`), after the lead's own run from a fresh clone (five demonstrations to their ends, 442 automated tests, a secret scan with no finding) and an outside review of the branch. Both are the lead's report. The review's scores are not recorded in the repository ([DECISIONS.md](DECISIONS.md#how-the-work-after-layer-1-was-organised)). Built and tested independently twice, with one repair after the second test that no tester has run. One payment for several answers (FR-22), built on the branch `shared-payment`. The lead decided it on 29 December 2026, after the founders asked for whatever makes the product more convincing within the schedule ([DECISIONS.md](DECISIONS.md#one-payment-for-several-answers)). This group was first called "C1" here: C1 is a step of group C below, so it is group D now.
 
 | Step | Task | Owner | Proof | Done |
 |---|---|---|---|---|
@@ -95,7 +95,7 @@ State: built, tested independently twice, one repair after the second test, gate
 | 5 | The lead's decisions on the four Fails, and the repairs | Lead, Engineering, Release | [DECISIONS.md](DECISIONS.md#after-the-independent-test-of-the-shared-payment), the engineer's tests | J4.19 and J4.17 accepted and stated as limits. J7 repaired in `167f005`. J3.5, the payment before a request that is not covered: kept as built and accepted, so one repair and three accepted. Decisions made on 29 Dec, 02:55 UTC. The documents: `6129e28`, `491bc37`, and the correction for J3.5 after `178e718`. The second independent test is step 6 |
 | 6 | Second independent test: the demo command, the page and the repairs | Quality, tester K | [TEST_CASES](../../requirements/TEST_CASES.md#shared-payment-the-second-independent-test) | 29 Dec, 02:52 to 03:10 UTC, at `178e718` (code `167f005`): 29 rows, 28 Pass and 1 Fail (K1.7). J7 retested: Pass |
 | 7 | The lead's decision on K1.7, and the repair | Lead, Engineering, Release | [DECISIONS.md](DECISIONS.md#after-the-second-independent-test-of-the-shared-payment), the engineer's tests | Repaired in `0915d53`: the demonstration asks no sixth question and leaves nothing owed, and the 405 message names no method. No tester has run it. `python3 demo.py --test` at `0915d53`: 442 passed on 29 Dec at 03:18 UTC |
-| 8 | Gate: the lead's own run and an outside review, then the lead decides on the merge into `main` | Lead | Both testers' results, the repairs, the lead's run, the review | Pending |
+| 8 | Gate: the lead's own run and an outside review, then the lead decides on the merge into `main` | Lead | Both testers' results, the repairs, the lead's run, the review | Merged on 29 Dec, 03:47 UTC: `main` is at `6cf938b`. The lead's run from a fresh clone: five demonstrations to their ends, 442 tests, secret scan clean. The outside review's findings in the documents and the small repairs it named follow on the branch `last-fixes` |
 
 ## Group C: submission readiness
 
