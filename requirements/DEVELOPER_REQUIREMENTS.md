@@ -731,7 +731,8 @@ While waiting for C2, A reads the account source and writes the signing function
 ```
 demo.py                 one command, standard library only
 README.md  AGENTS.md  LICENSE  .env.example  .gitignore
-requirements.txt        exact versions
+requirements.in         the direct packages of section 1, with their pins
+requirements.txt        exact versions, compiled from requirements.in
 config/prices.json
 docs/      DETAILS.md  page.png
   project/   PLAN.md  DECISIONS.md  STATUS.md  VERIFICATION.md  SUBMISSION.md
@@ -739,13 +740,13 @@ docs/      DETAILS.md  page.png
 gateway/   main.py  settings.py  auth.py  chat.py  billing.py  rates.py  store.py  errors.py
            sending.py  patient_client.py  plain_errors.py  demo_fund.py
   providers/   base.py  openai_chat.py  anthropic_chat.py  demo.py
-  payments/    base.py  fake.py  allowance.py  smart_account.py  linking.py
+  payments/    base.py  allowance.py  smart_account.py  linking.py
 customer/  simulated.py  smart_account.py    the demo customers; never imported by gateway/
 tools/     testnet.py  prove.py  prove_smart_account.py
 web/       index.html  package.json  package-lock.json  src/
   src/permission/   allowance.js  smartAccount.js    one for each payment method
 examples/  chat.py
-tests/     browser/ drives the page in Chrome
+tests/     fake_payment.py is `FakePayment`; browser/ drives the page in Chrome
 ```
 
 - Type hints on public functions. Money is `int` units or `Decimal`, never `float`.
