@@ -24,7 +24,7 @@ The gateway is one address for models of several AI companies. It is for indepen
 
 It runs on Stellar testnet only. One command runs each layer with a demo model and a test dollar. We wrote no smart contract: the smart account, its policies and its verifiers are OpenZeppelin's, and they are unaudited. The network fee can exceed the AI cost of a short answer. No passkey on a real device and no real Varial wallet has been tried.
 
-**If Layer 3 is merged,** the second paragraph ends with: In Layer 3, an answer paid from an allowance can also be paid in EURC or XLM, at a price that is read from a price feed on Stellar at the moment of the charge. And the third paragraph ends with: Payment in EURC or XLM works with the allowance only, has had one independent test by an AI agent, which found one fault whose repair has only its engineer's tests so far, and uses the prices of testnet's feeds, which are Reflector's and RedStone's and can differ from real ones.
+**If Layer 3 is merged,** the second paragraph ends with: In Layer 3, an answer paid from an allowance can also be paid in EURC or XLM, at a price from a price feed on Stellar: the one at the charge if it is no more than 5% away from the one saved when the request was accepted, and otherwise the saved one. And the third paragraph ends with: Payment in EURC or XLM works with the allowance only, has had one independent test by an AI agent, which found one fault whose repair has only its engineer's tests so far, and uses the prices of testnet's feeds, which are Reflector's and RedStone's and can differ from real ones.
 
 ## Repository
 

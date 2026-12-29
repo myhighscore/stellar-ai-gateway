@@ -626,7 +626,7 @@ You have already made these, and they are not reopened here: Python gateway, sig
 | `auth` | New | Untouched | Untouched |
 | `chat` | New | Untouched | Changed: takes the asset from `main`, and passes the price agreed at acceptance on to the record |
 | `providers` | New | Untouched | Untouched |
-| `billing` | New | Untouched | Changed: fixes the price at acceptance, adds the 5% margin, saves the price with the answer, and falls back to it if the new one is stale |
+| `billing` | New | Untouched | Changed: fixes the price at acceptance, adds the 5% margin, saves the price with the answer, and falls back to it if the new one is stale or more than 5% away |
 | `rates` | New: fixed rate | Untouched | Changed: adds `OracleRates`. `FixedRates` now refuses EURC and XLM |
 | Payment interface | New | Untouched | Untouched |
 | `AllowancePayment` | New | Untouched | Changed: keeps back the XLM an account must hold |
