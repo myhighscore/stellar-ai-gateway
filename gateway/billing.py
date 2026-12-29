@@ -256,14 +256,24 @@ class Billing:
         return GatewayError(402, "unpaid_balance", f"{message} It will be collected first.")
 
     def _rate_for(self, record: BillingRecord) -> Rate:
-        """The price now, or the one saved with the answer if there is none that we may use."""
+        """The price now, or the one saved with the answer if the one now may not be used."""
+        if record.asset in DOLLARS:
+            return self._rates.get(record.asset)  # fixed, and an answer of Layer 1 has none saved
+        saved = _saved_rate(record)
         # EURC and XLM are priced again from the tokens. A new price table must not change that.
-        if record.asset not in DOLLARS and record.price_version != self.prices.version:
-            return _saved_rate(record)
+        if record.price_version != self.prices.version:
+            return saved
         try:
-            return self._rates.get(record.asset)
+            now = self._rates.get(record.asset)
         except PriceUnavailable:
-            return _saved_rate(record)
+            return saved
+        # The user was told the highest cost with 5% added for a price that moves. No more is
+        # taken: a price that is further away, or simply wrong, is not used.
+        moved = (
+            _moved_too_far(now.asset_usd, saved.asset_usd),
+            _moved_too_far(now.xlm_usd, saved.xlm_usd),
+        )
+        return saved if any(moved) else now
 
     def _ai_cost_now(self, record: BillingRecord, rate: Rate) -> int:
         """What the answer costs at this rate. In dollars, and at the saved rate, that is known."""
@@ -335,6 +345,11 @@ def _rate_columns(rate: Rate) -> dict:
 
 def _saved_rate(record: BillingRecord) -> Rate:
     return Rate(Decimal(record.asset_usd), Decimal(record.xlm_usd), record.rate_time)
+
+
+def _moved_too_far(now: Decimal, saved: Decimal) -> bool:
+    """Whether the higher of the two prices is more than 5% above the lower one."""
+    return max(now, saved) > PRICE_MOVEMENT * min(now, saved)
 
 
 def payment_pending() -> GatewayError:

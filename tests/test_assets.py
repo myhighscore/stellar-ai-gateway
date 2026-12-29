@@ -154,16 +154,41 @@ def test_a_price_that_is_stale_at_the_charge_is_replaced_by_the_earlier_one(  # 
     assert (paid.asset_usd, paid.rate_time, paid.total_units) == ("0.1158", NOW - 200, 40_311)
 
 
-def test_the_charge_uses_the_price_of_that_moment(gateway, feeds, wallet, token):  # FR-20
-    def price_falls():
-        feeds.reflector["XLM"] = feeds.redstone = ("0.1000", NOW)
+# The answer costs 0.0002 dollars and the fee is 23,039 stroops. Accepted at XLM 0.1158 and EURC
+# 1.16, which is 17,272 + 23,039 = 40,311 units of XLM, or 1,725 + 2,300 = 4,025 of EURC.
+# "4.9%" and "5.1%": the higher of the two prices is that much above the lower one.
+@pytest.mark.parametrize(
+    ("asset", "xlm", "eurc", "used", "total"),
+    [
+        pytest.param("XLM", "0.1214742", "1.16", "new", 16_465 + 23_039, id="XLM 4.9% up"),
+        pytest.param("XLM", "0.1217058", "1.16", "saved", 40_311, id="XLM 5.1% up"),
+        pytest.param("XLM", "0.11039", "1.16", "new", 18_118 + 23_039, id="XLM 4.9% down"),
+        pytest.param("XLM", "0.11018", "1.16", "saved", 40_311, id="XLM 5.1% down"),
+        # 4.9% of the saved price is more: the answer would cost 5.15% more than was accepted.
+        pytest.param("XLM", "0.1101258", "1.16", "saved", 40_311, id="XLM 4.9% of the saved"),
+        pytest.param("EURC", "0.1158", "1.21684", "new", 1_644 + 2_193, id="EURC 4.9% up"),
+        pytest.param("EURC", "0.1158", "1.21916", "saved", 4_025, id="EURC 5.1% up"),
+        pytest.param("EURC", "0.1158", "1.10582", "new", 1_809 + 2_413, id="EURC 4.9% down"),
+        pytest.param("EURC", "0.1158", "1.1037", "saved", 4_025, id="EURC 5.1% down"),
+        pytest.param("EURC", "0.1214742", "1.16", "new", 1_725 + 2_413, id="EURC, XLM 4.9% up"),
+        pytest.param("EURC", "0.1217058", "1.16", "saved", 4_025, id="EURC, XLM 5.1% up"),
+        pytest.param("EURC", "0.11018", "1.16", "saved", 4_025, id="EURC, XLM 5.1% down"),
+    ],
+)
+def test_the_charge_uses_a_new_price_only_within_5_percent(  # FR-20
+    gateway, feeds, wallet, token, asset, xlm, eurc, used, total
+):
+    def prices_move():
+        feeds.reflector["XLM"] = feeds.redstone = (xlm, NOW)
+        feeds.reflector["EURC"] = (eurc, NOW)
 
-    gateway.provider.before_answer = price_falls
-    gateway.ask(token, asset="XLM")
+    gateway.provider.before_answer = prices_move
+    gateway.ask(token, asset=asset)
     paid = gateway.wait_for_state(wallet, "paid")
-    assert (paid.ai_cost_units, paid.fee_units) == (20_000, 23_039)  # not 17,272
-    assert (Decimal(paid.asset_usd), paid.rate_time) == (Decimal("0.1"), NOW)
-    assert gateway.payment.payments == {paid.tx_hash: 43_039}
+    assert gateway.payment.payments == {paid.tx_hash: total}
+    new = (xlm, eurc if asset == "EURC" else xlm, NOW)
+    saved = ("0.1158", "1.16" if asset == "EURC" else "0.1158", NOW - 200)
+    assert (paid.xlm_usd, paid.asset_usd, paid.rate_time) == (new if used == "new" else saved)
 
 
 def owe_xlm(gateway, wallet, token):
