@@ -16,6 +16,10 @@ daily budget. Without it, PAYMENT_METHOD in .env decides. --prove-recipient exis
 --shared-payment starts the gateway with five answers per payment, whatever .env says, also with
 --serve and --keep-grant. The other commands do the same with it as without it.
 
+The demonstrations without --shared-payment start the gateway with one answer per payment, whatever
+.env says, because they show each answer paid at once. With --serve alone, ANSWERS_PER_PAYMENT in
+.env decides.
+
 Uses only Python's standard library, because it runs before anything is installed.
 """
 
@@ -47,6 +51,7 @@ MINIMUM_NODE = (22, 12)
 START_SECONDS = 60
 STOP_SECONDS = 10
 SHARED_ANSWERS = "5"  # the questions that the customers ask for one payment
+SINGLE_ANSWER = "1"  # what the other demonstrations show: every answer paid at once
 
 
 def main() -> None:
@@ -108,15 +113,18 @@ def main() -> None:
         sys.exit("Could not set up the testnet accounts. The reason is above.")
     gateway_options = ["--payment-method", "smart_account"] if smart_account else []
     demo = None if options.serve else ["-m", customer]
+    if demo and not settings.demo_mode:
+        print("The demonstration needs DEMO_MODE=true, so only the gateway will be started.")
+        demo = None
     if options.shared_payment:
         gateway_options += ["--answers-per-payment", SHARED_ANSWERS]
         if demo:
             demo.append("--shared-payment")
+    elif demo:
+        # Its steps wait for the payment of each answer, so the setting in .env must not count.
+        gateway_options += ["--answers-per-payment", SINGLE_ANSWER]
     if demo and options.keep_grant:
         demo.append("--keep-grant")
-    if demo and not settings.demo_mode:
-        print("The demonstration needs DEMO_MODE=true, so only the gateway will be started.")
-        demo = None
     serve(settings.port, gateway_options, demo)
 
 

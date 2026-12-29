@@ -120,14 +120,16 @@ def test_a_first_start_uses_the_settings_in_the_example(project):
         assert (project / ".env").stat().st_mode & 0o777 == 0o600
 
 
+# The gateway's options as demo.py passes them on.
+LAYER_2 = "'--payment-method', 'smart_account'"
+ONE_EACH = "'--answers-per-payment', '1'"
+
+
 @pytest.mark.parametrize(
     ("options", "started"),
     [
-        ([], "[] ['-m', 'customer.simulated']"),
-        (
-            ["--smart-account"],
-            "['--payment-method', 'smart_account'] ['-m', 'customer.smart_account']",
-        ),
+        ([], f"[{ONE_EACH}] ['-m', 'customer.simulated']"),
+        (["--smart-account"], f"[{LAYER_2}, {ONE_EACH}] ['-m', 'customer.smart_account']"),
         (
             ["--shared-payment"],
             "['--answers-per-payment', '5'] ['-m', 'customer.simulated', '--shared-payment']",
@@ -136,6 +138,29 @@ def test_a_first_start_uses_the_settings_in_the_example(project):
     ],
 )
 def test_each_layer_starts_its_own_gateway_and_customer(project, options, started):
+    start = run_in(project, "-c", FIRST_START, *options, "0")
+    assert start.stdout.endswith(f"Port 8000 {started}\n")
+
+
+@pytest.mark.parametrize(
+    ("options", "started"),
+    [
+        ([], f"[{ONE_EACH}] ['-m', 'customer.simulated']"),
+        (
+            ["--smart-account", "--keep-grant"],
+            f"[{LAYER_2}, {ONE_EACH}] ['-m', 'customer.smart_account', '--keep-grant']",
+        ),
+        (
+            ["--shared-payment"],
+            "['--answers-per-payment', '5'] ['-m', 'customer.simulated', '--shared-payment']",
+        ),
+        (["--serve"], "[] None"),
+    ],
+)
+def test_only_serve_keeps_the_answers_per_payment_of_the_settings(project, options, started):
+    """The demonstrations show a fixed thing: every answer paid at once, or five together."""
+    example = project / ".env.example"
+    example.write_text(example.read_text().replace("PAYMENT=1", "PAYMENT=3"))
     start = run_in(project, "-c", FIRST_START, *options, "0")
     assert start.stdout.endswith(f"Port 8000 {started}\n")
 
