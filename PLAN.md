@@ -53,7 +53,7 @@ The corrections and the short README were merged after the fifth round of tests 
 
 ## Group B: Layer 3, EURC and XLM
 
-State: built on the branch `layer3`, for the allowance only, with the engineers' own tests (365 automated tests, and payments in XLM, EURC and DUSD on testnet). The independent test, step B4, is pending. Not on `main`. It started at 22:04, after the price-feed check D1 at 22:03 found both feeds fresh: Reflector's prices of XLM and EURC were 208 seconds old, and RedStone's price of XLM was 0.14% away. Merge by **29 Dec 08:00**, or leave it out.
+State: built on the branch `layer3`, for the allowance only, with the engineers' own tests (365 automated tests, and payments in XLM, EURC and DUSD on testnet). The independent test, step B4, was done at `4952b6e` from 28 December, 23:47, to 29 December, 00:12 UTC: 54 of 56 rows passed, H-13 failed and FR-19c was blocked. H-13 is being repaired, with three decisions of the lead of 29 December, 00:15 UTC. The repair is not tested. Not on `main`. It started at 22:04, after the price-feed check D1 at 22:03 found both feeds fresh: Reflector's prices of XLM and EURC were 208 seconds old, and RedStone's price of XLM was 0.14% away. Merge by **29 Dec 08:00**, or leave it out.
 
 | Step | Task | Owner | Proof | Budget |
 |---|---|---|---|---|
