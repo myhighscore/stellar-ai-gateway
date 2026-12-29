@@ -225,20 +225,34 @@ def show_shared_payment(gateway: str, token: str, config: dict, first_step: int)
     total = sum(Decimal(each["total"]) for each in together)
     print(f"{first_step + 1}. One payment took the money for {len(together)} answers")
     print(f"   {paid['explorer_url']}")
-    print(
-        f"   AI cost of {len(together)} answers {ai_cost} + one network fee "
-        f"{paid['network_fee']} = {total} {asset}"
-    )
+    show_shared_fee(paid, ai_cost, total, len(together), asset)
+    return paid
+
+
+def show_shared_fee(paid: dict, ai_cost: Decimal, total: Decimal, count: int, asset: str) -> None:
+    """Print the fee as it is before any credit, so that the line reads without the history.
+
+    A folder used before has a credit, which can pay nearly all of the fee. The fee after the
+    credit alone would make one payment look cheaper than it is.
+    """
     credit = Decimal(paid["fee_credit"])
+    fee = Decimal(paid["network_fee"]) + credit
+    less_credit = ""
+    if credit:
+        less_credit = (
+            f", less a credit of {credit}\n   from earlier payments (they cost less than estimated)"
+        )
+    print(
+        f"   AI cost of {count} answers {ai_cost} + one network fee {fee}{less_credit} "
+        f"= {total} {asset}"
+    )
     if credit:
         print(
-            "   Credit from an earlier payment, which cost less than estimated, "
-            f"lowered this fee by {paid['fee_credit']}"
+            f"   Network fee for each answer, before that credit: {fee / count:f} {asset} "
+            f"(after it: {(fee - credit) / count:f} {asset})"
         )
-    each_fee = Decimal(paid["network_fee"]) / len(together)
-    after_credit = ", after that credit" if credit else ""
-    print(f"   Network fee for each answer{after_credit}: {each_fee:f} {asset}")
-    return paid
+    else:
+        print(f"   Network fee for each answer: {fee / count:f} {asset}")
 
 
 def record_of(gateway: str, token: str, request_id: str) -> dict:

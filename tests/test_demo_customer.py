@@ -198,6 +198,19 @@ def test_five_answers_are_paid_by_one_payment_and_nothing_is_owed_at_the_end(sha
     assert "\n7. " not in said and "stays owed" not in said and "unpaid" not in said
 
 
+def test_a_credit_from_earlier_payments_is_shown_beside_the_fee_before_it(shared_demo, capsys):
+    customer.simulated.run_shared_demo(ADDRESS, keep_grant=True)  # leaves a credit of 0.0000240
+    capsys.readouterr()
+    customer.simulated.run_shared_demo(ADDRESS, keep_grant=True)
+    said = capsys.readouterr().out
+    assert (
+        "   AI cost of 5 answers 0.0010000 + one network fee 0.0002719, less a credit of 0.0000240\n"
+        "   from earlier payments (they cost less than estimated) = 0.0012479 DUSD\n"
+        "   Network fee for each answer, before that credit: 0.00005438 DUSD "
+        "(after it: 0.00004958 DUSD)\n"
+    ) in said
+
+
 def test_keep_grant_ends_the_shared_demonstration_with_the_token(shared_demo, capsys):
     customer.simulated.run_shared_demo(ADDRESS, keep_grant=True)
     said = capsys.readouterr().out
