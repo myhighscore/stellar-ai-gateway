@@ -89,7 +89,7 @@ State: built, gate pending. One payment for several answers (FR-22), on the bran
 | Step | Task | Owner | Proof | Done |
 |---|---|---|---|---|
 | 1 | The gateway: two settings, the functions for several answers, the timer, recovery after a crash, `waiting` in `/v1/usage`, 31 tests | Engineering | `python3 demo.py --test`, payments on testnet | 29 Dec, 01:32 to 01:58 UTC (`a1b7376`, `ec3b919`, `10a420c`) |
-| 2 | `python3 demo.py --shared-payment`, the page, and the engineer's open points | Engineering | Its tests and runs | Started 29 Dec, 02:02 UTC |
+| 2 | `python3 demo.py --shared-payment`, the page, and the engineer's open points | Engineering | Its tests and runs | Started 29 Dec, 02:02 UTC. The demo command is on the branch since `fe58df9`, with an option `--answers-per-payment` of `gateway.main` for that one run (`113b0d5`). The page: `4733c69` |
 | 3 | Documents, the measured table in the README, and the process documents moved to `docs/project/` | Release | Link check, every hash by RPC, `python3 demo.py --test` | 29 Dec, from 02:02 UTC |
 | 4 | Independent test | Quality | [TEST_CASES](../../requirements/TEST_CASES.md#shared-payment-the-engineers-runs-on-testnet) | Pending |
 | 5 | Gate: the lead decides on the merge into `main` | Lead | The tester's result | Pending |

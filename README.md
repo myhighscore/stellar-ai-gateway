@@ -40,7 +40,7 @@ The first run takes one to three minutes. A simulated customer signs in, sets a 
 
 *Testnet, 29 December 2026, 01:08 UTC. Simulated: the model's answer and DUSD, our test dollar. Real: the payments in [XLM](https://stellar.expert/explorer/testnet/tx/ed28ef978c890848d51d7efe5decc6017a8f6be289df1b77571382e57eb2b609) and [DUSD](https://stellar.expert/explorer/testnet/tx/7e1080745d2c91120c0ef16c9d949e8926701ed781d5b89c27ea9fe9e039bf59).*
 
-`python3 demo.py --test` runs the 429 automated tests.
+`python3 demo.py --test` runs the 438 automated tests.
 
 `demo.py` writes `.env` with new testnet keys. You can change:
 

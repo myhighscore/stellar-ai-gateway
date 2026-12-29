@@ -430,7 +430,7 @@ Request and response shapes are in DEV section 4 and stay as they are, except wh
 | `POST /v1/chat/completions` | yes | Ask a model | Layer 3 adds the header `X-Payment-Asset`; without it the dollar pays. An asset that is not offered gets 400 |
 | `GET /v1/models` | no | List usable models | none |
 | `GET /v1/usage` | yes | Balance, cap, records | Layer 3 adds `?asset=XLM`; the default is unchanged. Balance, cap and unpaid amount are in that asset, and the records list every asset. Since FR-22 the reply also has `waiting`: the sum of the AI costs of the answers that wait for a shared payment in that asset, or null. `unpaid` is the sum of the unpaid records in that asset |
-| `GET /config` | no | Public settings for the page | adds `receiver_address` |
+| `GET /config` | no | Public settings for the page | adds `receiver_address`, and since FR-22 `answers_per_payment` |
 | `GET /healthz` | no | Is it running? | none |
 | `POST /demo/fund` | no | Test dollars, demo mode only | none |
 | `POST /v1/permission/code` | yes | Layer 2: get a single-use rule name | served by the smart-account module |
