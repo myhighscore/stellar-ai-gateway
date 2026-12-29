@@ -99,7 +99,7 @@ In all three, the gateway checks your limit before it calls a model, and you can
 - No real passkey or Varial wallet was tried: the page's checks used Chrome's virtual authenticator.
 - The OpenAI adapter has never run against the real service. Claude Haiku 5.5 answered three questions, in Layer 1.
 - Layer 2 has not run on Windows, and nothing on macOS.
-- Layer 3: an independent test by an AI agent found one fault. A second passed its repair, without a payment in EURC. No public price site was compared with the feed (FR-19c).
+- Layer 3: an independent test found one fault. A second passed its repair, without a payment in EURC. No public price site was compared with the feed (FR-19c).
 - Layer 3 works with the allowance only, and EURC has one price source.
 
 The [full list](docs/DETAILS.md#what-is-unfinished-mocked-or-manual) and the [open faults](STATUS.md#open-faults) have more.
