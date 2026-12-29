@@ -14,7 +14,7 @@ One address for several AI models, each answer paid from your own Stellar accoun
 5. Cancel on Stellar, [without us](docs/DETAILS.md#cancel-without-the-gateway).
 
 **What is new here for Stellar**
-- **Metered billing after the answer** ([payment](https://stellar.expert/explorer/testnet/tx/3e89a184b04e661d2768bb6adf5dbe6e188d6bdee066aa70deb1599a56647d5a), [`gateway/chat.py`](gateway/chat.py)), with no deposit, only a small [fee credit](#what-is-unfinished-mocked-or-untested). [x402 on Stellar](https://developers.stellar.org/docs/build/agentic-payments/x402) signs a fixed amount before the answer, and an [MPP session](https://developers.stellar.org/docs/build/agentic-payments/mpp/channel-guide) needs a deposit ([sources](docs/DETAILS.md#other-ways-to-pay)).
+- **Metered billing after the answer** ([payment](https://stellar.expert/explorer/testnet/tx/3e89a184b04e661d2768bb6adf5dbe6e188d6bdee066aa70deb1599a56647d5a), [`gateway/chat.py`](gateway/chat.py)), with no deposit, only a small [fee credit](#what-is-unfinished-mocked-or-untested). [x402 on Stellar](https://developers.stellar.org/docs/build/agentic-payments/x402) signs a fixed amount before the answer. [MPP](https://developers.stellar.org/docs/build/agentic-payments/mpp/charge-guide) sends one transfer per request, or needs a deposit for a [session](https://developers.stellar.org/docs/build/agentic-payments/mpp/channel-guide). Both are open protocols, which ours is not: [comparison and sources](docs/DETAILS.md#other-ways-to-pay).
 - **The gateway as a limited signer on OpenZeppelin's smart account,** with a spending-limit and a recipient policy ([`smart_account.py`](gateway/payments/smart_account.py)). Stellar refused a payment [above the budget](https://stellar.expert/explorer/testnet/tx/5f795214fd423206bebf0ace13a9372157744016320276b5e1a110519c58cee5) and one [to another address](https://stellar.expert/explorer/testnet/tx/78bf961be1e9ddb5307050a221667c5f8ee7b5793aa95deba917a30561af01f5).
 - **The prices of XLM and EURC read from price feeds on Stellar at the charge** ([`gateway/rates.py`](gateway/rates.py), [payment in XLM](https://stellar.expert/explorer/testnet/tx/4cd101280c14f5d3af3c554d82e58d5c450a4740d4118b59a1e4e69e072c57d9)): Reflector's, and for XLM also RedStone's.
 - **OpenAI's API for text questions,** so existing code changes only the address and the key ([`examples/chat.py`](examples/chat.py)).
@@ -34,13 +34,13 @@ cd stellar-ai-gateway
 python3 demo.py
 ```
 
-The first run takes one to three minutes. A simulated customer signs in, sets a limit, asks two questions, pays for a third in XLM, cancels and is refused. Each transaction has a link. The page stays at <http://localhost:8000> until Ctrl+C. Stop one demo before you start the other.
+The first run takes one to three minutes. A simulated customer signs in, sets a limit, asks two questions, pays for a third in XLM, cancels and is refused. The page stays at <http://localhost:8000> until Ctrl+C. Stop one demo before you start the other.
 
 ![The page with two paid answers](docs/page.png)
 
 *Testnet, 29 December 2026, 01:08 UTC. Simulated: the model's answer and DUSD, our test dollar. Real: the payments in [XLM](https://stellar.expert/explorer/testnet/tx/ed28ef978c890848d51d7efe5decc6017a8f6be289df1b77571382e57eb2b609) and [DUSD](https://stellar.expert/explorer/testnet/tx/7e1080745d2c91120c0ef16c9d949e8926701ed781d5b89c27ea9fe9e039bf59).*
 
-`python3 demo.py --test` runs the automated tests.
+`python3 demo.py --test` runs the 398 automated tests.
 
 `demo.py` writes `.env` with new testnet keys. You can change:
 
@@ -53,15 +53,15 @@ The first run takes one to three minutes. A simulated customer signs in, sets a 
 | `PRICE_MAX_AGE_SECONDS` | `900` | An older price for XLM or EURC is refused |
 | `PORT` | `8000` | Port on this computer |
 
-**Limits of the API.** Text only: streaming, tools, images and extra options such as `temperature` are refused. At most 1,024 output tokens an answer, and 16 KB a request. One request of a wallet is answered at a time, and up to three wait.
+**Limits of the API.** Text only: streaming, tools, images and options such as `temperature` are refused. At most 1,024 output tokens an answer, and 16 KB a request. One request of a wallet is answered at a time, and up to three wait.
 
 [docs/DETAILS.md](docs/DETAILS.md) has more commands, the page with your own passkey, troubleshooting and use from your own code.
 
 ## What each layer does
 
-**Layer 1.** Your wallet approves a total and an end date on the token contract. After each answer, the gateway pulls its cost with `transfer_from`.
+**Layer 1.** Your wallet approves a total until a date on the token contract, and the gateway pulls each cost with `transfer_from`.
 
-**Layer 2.** In your smart account, the gateway's key may only `transfer` one token, up to a daily budget, to our receiving address, until a date.
+**Layer 2.** The gateway's key may only `transfer` one token from your smart account to our receiving address, within a daily budget, until a date.
 
 **Layer 3.** With the allowance you can pay in EURC or XLM: choose it under **Pay in**, or send `X-Payment-Asset`. The price comes from Reflector's feed ([`CCYOZJCO…`](https://stellar.expert/explorer/testnet/contract/CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63)), and every XLM price used, also for EURC's fee, must be within 2% of RedStone's ([`CBIHT4HV…`](https://stellar.expert/explorer/testnet/contract/CBIHT4HVRIT5OMVLSXZ44J2ZAXYBDDGOSCN3LTN2DOC6SWHDS5IP6BK3)), which may be up to 25 hours old. Your limit must cover 5% more than the highest cost.
 
@@ -85,10 +85,6 @@ In all three, the gateway checks your limit before it calls a model.
 
 **We wrote no smart contract.** OpenZeppelin wrote [these programs](https://github.com/OpenZeppelin/stellar-contracts) and the smart account. The [Smart Account Kit](https://github.com/stellar/smart-account-kit) team deployed all but the recipient policy, which we deployed unchanged. [Versions and sources](docs/DETAILS.md#credits).
 
-## Other ways to pay
-
-[MPP](https://developers.stellar.org/docs/build/agentic-payments/mpp/charge-guide) sends one transfer per request, or signs amounts off the chain against a deposit. It and x402 are open protocols, which ours is not. [The comparison](docs/DETAILS.md#other-ways-to-pay) says what each does better.
-
 ## What is unfinished, mocked or untested
 
 **Costs and trust**
@@ -109,7 +105,7 @@ In all three, the gateway checks your limit before it calls a model.
 - The OpenAI adapter has never run against the real service. Claude Haiku 5.5 answered three questions, in Layer 1.
 - Layer 3 works with the allowance only, and EURC has one price source.
 - Layer 3: an independent test found one fault. A second passed its repair, without a payment in EURC. No public price site was compared with the feed (FR-19c).
-- Layer 2 has not run on Windows, and nothing on macOS.
+- **Windows and macOS:** only the automated tests run there, on GitHub [for every push](.github/workflows/tests.yml), with Python 3.11 and 3.13. At `78c9589`, 398 passed; on Windows 390, without 8 that need Unix signals, links or file modes. No demo, page or testnet on macOS; on Windows only Layer 1, on 27 December.
 
 The [full list](docs/DETAILS.md#what-is-unfinished-mocked-or-manual) and the [open faults](STATUS.md#open-faults) have more.
 

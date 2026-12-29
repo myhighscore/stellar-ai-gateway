@@ -76,11 +76,11 @@ The second review was by a fresh AI agent that had only the repository's address
 
 | What it found in the code | State |
 |---|---|
-| On the page, an old answer stayed visible under a refusal | Being repaired on the branch `final-fixes` |
-| A port that was already taken was noticed only after the set-up | Being repaired on `final-fixes` |
-| The repository has no lint configuration and no test workflow | Being repaired on `final-fixes` |
+| On the page, an old answer stayed visible under a refusal | Corrected in `d1047df`, checked by the engineer |
+| A port that was already taken was noticed only after the set-up | Corrected in `a9c57d8`, checked by the engineer |
+| The repository had no lint configuration and no test workflow | Corrected in `998e952` (`ruff.toml`) and `a39325f` (`.github/workflows/tests.yml`). The run on `main` at `78c9589` passed on Ubuntu, Windows and macOS: [STATUS.md](STATUS.md) |
 
-Nothing of `final-docs` or `final-fixes` is on `main` yet.
+`final-docs` and `final-fixes` are on `main` since 29 December, 01:30 UTC (`78c9589`).
 
 ## Group C: submission readiness
 

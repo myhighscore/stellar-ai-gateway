@@ -61,6 +61,7 @@ DEV 6.2 also said that the gateway account needs a trustline. A testnet run show
 | The start stops if our clock is more than 30 seconds behind the latest ledger. A clock that is ahead is accepted | A payment is valid for 60 seconds by our clock. A ledger cannot come from the future, but a server that lags makes a right clock look fast |
 | `localhost` is added to `no_proxy` only if a proxy variable is set | Otherwise Python would stop using the proxy in the settings of macOS or Windows |
 | `build_app(settings, server, folder)` in `gateway/main.py` puts the parts together | A test can start a whole gateway without a network |
+| The workflow on GitHub, `.github/workflows/tests.yml`, runs only the test command, `python demo.py --test`, and the two lint commands, `ruff format --check .` and `ruff check .`. It builds, deploys and publishes nothing, has no secret and does not reach testnet | The second review found that nothing ran the tests on Windows or macOS. REQUIREMENTS section 6 has the non-goal "a CI pipeline beyond the test command": we read it as allowing a workflow that runs that command on the three systems, with the format check of AGENTS.md, rule 8 |
 
 No Stellar skill or MCP server was connected to the build session. Contract calls were checked against the Markdown pages of [developers.stellar.org](https://developers.stellar.org/docs/tokens/token-interface), the installed SDK source, and a throwaway testnet script.
 
