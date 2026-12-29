@@ -24,7 +24,7 @@ from stellar_sdk.utils import sha256
 from gateway.payments.allowance import (
     TRANSACTION_LIFETIME_SECONDS,
     AllowancePayment,
-    _contract_error_code,
+    contract_error_code,
 )
 from gateway.payments.base import PaymentRefused, PaymentUnavailable, PermissionStatus
 from gateway.store import Store
@@ -115,7 +115,7 @@ class SmartAccountPayment(AllowancePayment):
             return prepare_signed(self._server, transaction, signer, self._passphrase)
         except PrepareTransactionException as error:
             reason = error.simulate_transaction_response.error or ""
-            raise PaymentRefused(_contract_error_code(reason)) from error
+            raise PaymentRefused(contract_error_code(reason)) from error
         except SdkError as error:
             raise PaymentUnavailable from error
 
@@ -135,7 +135,7 @@ class SmartAccountPayment(AllowancePayment):
             raise PaymentUnavailable from error
         if not simulation.error:
             return scval.to_native(simulation.results[0].xdr), simulation.latest_ledger
-        if _contract_error_code(simulation.error) in RULE_NOT_FOUND:
+        if contract_error_code(simulation.error) in RULE_NOT_FOUND:
             return None, simulation.latest_ledger
         raise PaymentUnavailable
 

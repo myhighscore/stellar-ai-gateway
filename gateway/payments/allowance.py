@@ -187,7 +187,7 @@ class AllowancePayment:
         except SdkError as error:
             raise PaymentUnavailable from error
         if simulation.error:
-            if _contract_error_code(simulation.error) in (NO_ACCOUNT, NO_TRUSTLINE):
+            if contract_error_code(simulation.error) in (NO_ACCOUNT, NO_TRUSTLINE):
                 return 0
             raise PaymentUnavailable
         return scval.from_int128(simulation.results[0].xdr)
@@ -207,7 +207,7 @@ class AllowancePayment:
             return self._server.prepare_transaction(transaction)
         except PrepareTransactionException as error:
             reason = error.simulate_transaction_response.error or ""
-            raise PaymentRefused(_contract_error_code(reason)) from error
+            raise PaymentRefused(contract_error_code(reason)) from error
         except SdkError as error:
             raise PaymentUnavailable from error
 
@@ -222,7 +222,7 @@ class AllowancePayment:
         )
 
 
-def _contract_error_code(message: str) -> str:
+def contract_error_code(message: str) -> str:
     """Turn "HostError: Error(Contract, #9) ..." into "contract_error_9"."""
     match = re.search(r"Error\(Contract, #(\d+)\)", message)
     return f"contract_error_{match.group(1)}" if match else "refused_by_simulation"
