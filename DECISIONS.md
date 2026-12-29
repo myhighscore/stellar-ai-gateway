@@ -224,13 +224,14 @@ Made on 28 December 2026. Layer 3 is built on the branch `layer3`. A tester who 
 
 ### Layer 3: three decisions after the independent test
 
-The lead made these on 29 December 2026, 00:15 UTC, after the sixth round of tests (tester H, at `4952b6e`). They are decided and being built by an engineer. No commit named here has them, nobody has tested them, and the lead confirms them at the merge.
+The lead made these on 29 December 2026, 00:15 UTC, after the sixth round of tests (tester H, at `4952b6e`). They are built: the first two in `a3eea5b`, the third in `971e26f`, and four texts in `7890e10`. The engineer tested them (382 automated tests, one answer each in DUSD and XLM on testnet, four browser suites); [STATUS.md](STATUS.md#layer-3-on-the-branch-layer3) says what was run and what was not. The lead confirms them at the merge.
 
 | Decision | Reason |
 |---|---|
 | Dollars (USDC and DUSD) always use the fixed XLM price of `config/prices.json` for the network fee, as before Layer 3, and ask no feed | The tester showed that a wrong XLM price at one feed set the fee of a dollar payment unchecked: with Reflector's price five times too high, 11,966 units were taken where about 1,175 were due (H-13). A slow feed cost each dollar request 2 seconds (H-10). And Layers 1 and 2 must behave as before Layer 3 (FR-18c) |
 | Every XLM price that is used is compared with RedStone, also when it only converts the network fee of a EURC payment | One wrong feed must not set the price of XLM. Before, the comparison ran only when XLM was the asset that paid |
-| The 5% is a ceiling. At the charge, the new price is used only if it is within 5% of the price fixed at acceptance, up or down, for the asset's price and for XLM's. Otherwise the saved price is used, as when the feed fails | EURC has one feed, and one wrong price at the charge could otherwise take up to the wallet's whole cap. The refusal text promises "up to …, with 5% added in case the price moves", which is true only with a ceiling. A debt that is collected hours later uses its saved price if the market moved more |
+| At the charge the new price is used only if neither the asset's price nor the XLM price is more than 5% away from the one saved when the request was accepted; otherwise the saved price is used, as when the feed fails. 5% is counted as a part of the lower of the two prices. A debt collected later uses its saved price if the market moved more. | EURC has one feed, and one wrong price at the charge could otherwise take up to the wallet's whole cap. The refusal text promises "up to …, with 5% added in case the price moves" |
+| The two prices are compared one by one, and their joint effect on the fee of a EURC payment is not compared a third time. Known limit: for EURC the network fee part can be up to 10.25% above the accepted one, when XLM rises and EURC falls by 5% each. The total passes the stated highest cost only if the fee is near its maximum of 0.1 XLM. | The lead accepted this rather than a third comparison: the rule is simpler, and the user's own cap on the token contract still bounds every payment |
 
 What stays as it is: EURC has a single price source, Reflector. RedStone's testnet adapter has no price for EURC, so nothing compares it.
 
