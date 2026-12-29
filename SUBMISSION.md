@@ -20,6 +20,8 @@ The gateway is one address for models of several AI companies, for independent d
 
 It runs on Stellar testnet only, with a demo model and a test dollar. We wrote no smart contract: the smart account and its policies are OpenZeppelin's, unaudited in these versions. At today's model prices the network fee is a large part of every bill. No real passkey device and no real Varial wallet has been tried.
 
+`if merged` (this paragraph is for the description and for what is new, and holds only once the branch `shared-payment` is on `main`; otherwise leave it out): With one setting, a single payment covers several answers, so that the network fee is paid once: for five answers, testnet charged a fifth of the fee of five payments, or three quarters when it was a new smart account's first payment, and the default stays one payment per answer.
+
 ## Repository
 
 <https://github.com/yazanmuhsen/stellar-ai-gateway>, branch `main`, MIT licence.

@@ -82,6 +82,18 @@ The second review was by a fresh AI agent that had only the repository's address
 
 `final-docs` and `final-fixes` are on `main` since 29 December, 01:30 UTC (`78c9589`).
 
+## Group C1: the shared payment
+
+State: built, gate pending. One payment for several answers (FR-22), on the branch `shared-payment`. The lead decided it on 29 December 2026, after the founders asked for whatever makes the product more convincing within the schedule ([DECISIONS.md](DECISIONS.md#one-payment-for-several-answers)). "C1" is the name the lead gave this group. It is not step C1 of group C below.
+
+| Step | Task | Owner | Proof | Done |
+|---|---|---|---|---|
+| 1 | The gateway: two settings, the functions for several answers, the timer, recovery after a crash, `waiting` in `/v1/usage`, 31 tests | Engineering | `python3 demo.py --test`, payments on testnet | 29 Dec, 01:32 to 01:58 UTC (`a1b7376`, `ec3b919`, `10a420c`) |
+| 2 | `python3 demo.py --shared-payment`, the page, and the engineer's open points | Engineering | Its tests and runs | Started 29 Dec, 02:02 UTC |
+| 3 | Documents, the measured table in the README, and the process documents moved to `docs/project/` | Release | Link check, every hash by RPC, `python3 demo.py --test` | 29 Dec, from 02:02 UTC |
+| 4 | Independent test | Quality | [TEST_CASES](requirements/TEST_CASES.md#shared-payment-the-engineers-runs-on-testnet) | Pending |
+| 5 | Gate: the lead decides on the merge into `main` | Lead | The tester's result | Pending |
+
 ## Group C: submission readiness
 
 State: started. Always runs. Complete by **29 Dec 12:00**.

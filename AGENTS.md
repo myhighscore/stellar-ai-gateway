@@ -24,6 +24,8 @@ You need Python 3.11 or later, Node.js 22.12 or later and an internet connection
 
 `PRICE_MAX_AGE_SECONDS` in `.env` (900, from 1 to 3600) is the oldest price of EURC or XLM that the gateway charges with. The suite `stale-price` needs it at 1.
 
+`ANSWERS_PER_PAYMENT` in `.env` (1, from 1 to 20) is how many answers of a wallet in one asset one payment covers. `PAY_AFTER_SECONDS` (60, from 5 to 3600) is how long the oldest answer waits before fewer are paid together. With 1, every answer has its own payment and no timer runs: keep that path as it is. The functions for several answers have "group" in their name, in `gateway/billing.py` and `gateway/store.py`, and their tests are in `tests/test_shared_payment.py`.
+
 ## Where things are
 
 - `demo.py` sets up, starts and stops everything.
