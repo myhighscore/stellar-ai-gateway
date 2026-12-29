@@ -150,7 +150,7 @@ A challenge lasts five minutes and works once. A token lasts seven days and is s
 | Field | Rule |
 |---|---|
 | `model` | Required; one of the listed models |
-| `messages` | Required; 1 to 50 items; `role` is `system`, `user` or `assistant`; `content` is a string |
+| `messages` | Required; 1 to 50 items; `role` is `system`, `user` or `assistant`; `content` is a string, or a list of parts that each have exactly the type `text` and a `text`, such as `[{"type": "text", "text": "Hello"}]`. The gateway joins the parts with a line break, once, before the size of the cover check is counted. A part of another type is refused with `invalid_request`, naming the type; an empty list too |
 | `max_completion_tokens` or `max_tokens` | Optional; 1 to 1024; default 512 |
 | `stream` | Only `false` or absent |
 | Anything else | Refused with `unsupported_parameter`, naming the field |
@@ -175,7 +175,7 @@ Response (standard OpenAI shape, plus header `X-Gateway-Request-Id`):
 | `GET /v1/usage` (token) | `{"address":"G...","payer":"G...","asset":"USDC","balance":"4.9995281","cap_remaining":"0.0995281","expires_ledger":null,"unpaid":null,"waiting":null,"records":[...]}`. `unpaid` is a decimal string or null: the sum of the `unpaid` rows in the asset. `waiting` is a decimal string or null: the sum of the AI costs of the `answered` rows in the asset, which wait for a payment that takes several answers (5.4). Both are AI costs without the network fee. With the default, an answer shows under `waiting` for the moment before its payment is sent. Latest 50 records, in the public form shown in 5.2. Layer 3: `?asset=XLM` or `?asset=EURC` gives `balance`, `cap_remaining`, `expires_ledger` and `unpaid` in that asset, with the same check as the header. Without it they are in the dollar. `records` always lists the answers in every asset. The XLM `balance` leaves out what the account must keep |
 | `GET /config` | Public settings: `network_passphrase`, `rpc_url`, `gateway_address`, `payment_method`, `demo_mode`, `receiver_address`, `friendbot_url`, `answers_per_payment` (since FR-22, so that the page and the demo know how the gateway pays), and `assets` (code, contract, issuer). In Layer 2 also `account_wasm_hash`, `webauthn_verifier`, `ed25519_verifier`, `spending_limit_policy` and `recipient_policy`. The last is never null: there is no setting that switches the recipient limit off |
 | `GET /healthz` | `{"status":"ok"}` |
-| `POST /demo/fund` (demo mode only) | Body `{"address":"G... or C..."}`. Sends 5 DUSD; returns `{"tx_hash":"..."}`. A `G...` address must already have a trustline |
+| `POST /demo/fund` (demo mode only) | Body `{"address":"G... or C..."}`. Sends 5 DUSD; returns `{"tx_hash":"..."}`. A `G...` address must already have a trustline. An address that holds 5 DUSD or more gets 409 `already_funded` and nothing is sent; the balance is read by a simulation |
 
 ### 4.4 Linking a smart account (Layer 2, token needed)
 
@@ -196,6 +196,7 @@ Same shape as OpenAI's: `{"error": {"message": "...", "type": "...", "code": "..
 | 402 | `insufficient_balance` | The balance of the paying account is too small; the message names that account by its first and last four characters. For EURC it ends: "Add EURC to this account, which first needs a trustline for EURC if it has none." |
 | 402 | `unpaid_balance` | An earlier answer is unpaid and could not be collected; the message gives the AI cost and the highest network fee, each with its unit: "0.0017272 XLM plus a network fee of up to 0.1000000 XLM" |
 | 405 | `method_not_allowed` | An address is asked with a method it does not take, such as `GET /v1/chat/completions`; the message is "This address does not take this method." |
+| 409 | `already_funded` | `POST /demo/fund` for an address that holds 5 DUSD or more: "This address already holds 5 DUSD or more, so no test money was sent. It can get more when it holds less than 5 DUSD." |
 | 413 | `request_too_large` | Body over 16 KB |
 | 429 | `previous_charge_pending` | An earlier request of this wallet is still being answered, its charge has not settled after a 15-second wait, or three requests of this wallet are waiting already; `Retry-After: 5`. The message is "An earlier request of this wallet is still being answered or paid. Wait a few seconds and try again.": it names no payment of its own, because a wallet that never paid gets it too while its first answer is being written |
 | 502 | `provider_error` | The model call failed, the answer is not JSON, or it is JSON with holes (no token counts, a choice without a message, `content` null); a `failed` row, and nothing is charged |

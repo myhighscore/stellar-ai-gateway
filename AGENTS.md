@@ -12,7 +12,7 @@ You need Python 3.11 or later, Node.js 22.12 or later and an internet connection
 | `python3 demo.py --smart-account` | The same, paid from a smart account |
 | `python3 demo.py --shared-payment` | The first, with five answers in one payment |
 | `python3 demo.py --serve` | The gateway and the page at <http://localhost:8000>, without the customer. Add `--smart-account` for the page with a passkey |
-| `python3 demo.py --test` | The 443 automated tests, in about 30 seconds on Linux and about two minutes on Windows. They need no network after the first run |
+| `python3 demo.py --test` | The 456 automated tests, in about 30 seconds on Linux and about two minutes on Windows. They need no network after the first run |
 
 `tests/browser` checks the page in Google Chrome against testnet. The first lines of `page.mjs` say how to run it. It reads these variables:
 

@@ -17,7 +17,7 @@ One address for several AI models, each answer paid from your own Stellar accoun
 - **A smart account that pays by the token, after the answer.** The gateway is a limited signer on OpenZeppelin's smart account ([`smart_account.py`](gateway/payments/smart_account.py)). Stellar itself enforces a daily budget and one recipient: it refused a payment [above the budget](https://stellar.expert/explorer/testnet/tx/5f795214fd423206bebf0ace13a9372157744016320276b5e1a110519c58cee5) and one [to another address](https://stellar.expert/explorer/testnet/tx/78bf961be1e9ddb5307050a221667c5f8ee7b5793aa95deba917a30561af01f5). Each answer is billed after it arrives, by its tokens ([payment](https://stellar.expert/explorer/testnet/tx/e87fbf2217f2ad0cefcb777296970e33c8bffd6535e5e5c4770f78e2830bca4d), [`gateway/chat.py`](gateway/chat.py)), with no deposit, only a small [fee credit](#what-is-unfinished-mocked-or-untested).
 - **How that differs.** [x402 on Stellar](https://developers.stellar.org/docs/build/agentic-payments/x402) pays a fixed price before the answer; here the price is known only after it. x402 and [MPP](https://developers.stellar.org/docs/build/agentic-payments/mpp/charge-guide) are open protocols, which ours is not: [comparison and sources](docs/DETAILS.md#other-ways-to-pay).
 - **The prices of XLM and EURC read from price feeds on Stellar at the charge** ([`gateway/rates.py`](gateway/rates.py), [payment in XLM](https://stellar.expert/explorer/testnet/tx/4cd101280c14f5d3af3c554d82e58d5c450a4740d4118b59a1e4e69e072c57d9)).
-- **OpenAI's API for plain text questions,** so existing code changes only the address and the key: [`examples/chat.py`](examples/chat.py) asks one question, and [`examples/agent.py`](examples/agent.py) asks until the gateway refuses or 20 questions are done ([how](docs/DETAILS.md#use-it-from-your-code)). `temperature`, `stream`, tools and images are refused, and an answer is at most 1,024 tokens.
+- **OpenAI's API for plain text questions,** so existing code changes only the address and the key: [`examples/chat.py`](examples/chat.py) asks one question, and [`examples/agent.py`](examples/agent.py) asks until the gateway refuses or 20 questions are done ([how](docs/DETAILS.md#use-it-from-your-code)). `content` may be a string or a list of text parts. `temperature`, `stream`, tools and images are refused, and an answer is at most 1,024 tokens.
 
 ## How to run
 
@@ -34,7 +34,7 @@ python3 demo.py
 | `python3 demo.py` | An allowance, paid in dollars and in XLM |
 | `python3 demo.py --smart-account` | A smart account with a daily budget |
 | `python3 demo.py --shared-payment` | Five answers in one payment |
-| `python3 demo.py --test` | The 443 automated tests |
+| `python3 demo.py --test` | The 456 automated tests |
 
 On Windows, write `py` in place of `python3`. The first run takes one to three minutes. In the first command a simulated customer signs in, sets a limit, asks two questions, pays for a third in XLM, cancels and is refused. The page stays at <http://localhost:8000> until Ctrl+C. Stop one demo before you start another.
 
@@ -52,7 +52,7 @@ On Windows, write `py` in place of `python3`. The first run takes one to three m
 
 [All settings](docs/DETAILS.md#settings).
 
-**Limits.** A wallet gets one answer at a time, and up to three requests wait. The gateway sends one payment at a time for all users, about one every five to ten seconds.
+**Limits.** A wallet gets one answer at a time, and up to three requests wait. The gateway sends one payment at a time for all users, about every five to ten seconds.
 
 ## What each layer does
 
@@ -104,7 +104,7 @@ A new smart account's first payment costs about 0.09 XLM whatever it carries. So
 **Mocked or manual**
 - The demo model returns fixed text. Its payments are real.
 - DUSD is our own test dollar. We copy the model prices and one XLM price by hand. On 29 December that price, and so the fee part of a dollar payment, was about 6% above the feed's.
-- The scripted Layer 2 customer uses a software key in place of a passkey.
+- The scripted Layer 2 customer uses a software key, not a passkey.
 
 **Not tested or not built**
 - **A real passkey and the Varial wallet.** The page's checks used Chrome's virtual authenticator.
