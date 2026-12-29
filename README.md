@@ -104,7 +104,7 @@ Limits on a smart account also work [with x402](https://github.com/JoseCToscano/
 - No real passkey or Varial wallet was tried: the page's checks used Chrome's virtual authenticator.
 - The OpenAI adapter has never run against the real service. Claude Haiku 5.5 answered three questions, in Layer 1.
 - Layer 2 has not run on Windows, and nothing has run on macOS.
-- Layer 3: an independent test at `4952b6e` passed 54 of 56 rows. Its fault is repaired in `a3eea5b`, `971e26f` (engineer's tests only): dollars use the fixed XLM price, no feed; the charge takes a new price only within 5% of the saved one. No public price site opens (FR-19c).
+- Layer 3: an independent test at `4952b6e` passed 54 of 56 rows. Its fault is repaired in `a3eea5b`, `971e26f`, and a second independent test at `489404d` passed 20 of 20 rows, with no payment in EURC: dollars use the fixed XLM price, no feed; the charge takes a new price only within 5% of the saved one. No public price site opens (FR-19c).
 - Limits: no EURC or XLM with a smart account. Started without prices, both stay off until the next start, and no open XLM permission is shown (`python3 demo.py --cancel` closes it). EURC has one price source. A dollar row shows no price on the page. A doubled `X-Payment-Asset` is read as its first.
 
 The [full list](docs/DETAILS.md#what-is-unfinished-mocked-or-manual) and the [open faults](STATUS.md#open-faults) have more.
