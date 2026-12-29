@@ -50,7 +50,7 @@ The first run takes one to three minutes. A simulated customer signs in, sets a 
 
 **Layer 2.** Your money is in your own smart account, controlled by your passkey. The gateway's key may do one thing there: `transfer` one token, up to a daily budget, only to our receiving address, until a date.
 
-**Layer 3.** With the allowance you can pay in EURC or XLM: choose it under **Pay in**, or send `X-Payment-Asset`. The price comes from Reflector's feed ([`CCYOZJCO…`](https://stellar.expert/explorer/testnet/contract/CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63)), and for XLM it must be within 2% of RedStone's ([`CBIHT4HV…`](https://stellar.expert/explorer/testnet/contract/CBIHT4HVRIT5OMVLSXZ44J2ZAXYBDDGOSCN3LTN2DOC6SWHDS5IP6BK3)). The price is fixed at acceptance, when your limit must cover 5% more than the highest cost, and read again at the charge. Paid on 28 December in [XLM](https://stellar.expert/explorer/testnet/tx/4cd101280c14f5d3af3c554d82e58d5c450a4740d4118b59a1e4e69e072c57d9) and [EURC](https://stellar.expert/explorer/testnet/tx/8971bcb123810a5b691e53770bdcc30edf4fcec5eb6575f2f7ed65e5433737ad).
+**Layer 3.** With the allowance you can pay in EURC or XLM: choose it under **Pay in**, or send `X-Payment-Asset`. The price comes from Reflector's feed ([`CCYOZJCO…`](https://stellar.expert/explorer/testnet/contract/CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63)), and every XLM price used, also for EURC's fee, must be within 2% of RedStone's ([`CBIHT4HV…`](https://stellar.expert/explorer/testnet/contract/CBIHT4HVRIT5OMVLSXZ44J2ZAXYBDDGOSCN3LTN2DOC6SWHDS5IP6BK3)). The price is fixed at acceptance, when your limit must cover 5% more than the highest cost, and read again at the charge. Paid on 28 December in [XLM](https://stellar.expert/explorer/testnet/tx/4cd101280c14f5d3af3c554d82e58d5c450a4740d4118b59a1e4e69e072c57d9) and [EURC](https://stellar.expert/explorer/testnet/tx/8971bcb123810a5b691e53770bdcc30edf4fcec5eb6575f2f7ed65e5433737ad).
 
 In all three, the gateway checks your limit before it calls a model, and you cancel directly on Stellar.
 
@@ -104,7 +104,7 @@ Limits on a smart account also work [with x402](https://github.com/JoseCToscano/
 - No real passkey or Varial wallet was tried: the page's checks used Chrome's virtual authenticator.
 - The OpenAI adapter has never run against the real service. Claude Haiku 5.5 answered three questions, in Layer 1.
 - Layer 2 has not run on Windows, and nothing has run on macOS.
-- Layer 3: an independent test at `4952b6e` passed 54 of 56 rows; the fault is being repaired. Decided 29 December, being built, untested: dollars use the fixed XLM price, no feed; every XLM price is compared with RedStone; 5% is a ceiling at the charge. No public price site opens from our machine (FR-19c).
+- Layer 3: an independent test at `4952b6e` passed 54 of 56 rows. Its fault is repaired in `a3eea5b`, `971e26f` (engineer's tests only): dollars use the fixed XLM price, no feed; the charge takes a new price only within 5% of the saved one. No public price site opens (FR-19c).
 - Limits: no EURC or XLM with a smart account. Started without prices, both stay off until the next start, and no open XLM permission is shown (`python3 demo.py --cancel` closes it). EURC has one price source. A dollar row shows no price on the page. A doubled `X-Payment-Asset` is read as its first.
 
 The [full list](docs/DETAILS.md#what-is-unfinished-mocked-or-manual) and the [open faults](STATUS.md#open-faults) have more.

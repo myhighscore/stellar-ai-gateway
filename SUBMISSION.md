@@ -2,7 +2,7 @@
 
 A first draft, written on 28 December 2026 at 23:25 UTC, for `main` as it was at 23:10 UTC: Layers 1 and 2. Nothing has been submitted. The two founders fill in the form on DoraHacks themselves. Nobody else touches it.
 
-A paragraph that begins **If Layer 3 is merged** says what changes in that place. Layer 3 is built on the branch `layer3`. An independent tester, an AI agent that wrote none of the code, tested it at `4952b6e` on 28 and 29 December: 54 of 56 rows passed, one failed and one was blocked. The failure is being repaired, and neither the repair nor the three decisions of 29 December have been tested. The lead confirms each of these four places at the merge. Until then the text above each one stands.
+A paragraph that begins **If Layer 3 is merged** says what changes in that place. Layer 3 is built on the branch `layer3`. An independent tester, an AI agent that wrote none of the code, tested it at `4952b6e` on 28 and 29 December: 54 of 56 rows passed, one failed and one was blocked. The failure is repaired in `a3eea5b`, and the three decisions of 29 December are built in `a3eea5b`, `971e26f` and `7890e10`: tested by the engineer, not yet by a tester. The lead confirms each of these four places at the merge. Until then the text above each one stands.
 
 ## Project name
 
@@ -24,7 +24,7 @@ The gateway is one address for models of several AI companies. It is for indepen
 
 It runs on Stellar testnet only. One command runs each layer with a demo model and a test dollar. We wrote no smart contract: the smart account, its policies and its verifiers are OpenZeppelin's, and they are unaudited. The network fee can exceed the AI cost of a short answer. No passkey on a real device and no real Varial wallet has been tried.
 
-**If Layer 3 is merged,** the second paragraph ends with: In Layer 3, an answer paid from an allowance can also be paid in EURC or XLM, at a price that is read from a price feed on Stellar at the moment of the charge. And the third paragraph ends with: Payment in EURC or XLM works with the allowance only, has had one independent test by an AI agent, which found one fault whose repair is not tested yet, and uses the prices of testnet's feeds, which are Reflector's and RedStone's and can differ from real ones.
+**If Layer 3 is merged,** the second paragraph ends with: In Layer 3, an answer paid from an allowance can also be paid in EURC or XLM, at a price that is read from a price feed on Stellar at the moment of the charge. And the third paragraph ends with: Payment in EURC or XLM works with the allowance only, has had one independent test by an AI agent, which found one fault whose repair has only its engineer's tests so far, and uses the prices of testnet's feeds, which are Reflector's and RedStone's and can differ from real ones.
 
 ## Repository
 
@@ -90,5 +90,5 @@ If steps 3 or 4 were not done, the README's sentence stays as it is: no real pas
 
 **If Layer 3 is merged:**
 - Step 1: the last commit is the one that the lead names after the merge.
-- Step 2: `py demo.py` then has eight steps. Step 6 pays one answer in XLM and prints the price used and its time. If it says that there was no recent price, write that down too. To pay in EURC or XLM yourself, run `py demo.py --serve`, open the page and choose the asset under **Pay in**.
+- Step 2: `py demo.py` then has eight steps. Step 6 pays one answer in XLM and prints the price used and its time. If it says "Left out the payment in XLM (steps 5 and 6): the gateway offers no payment in XLM now.", write that down too. To pay in EURC or XLM yourself, run `py demo.py --serve`, open the page and choose the asset under **Pay in**.
 - Step 5: open the four contracts and two transactions of Layer 3 above as well, which makes eight contracts and nine transactions.
