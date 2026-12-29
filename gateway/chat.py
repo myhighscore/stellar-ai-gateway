@@ -72,7 +72,8 @@ class ChatService:
         """Answer one request. It is paid in this asset, which main.py has checked."""
         request = self._parse(body)
         # One request per wallet at a time, held until its payment is finished. This is why
-        # a wallet can never owe for more than one answer, or for more than ANSWERS_PER_PAYMENT.
+        # a wallet can never owe for more than one answer. With ANSWERS_PER_PAYMENT above 1 the
+        # lock is free while answers wait, and a wallet can owe for that many in each asset.
         lock = self._wait_for_turn(user)
         charge_has_lock = False
         try:
@@ -93,8 +94,8 @@ class ChatService:
                 threading.Thread(target=self._charge, args=(record.id, lock), daemon=True).start()
                 charge_has_lock = True
             elif self._billing.waiting_answers(user, asset) >= self._answers_per_payment:
-                waiting = (user, asset, lock)
-                threading.Thread(target=self._pay_waiting, args=waiting, daemon=True).start()
+                args = (user, asset, lock)
+                threading.Thread(target=self._pay_waiting, args=args, daemon=True).start()
                 charge_has_lock = True
         finally:
             if not charge_has_lock:

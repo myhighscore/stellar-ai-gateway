@@ -505,6 +505,25 @@ def test_each_answer_is_priced_again_by_its_own_saved_price(gateway, feeds, wall
     assert gateway.payment.payments == {second.tx_hash: 17_272 + 16_294 + XLM_FEE}
 
 
+def test_the_fee_is_converted_at_the_price_of_the_newest_answer(gateway, feeds, wallet, token):
+    """In EURC, with the same prices of XLM: the first answer keeps its saved price."""
+    gateway.start_with(2)
+    gateway.ask_times(token, 1, asset="EURC")  # accepted at XLM 0.1158
+    feeds.reflector["XLM"] = feeds.redstone = ("0.11803", NOW)
+
+    def price_moves():
+        feeds.reflector["XLM"] = feeds.redstone = ("0.122748", NOW)
+
+    gateway.provider.before_answer = price_moves
+    gateway.ask_times(token, 1, asset="EURC")
+    gateway.wait_for_payment(wallet)
+    first, second = gateway.oldest_first(wallet)
+    assert (first.xlm_usd, first.fee_units, first.total_units) == ("0.1158", 0, 1_725)
+    # 23,039 stroops at 0.122748 dollars are 2,438 units of EURC. At 0.1158 they would be 2,300.
+    assert (second.xlm_usd, second.fee_units, second.total_units) == ("0.122748", 2_438, 4_163)
+    assert gateway.payment.payments == {second.tx_hash: 1_725 + 4_163}
+
+
 def test_what_waits_in_xlm_is_covered_with_5_percent_more(gateway, feeds, wallet, token):
     gateway.start_with(5)
     gateway.ask_times(token, 1, asset="XLM")
