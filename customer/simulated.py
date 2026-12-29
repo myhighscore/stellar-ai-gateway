@@ -237,13 +237,15 @@ def show_shared_payment(gateway: str, token: str, config: dict, first_step: int)
         f"   AI cost of {len(together)} answers {ai_cost} + one network fee "
         f"{paid['network_fee']} = {total} {asset}"
     )
-    if Decimal(paid["fee_credit"]):
+    credit = Decimal(paid["fee_credit"])
+    if credit:
         print(
             "   Credit from an earlier payment, which cost less than estimated, "
             f"lowered this fee by {paid['fee_credit']}"
         )
     each_fee = Decimal(paid["network_fee"]) / len(together)
-    print(f"   Network fee for each answer: {each_fee:f} {asset}")
+    after_credit = ", after that credit" if credit else ""
+    print(f"   Network fee for each answer{after_credit}: {each_fee:f} {asset}")
     return paid
 
 
