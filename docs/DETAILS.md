@@ -49,7 +49,7 @@ Reason: error 3245 (recipient not allowed)
 - **`.venv` is broken,** for example after an upgrade of Python. The next run makes it again. If `.venv` is a link or a file, `demo.py` stops and asks you to remove it.
 - **"A gateway is already running in this folder".** Only one start at a time works in a folder.
 - **"Something is already running at http://localhost:8000".** Another program has the port. `demo.py` looks before it installs anything or creates accounts, in every mode that starts a gateway, and again just before the start. Stop that program, or choose another `PORT` in `.env`.
-- **An answer is refused with 503 `price_unavailable`.** The gateway's log names the feed and the reason, in a line that starts with "No price to charge with:". The question is never logged.
+- **An answer in XLM or EURC is refused with 503 `price_unavailable`.** The gateway's log has the reason, in a line that starts with "No price to charge with:". The question is never logged.
 - **You update from a version before commit `bc6a71e`.** Stop the old gateway first. On Linux and macOS, also run `chmod 700 data` once.
 - **A step on the page is "not confirmed".** It may still go through. Wait three minutes and look at the numbers before you try again.
 

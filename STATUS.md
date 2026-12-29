@@ -208,4 +208,4 @@ With Claude Haiku 5.5 and Circle's testnet USDC at 22:35 UTC, on Circle's token 
 2. Test Varial with Circle's testnet USDC (FR-4d): [WALLET_TEST.md](WALLET_TEST.md). The code follows the types in `@stellar/varial-sdk` 7.0.0.
 3. If we get an OpenAI key, add it to `.env`, run `python3 demo.py --serve`, and ask `gpt-6-luna` one short question (FR-2c, FR-5b). Whether that model accepts the answer limit with reasoning off is still unconfirmed.
 4. The founders do the steps that only they can do, in the order of [SUBMISSION.md](SUBMISSION.md#what-the-founders-do-by-hand): among them a real model through Layers 2 and 3, and the comparison of the feed's prices with a public price site (FR-19c).
-5. Merge `final-docs` and `final-fixes` into `main` when the lead has checked them, and decide whether to update the XLM price in `config/prices.json`.
+5. Merge the branch `pitch` (documents only) into `main` when the lead has checked it, and decide whether to update the XLM price in `config/prices.json`. `final-docs` and `final-fixes` are merged.
