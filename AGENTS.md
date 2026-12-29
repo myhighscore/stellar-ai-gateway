@@ -10,6 +10,7 @@ You need Python 3.11 or later, Node.js 22.12 or later and an internet connection
 |---|---|
 | `python3 demo.py` | The first run installs everything, creates testnet accounts and writes `.env`. Every run starts the gateway and a simulated customer who pays from an allowance |
 | `python3 demo.py --smart-account` | The same, paid from a smart account |
+| `python3 demo.py --shared-payment` | The first, with five answers in one payment |
 | `python3 demo.py --serve` | The gateway and the page at <http://localhost:8000>, without the customer. Add `--smart-account` for the page with a passkey |
 | `python3 demo.py --test` | The 443 automated tests, in about 30 seconds on Linux and about two minutes on Windows. They need no network after the first run |
 
@@ -33,6 +34,7 @@ You need Python 3.11 or later, Node.js 22.12 or later and an internet connection
 - `gateway/payments/` has one class for each layer. Both follow the interface in `base.py` and send a payment again while testnet is busy. The payment that the tests use in memory is `tests/fake_payment.py`. `gateway/sending.py` does the same for every transaction that does not pay for an answer.
 - `web/src/` is the page. `web/src/permission/` has one file for each layer.
 - `requirements.in` names the six direct Python packages and their versions. `requirements.txt` is compiled from it, and its first lines give the command.
+- `examples/` has two programs that call the gateway with OpenAI's library: `chat.py` asks one question, and `agent.py` asks until the gateway refuses.
 - `customer/` has the simulated customers. `tools/` creates the testnet accounts and checks that Stellar enforces the limits.
 - `docs/DETAILS.md` has what README.md leaves out: more commands, proofs, costs and every known limit.
 - `requirements/` says what to build and how to test it. `docs/project/DECISIONS.md` has the choices we made and why. Add yours.
