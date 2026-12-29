@@ -1,6 +1,6 @@
 # Developer requirements: pay-as-you-go AI gateway on Stellar
 
-Version 1, 26 December 2026. Companion to `REQUIREMENTS.md`; the FR and NFR numbers match. On 28 December 2026, the sections on Layers 1 and 2 were brought into line with the code, and then those on Layer 3 (4.2, 4.3, 4.5, 5.2, 5.3, 6.4, 10.2, 10.3), which is built on the branch `layer3` for the allowance only and has not been tested independently. Sections 12 and 14 stay as they were written, as the plan and the research of 26 December. Written for the two founders and for a Claude Code session with no other context.
+Version 1, 26 December 2026. Companion to `REQUIREMENTS.md`; the FR and NFR numbers match. On 28 December 2026, the sections on Layers 1 and 2 were brought into line with the code, and then those on Layer 3 (4.2, 4.3, 4.5, 5.2, 5.3, 6.4, 10.2, 10.3), which is built on the branch `layer3` for the allowance only. A tester who wrote none of the code tested it at `4952b6e` on 28 and 29 December (TEST_CASES.md, sixth round). Three decisions of the lead of 29 December are being built and are not tested (5.3, 6.4). Sections 12 and 14 stay as they were written, as the plan and the research of 26 December. Written for the two founders and for a Claude Code session with no other context.
 
 **Status labels.** *Confirmed*: read in a primary source. *Unconfirmed*: test it before relying on it. "Decision:" marks an engineering choice the founders can overrule.
 
@@ -255,8 +255,8 @@ total       = ai_cost + fee_units
 ```
 
 - Round up once for each part, never in between. In Layers 1 and 2, `asset_usd` is 1 and `xlm_usd` is `xlm_usd_fixed`.
-- Layer 3: for a dollar, `asset_usd` is still 1, and `xlm_usd` is the feed's price if it is fresh and `xlm_usd_fixed` if not. For EURC and XLM both come from the feed.
-- Layer 3: the price is fixed when the request is accepted and saved with the answer. At the charge it is read again, and for EURC and XLM `ai_cost` is worked out again from the row's tokens. If no usable price comes then, or the price table has changed since, the saved price is used.
+- Layer 3: for a dollar, `asset_usd` is still 1 and `xlm_usd` is `xlm_usd_fixed`, always, as in Layers 1 and 2: a dollar asks no feed. Decided on 29 December, 00:15 UTC, and being built. As tested at `4952b6e`, `xlm_usd` was the feed's price if it was fresh, with no comparison (H-13). For EURC and XLM both come from the feed, and every `xlm_usd` from the feed is compared with RedStone (6.4).
+- Layer 3: the price is fixed when the request is accepted and saved with the answer. At the charge it is read again, and for EURC and XLM `ai_cost` is worked out again from the row's tokens. If no usable price comes then, or the price table has changed since, the saved price is used. Decided on 29 December, 00:15 UTC, and being built: the new price is used only if `asset_usd` and `xlm_usd` are each within 5% of the saved ones, up or down. Otherwise the saved price is used.
 - After payment, convert `fee_estimate - fee_actual` to units, rounded **down**, and carry it as credit for that wallet and asset (FR-11). Unused credit carries on.
 - When `asset` is XLM, `asset_usd` equals `xlm_usd`, so the fee needs no conversion.
 
@@ -278,7 +278,7 @@ max_input  = UTF-8 bytes of all message content + 16 per message + 64
 worst_case = cost(max_input, 0 cached, max_completion_tokens) + fee(max_fee_stroops)
 allow only if min(balance, cap_remaining) >= worst_case
 ```
-For EURC and XLM, `worst_case` is multiplied by 1.05 and rounded up (6.4). For XLM, `balance` is without the reserve that the account must keep.
+For EURC and XLM, `worst_case` is multiplied by 1.05 and rounded up (6.4). The 5% is a ceiling for the charge, see the bullets above. For XLM, `balance` is without the reserve that the account must keep.
 The 16 and 64 cover hidden formatting tokens and are my estimate. *Unconfirmed*: log a warning whenever a real count exceeds `max_input`.
 
 ### 5.4 States and avoiding double charges
@@ -437,10 +437,11 @@ Interface: [SEP-40](https://github.com/stellar/stellar-protocol/blob/master/ecos
 - Reflector [updates every 5 minutes](https://github.com/reflector-network/reflector-contract). Refuse a price older than `PRICE_MAX_AGE_SECONDS` (default 900) or dated in the future by more than 60 seconds.
 - RedStone may go [12 to 24 hours](https://developers.stellar.org/docs/data/oracles/oracle-providers) between updates when prices are calm, so use a 25-hour limit for the second source only.
 - **Decision, changed in ARCHITECTURE.md section 9 and built so:** EURC is charged at the feed's own price for EURC, not as one euro. One feed then serves both assets. On 28 December that price was 1.067 dollars.
-- The second source checks XLM only. The two prices may differ by at most 2% of the lower one. RedStone's price is never charged.
+- The second source has a price for XLM only. The two prices may differ by at most 2% of the lower one. RedStone's price is never charged. Decided on 29 December, 00:15 UTC, and being built: every XLM price that is used is compared, also when it only converts the network fee of a EURC payment. As tested at `4952b6e`, only when XLM was the asset that paid. EURC's own price has a single source.
 - The age of a price is measured by this computer's clock. Prices are not cached. They are asked through a client with a 2-second limit and no second try. If the feed does not answer when the gateway starts, only the dollar is offered until the next start.
-- **Decision:** add 5% to the highest possible cost for EURC and XLM, because the price can move before the charge.
-- USDC charges use the live XLM rate for the fee when it is fresh, and the fixed rate otherwise.
+- **Decision:** add 5% to the highest possible cost for EURC and XLM, because the price can move before the charge. Decided on 29 December, 00:15 UTC, and being built: the 5% is a ceiling. At the charge the new price is used only if it is within 5% of the price fixed at acceptance. Otherwise the saved price is used, as when the feed fails. One wrong EURC price at the charge then cannot take a wallet's whole cap.
+- USDC and DUSD charges use the fixed XLM rate of `config/prices.json` for the fee, always, and ask no feed. Decided on 29 December, 00:15 UTC, and being built. Before, they used the live XLM rate when it was fresh: the tester showed that a wrong XLM price at one feed then set a dollar payment's fee unchecked (H-13), and that a slow feed cost each dollar request 2 seconds.
+- Known limits: after a start without prices, EURC and XLM stay off until the next start, and `/v1/usage?asset=XLM` then gets 400, so the gateway does not show a wallet its open XLM permission (`python3 demo.py --cancel` and the page of a gateway with prices still close it). The header `X-Payment-Asset` sent twice is read as its first value.
 - With smart accounts, each asset would need its own rule and daily limit. **Not built:** with `PAYMENT_METHOD=smart_account` only the dollar is offered, and Layer 2 has no rule per asset ([DECISIONS.md](../DECISIONS.md)).
 - *Confirmed* on testnet on 28 December (task D1): the feeds are updating, Reflector lists XLM and EURC, and RedStone lists XLM.
 

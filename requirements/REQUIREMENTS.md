@@ -1,6 +1,6 @@
 # Requirements: pay-as-you-go AI gateway on Stellar
 
-Version 1, 26 December 2026. Companion document: `DEVELOPER_REQUIREMENTS.md`, which says how each item here is met. Layers 1 and 2 are built. On 28 December 2026, the text on them was brought into line with the code. Layer 3 is built on the branch `layer3`, for the allowance only, and has not been tested independently.
+Version 1, 26 December 2026. Companion document: `DEVELOPER_REQUIREMENTS.md`, which says how each item here is met. Layers 1 and 2 are built. On 28 December 2026, the text on them was brought into line with the code. Layer 3 is built on the branch `layer3`, for the allowance only. A tester who wrote none of the code tested it at `4952b6e` on 28 and 29 December (TEST_CASES.md, sixth round). Three decisions of the lead of 29 December are being built and are not tested.
 
 **How to read this.** "Must" means the layer is not finished without it. "Should" means we try, and drop it at the cut line. "Decision:" marks a choice the engineer made that the founders did not; overrule any of them. Times are given in UTC and in Amman time (UTC+3), which we assume is the founders' time zone.
 
@@ -80,6 +80,10 @@ Layer 2 is a different way of paying, not an addition to the allowance. The user
 In Layer 3 each asset has its own permission and its own cap. A single combined budget across assets is not offered.
 
 **As built on 28 December.** EURC and XLM can be paid only from an allowance (Layer 1). With a smart account only the dollar can be used: a budget per asset is not built. FR-20: the price is fixed when the request is accepted, read again at the charge, and the earlier one is used if the feed fails then. The dollar never waits for a price. If no feed answers when the gateway starts, it offers only the dollar until the next start. In demo mode the dollar is DUSD, not USDC.
+
+**Decided by the lead on 29 December, 00:15 UTC, and being built** (not tested yet, confirmed at the merge). Dollars always use the fixed XLM price of `config/prices.json` for the network fee, as before Layer 3, and ask no feed. Every XLM price that is used is compared with RedStone (FR-21), also when it only converts the fee of a EURC payment. The 5% is a ceiling: at the charge the new price is used only if it is within 5% of the price fixed at acceptance, and otherwise the saved price is used. [DECISIONS.md](../DECISIONS.md#layer-3-three-decisions-after-the-independent-test) has the reasons.
+
+**Known limits of Layer 3.** After a start without prices, EURC and XLM stay off until the next start, and the gateway then does not show a wallet its open XLM permission (`python3 demo.py --cancel` and the page of a gateway with prices still close it). EURC has a single price source. A row in dollars shows no price on the page, although FR-19 asks for it (the API returns it). The header `X-Payment-Asset` sent twice is read as its first value. FR-19c is not done: no public price site can be opened from our machine.
 
 ## 5. Non-functional requirements
 

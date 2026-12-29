@@ -201,7 +201,7 @@ Made on 28 December 2026. "The kit" is smart-account-kit 0.11.1.
 
 ## Layer 3
 
-Made on 28 December 2026. Layer 3 is built on the branch `layer3` and has not been tested independently. The prices are Reflector's and RedStone's, not ours.
+Made on 28 December 2026. Layer 3 is built on the branch `layer3`. A tester who wrote none of the code tested it at `4952b6e` on 28 and 29 December ([TEST_CASES.md](requirements/TEST_CASES.md#11-run-log)). Three decisions of 29 December [change three rows of this table](#layer-3-three-decisions-after-the-independent-test). The prices are Reflector's and RedStone's, not ours.
 
 | Decision | Reason |
 |---|---|
@@ -209,10 +209,10 @@ Made on 28 December 2026. Layer 3 is built on the branch `layer3` and has not be
 | Layer 2 stays with the dollar. EURC and XLM can be paid only with `PAYMENT_METHOD=allowance` | The page's code for budgets removes every other rule of the gateway, so a budget in XLM would close the one in dollars. Changing that would mean repeating the tests with passkeys. DEV 6.4 asked for a rule per asset. It is not built |
 | The age of a price is measured by this computer's clock, not by the ledger's | If the server that we ask were stuck, its ledger time would stand still together with its prices, and an old price would look new. The gateway does not start with a slow clock, and a fast one only makes prices look older |
 | Prices are not cached | A read took 0.06 to 0.15 seconds |
-| RedStone checks only XLM, and only when XLM is the asset that pays | RedStone's adapter on testnet has no price for EURC. For EURC and the dollar, the XLM price converts only the network fee. RedStone's own price is never charged |
+| RedStone checks only XLM, and only when XLM is the asset that pays. **Changed on 29 December:** every XLM price that is used is compared, see below | RedStone's adapter on testnet has no price for EURC. For EURC and the dollar, the XLM price converts only the network fee. RedStone's own price is never charged |
 | The two XLM prices may differ by 2% of the lower one | FR-21 does not say 2% of what. Of the lower price is the stricter reading |
 | The price is fixed when a request is accepted and saved with the answer. At the charge it is read again, and the saved one is used if the feed fails then | Before, the price was asked only after the model had answered. A price that had turned stale by then would have lost the answer with a 503. The founders chose the earlier price for this case (ARCH 3.5), and it also holds after a restart |
-| A payment in dollars never waits for a feed. Prices are asked through a client of their own, with a limit of 2 seconds and no second try | In dollars only the small network fee needs a price, and the fixed XLM price of `config/prices.json` can take its place. A user is waiting |
+| A payment in dollars never waits for a feed (**since 29 December it asks none,** see below). Prices are asked through a client of their own, with a limit of 2 seconds and no second try | In dollars only the small network fee needs a price, and the fixed XLM price of `config/prices.json` can take its place. A user is waiting |
 | If no feed answers when the gateway starts, it offers only the dollar until the next start | `OracleRates` asks Reflector at the start how to read its prices. Without that answer there is no price that is safe to charge with |
 | `FixedRates` refuses EURC and XLM | It would call every asset one dollar |
 | `/v1/usage?asset=` gives balance, cap and unpaid amount in one asset, and its records list all assets | A permission belongs to one asset. The history of a wallet is one list, and the page shows it in one table |
@@ -221,6 +221,18 @@ Made on 28 December 2026. Layer 3 is built on the branch `layer3` and has not be
 | The demo's cancel always closes both permissions, in dollars and in XLM | A permission in XLM from an earlier run can still be open. XLM's contract has one address on a network, so the cancel needs no gateway to name it |
 | On the page, the cap offered first for XLM is 1.00 | The network fee of one answer alone can be 0.1 XLM, so the 0.10 offered for the dollar would not cover one question |
 | EURC is not in the demo | Nobody gives EURC to a script. Testnet's pool for it is tiny: 0.10 EURC cost 43.8 XLM ([ba66e4c6…](https://stellar.expert/explorer/testnet/tx/ba66e4c6199f1cfde22cc9312521a83495daf69a2c362018315a87e6dee2f10d)), and each purchase makes the next one dearer. Swapping currencies is a non-goal |
+
+### Layer 3: three decisions after the independent test
+
+The lead made these on 29 December 2026, 00:15 UTC, after the sixth round of tests (tester H, at `4952b6e`). They are decided and being built by an engineer. No commit named here has them, nobody has tested them, and the lead confirms them at the merge.
+
+| Decision | Reason |
+|---|---|
+| Dollars (USDC and DUSD) always use the fixed XLM price of `config/prices.json` for the network fee, as before Layer 3, and ask no feed | The tester showed that a wrong XLM price at one feed set the fee of a dollar payment unchecked: with Reflector's price five times too high, 11,966 units were taken where about 1,175 were due (H-13). A slow feed cost each dollar request 2 seconds (H-10). And Layers 1 and 2 must behave as before Layer 3 (FR-18c) |
+| Every XLM price that is used is compared with RedStone, also when it only converts the network fee of a EURC payment | One wrong feed must not set the price of XLM. Before, the comparison ran only when XLM was the asset that paid |
+| The 5% is a ceiling. At the charge, the new price is used only if it is within 5% of the price fixed at acceptance, up or down, for the asset's price and for XLM's. Otherwise the saved price is used, as when the feed fails | EURC has one feed, and one wrong price at the charge could otherwise take up to the wallet's whole cap. The refusal text promises "up to …, with 5% added in case the price moves", which is true only with a ceiling. A debt that is collected hours later uses its saved price if the market moved more |
+
+What stays as it is: EURC has a single price source, Reflector. RedStone's testnet adapter has no price for EURC, so nothing compares it.
 
 ## Mistakes
 
