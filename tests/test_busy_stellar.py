@@ -157,7 +157,7 @@ def test_ctrl_c_ends_a_program_without_a_traceback():
 
 def test_a_mistyped_secret_key_is_never_shown():
     mistyped = Keypair.random().secret[:-1]
-    with pytest.raises(SystemExit, match="secret key in .env is missing or not valid") as end:
-        with plain_errors():
-            Keypair.from_secret(mistyped)
+    refused = pytest.raises(SystemExit, match="secret key in .env is missing or not valid")
+    with refused as end, plain_errors():
+        Keypair.from_secret(mistyped)
     assert mistyped not in "".join(traceback.format_exception(end.value))

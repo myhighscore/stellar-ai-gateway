@@ -21,6 +21,7 @@ from tests.conftest import ASSET
 
 PRICE = ModelPrice("demo", Decimal("0.10"), Decimal("0.01"), Decimal("0.50"))
 RATE = Rate(asset_usd=Decimal(1), xlm_usd=Decimal("0.118"), published_at=None)
+USAGE = Usage(500, 0, 300)
 
 
 @pytest.mark.parametrize(
@@ -66,7 +67,7 @@ def test_fee_credit(charged, actual, expected):
     assert fee_credit_units(charged, actual, RATE) == expected
 
 
-def answer_with(gateway, wallet, usage=Usage(500, 0, 300)):
+def answer_with(gateway, wallet, usage=USAGE):
     """Bill one answer directly, without the HTTP layer."""
     user = wallet.public_key
     messages = [{"role": "user", "content": "x" * 500}]

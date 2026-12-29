@@ -197,7 +197,7 @@ def run_demo(gateway: str, keep_grant: bool) -> None:
 def run_check(option: str) -> None:
     """Run it as a separate program: it signs with the gateway's key, which this one never has."""
     prover = [sys.executable, "-m", "tools.prove_smart_account", option]
-    if subprocess.run(prover, cwd=ROOT).returncode != 0:
+    if subprocess.run(prover, cwd=ROOT, check=False).returncode != 0:
         raise SystemExit("This check failed. The reason is above.")
 
 

@@ -115,7 +115,7 @@ class FakeRpc:
 
     def get_transaction(self, transaction_hash):
         self._require_reachable()
-        clock = dict(latest_ledger_close_time=self.now, oldest_ledger_close_time=self.oldest)
+        clock = {"latest_ledger_close_time": self.now, "oldest_ledger_close_time": self.oldest}
         if transaction_hash not in self.results:
             return SimpleNamespace(status=GetTransactionStatus.NOT_FOUND, **clock)
         succeeded = self.results[transaction_hash]

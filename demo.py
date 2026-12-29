@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """The one command: set everything up, start the gateway, and show a paid answer.
 
     python3 demo.py                    full demonstration, then keep serving the page
@@ -207,7 +206,8 @@ def environment_works() -> bool:
         "not importlib.metadata.distribution('pip').read_text('INSTALLER'))"
     )
     try:
-        return subprocess.run([PYTHON, "-c", check], capture_output=True).returncode == 0
+        found = subprocess.run([PYTHON, "-c", check], capture_output=True, check=False)
+        return found.returncode == 0  # without check: the exit code is the answer
     except OSError:
         return False  # there is no Python in it either
 
@@ -249,7 +249,9 @@ def require_node() -> str:
     node, npm = shutil.which("node"), shutil.which("npm")
     if not node or not npm:
         sys.exit(f"Node.js was not found. {how_to_fix}")
-    version = subprocess.run([node, "--version"], capture_output=True, text=True).stdout.strip()
+    # Without check: a Node that cannot say its version gets the sentence for one that is too old.
+    answer = subprocess.run([node, "--version"], capture_output=True, text=True, check=False)
+    version = answer.stdout.strip()
     if tuple(int(part) for part in re.findall(r"\d+", version)[:2]) < MINIMUM_NODE:
         sys.exit(f"Node.js {version} is too old. {how_to_fix}")
     return npm

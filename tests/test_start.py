@@ -75,7 +75,9 @@ def project(tmp_path):
 
 def run_in(project, *command):
     command = [sys.executable, *command]
-    return subprocess.run(command, cwd=project, capture_output=True, text=True, timeout=60)
+    return subprocess.run(  # without check: the tests look at the exit code themselves
+        command, cwd=project, capture_output=True, text=True, timeout=60, check=False
+    )
 
 
 ALL_INSTALLED = "import demo; demo.install_python_packages = lambda: None; demo.main()"
