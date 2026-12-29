@@ -105,6 +105,8 @@ In PowerShell on Windows: `$env:GATEWAY_TOKEN="your-gateway-token"; .venv\Script
 
 [examples/chat.py](../examples/chat.py) is ordinary code for OpenAI's Python library. Only the address and the key differ.
 
+[examples/agent.py](../examples/agent.py) is an agent with a limit that it cannot pass: it holds only the gateway token, and its limit is the permission that the wallet gave on Stellar. Run it in the same way, with `examples/agent.py` in place of `examples/chat.py`. It asks `demo-model` one short question after another until the gateway refuses with 402, because the permission no longer covers a request, or until it has asked 20. Then it prints how many answers it got, what `/v1/usage` says was paid for them so far (the payment for the newest answer can still be on its way), what is left of the permission, and the gateway's sentence. The release manager read the file and did not run it.
+
 **Limits of the API.** They are constants in the code:
 
 | Limit | Where |

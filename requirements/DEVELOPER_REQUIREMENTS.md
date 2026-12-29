@@ -745,7 +745,7 @@ customer/  simulated.py  smart_account.py    the demo customers; never imported 
 tools/     testnet.py  prove.py  prove_smart_account.py
 web/       index.html  package.json  package-lock.json  src/
   src/permission/   allowance.js  smartAccount.js    one for each payment method
-examples/  chat.py
+examples/  chat.py  agent.py
 tests/     fake_payment.py is `FakePayment`; browser/ drives the page in Chrome
 ```
 

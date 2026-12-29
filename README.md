@@ -17,7 +17,7 @@ One address for several AI models, each answer paid from your own Stellar accoun
 - **A smart account that pays by the token, after the answer.** The gateway is a limited signer on OpenZeppelin's smart account ([`smart_account.py`](gateway/payments/smart_account.py)). Stellar itself enforces a daily budget and one recipient: it refused a payment [above the budget](https://stellar.expert/explorer/testnet/tx/5f795214fd423206bebf0ace13a9372157744016320276b5e1a110519c58cee5) and one [to another address](https://stellar.expert/explorer/testnet/tx/78bf961be1e9ddb5307050a221667c5f8ee7b5793aa95deba917a30561af01f5). Each answer is billed after it arrives, by its tokens ([payment](https://stellar.expert/explorer/testnet/tx/e87fbf2217f2ad0cefcb777296970e33c8bffd6535e5e5c4770f78e2830bca4d), [`gateway/chat.py`](gateway/chat.py)), with no deposit, only a small [fee credit](#what-is-unfinished-mocked-or-untested).
 - **How that differs.** [x402 on Stellar](https://developers.stellar.org/docs/build/agentic-payments/x402) pays a fixed price before the answer; here the price is known only after it. x402 and [MPP](https://developers.stellar.org/docs/build/agentic-payments/mpp/charge-guide) are open protocols, which ours is not: [comparison and sources](docs/DETAILS.md#other-ways-to-pay).
 - **The prices of XLM and EURC read from price feeds on Stellar at the charge** ([`gateway/rates.py`](gateway/rates.py), [payment in XLM](https://stellar.expert/explorer/testnet/tx/4cd101280c14f5d3af3c554d82e58d5c450a4740d4118b59a1e4e69e072c57d9)).
-- **OpenAI's API for plain text questions,** so existing code changes only the address and the key ([`examples/chat.py`](examples/chat.py)). `temperature`, `stream`, tools and images are refused, and an answer is at most 1,024 tokens.
+- **OpenAI's API for plain text questions,** so existing code changes only the address and the key: [`examples/chat.py`](examples/chat.py) asks one question, and [`examples/agent.py`](examples/agent.py) asks until the gateway refuses ([how](docs/DETAILS.md#use-it-from-your-code)). `temperature`, `stream`, tools and images are refused, and an answer is at most 1,024 tokens.
 
 ## How to run
 
@@ -50,7 +50,7 @@ On Windows, write `py` in place of `python3`. The first run takes one to three m
 | `OPENAI_API_KEY` | Optional, adds `gpt-6-luna` |
 | `ANTHROPIC_API_KEY` | Optional, adds `claude-haiku-5-5` |
 
-[All settings](docs/DETAILS.md#settings), and [how to call it from your code](docs/DETAILS.md#use-it-from-your-code).
+[All settings](docs/DETAILS.md#settings).
 
 **Limits.** One request of a wallet is answered at a time, and up to three wait. The gateway sends one payment at a time for all users, about one every five to ten seconds.
 
@@ -108,7 +108,7 @@ A new smart account's first payment costs about 0.09 XLM whatever it carries. So
 **Not tested or not built**
 - **A real passkey and the Varial wallet.** The page's checks used Chrome's virtual authenticator.
 - **The OpenAI adapter against the real service.** Claude Haiku 5.5 answered three questions, in Layer 1.
-- **Layer 3 with a smart account:** it works with the allowance only. EURC has one price source, nobody compared the feed with a public price site, and no independent tester paid in EURC after Layer 3's last repair.
+- **Layer 3 with a smart account:** allowance only. EURC has one price source, nobody compared the feed with a public price site, and no independent tester paid in EURC after Layer 3's last repair.
 - **One payment for several answers** in EURC, with a real model or with a real passkey. Its last repair, to the demonstration, was run by us and by no independent tester.
 - **Windows and macOS:** only the automated tests run there, on GitHub [for every push](.github/workflows/tests.yml). No demo, page or testnet on macOS; on Windows only Layer 1, on 27 December.
 
