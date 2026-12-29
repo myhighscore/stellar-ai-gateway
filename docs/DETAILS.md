@@ -17,7 +17,7 @@ The first run took one to three minutes on our computers. It installs packages i
 7. Cancels both permissions, the one in DUSD and the one in XLM, directly on Stellar.
 8. Asks again and is refused.
 
-It prints a link for each permission, payment and cancellation. If the gateway had no recent price for XLM when it started, step 5 says that the payment in XLM is left out. If the price is refused at step 6, the demo prints the refusal. In both cases it goes on to step 7. If step 5 gave no permission in XLM, step 7 says that it cancelled the one in DUSD, and any in XLM that an earlier run left open. On 28 December 2026, 23:28 UTC, step 6 paid 0.0025862 XLM: [19b051b8…](https://stellar.expert/explorer/testnet/tx/19b051b8172aa6f66d4b5648e4a1f2e97a3e2d82ba702ecc27eef4719f9ba49a).
+It prints a link for each permission, payment and cancellation. If the gateway offers no payment in XLM, step 5 says so: "5. Left out the payment in XLM (steps 5 and 6): the gateway offers no payment in XLM now." If the price is refused at step 6, the demo prints the refusal. In both cases it goes on to step 7. If step 5 gave no permission in XLM, step 7 says that it cancelled the one in DUSD, and any in XLM that an earlier run left open. On 28 December 2026, 23:28 UTC, step 6 paid 0.0025862 XLM: [19b051b8…](https://stellar.expert/explorer/testnet/tx/19b051b8172aa6f66d4b5648e4a1f2e97a3e2d82ba702ecc27eef4719f9ba49a).
 
 With `--smart-account` there is no step in XLM: a smart account pays in dollars only.
 

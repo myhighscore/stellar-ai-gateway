@@ -193,10 +193,10 @@ Same shape as OpenAI's: `{"error": {"message": "...", "type": "...", "code": "..
 | 400 | `invalid_request`, `unsupported_parameter`, `model_not_found` | Bad input |
 | 401 | `invalid_token` | Missing, wrong or expired token |
 | 402 | `insufficient_permission` | Cap missing, expired, cancelled or too small; the message gives the cap and the highest possible cost |
-| 402 | `insufficient_balance` | The balance of the paying account is too small; the message names that account by its first and last four characters |
-| 402 | `unpaid_balance` | An earlier answer is unpaid and could not be collected; the message gives the AI cost and the highest network fee |
+| 402 | `insufficient_balance` | The balance of the paying account is too small; the message names that account by its first and last four characters. For EURC it ends: "Add EURC to this account, which first needs a trustline for EURC if it has none." |
+| 402 | `unpaid_balance` | An earlier answer is unpaid and could not be collected; the message gives the AI cost and the highest network fee, each with its unit: "0.0017272 XLM plus a network fee of up to 0.1000000 XLM" |
 | 413 | `request_too_large` | Body over 16 KB |
-| 429 | `previous_charge_pending` | An earlier request of this wallet is still being answered, its charge has not settled after a 15-second wait, or three requests of this wallet are waiting already; `Retry-After: 5`. The message names no payment, because a wallet that never paid gets it too while its first answer is being written |
+| 429 | `previous_charge_pending` | An earlier request of this wallet is still being answered, its charge has not settled after a 15-second wait, or three requests of this wallet are waiting already; `Retry-After: 5`. The message is "An earlier request of this wallet is still being answered or paid. Wait a few seconds and try again.": it names no payment of its own, because a wallet that never paid gets it too while its first answer is being written |
 | 502 | `provider_error` | The model call failed, the answer is not JSON, or it is JSON with holes (no token counts, a choice without a message, `content` null); a `failed` row, and nothing is charged |
 | 503 | `stellar_unavailable` | Balance or cap cannot be read; no model is called |
 | 503 | `price_unavailable` | Layer 3: the price of EURC or XLM is missing, too old, from the future, or the two XLM prices disagree; no model is called, and the message says that the dollar can still pay |
