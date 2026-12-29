@@ -115,6 +115,8 @@ With the demonstration's permission of 0.10 DUSD it is not refused: it stops by 
 
 The engineer ran it on testnet on 29 December 2026, against a copy of the gateway on another port, on Linux only. With the permission of 0.10 DUSD it got 20 answers and stopped by itself with 0.0980353 DUSD of the permission left. With a permission of 0.0125 DUSD ([approve](https://stellar.expert/explorer/testnet/tx/3f8d379b2b473a93fc5adc7f84127a00acfb3fe9f8342e03c1470964e3c7b2c4)) it got 4 answers, paid 0.0005312 DUSD and was refused with: "Your remaining cap is 0.0119688 and this request could cost up to 0.0120657 DUSD, of which 0.0118000 is the network fee. Grant a higher cap. A shorter answer lowers only the rest." This is the engineer's result. The release manager did not run the file; it read the approve from Stellar's RPC server: it succeeded at 03:54:41 UTC and gives 125000 units, which is 0.0125 DUSD.
 
+How many answers a small permission gives depends on the wallet's fee credit, because a credit lowers what a payment takes ([what a request costs](#what-a-request-costs)): in the second outside review of 29 December a wallet with no credit got 2 answers from a permission of 0.0125 DUSD, against the 4 of the engineer's run (the lead's report of that review). Both examples use port 8000, as written in each file, so with another `PORT` change it in both. For a wrong token `examples/chat.py` shows Python's own error, a traceback from OpenAI's library, and no sentence of ours.
+
 **Limits of the API.** They are constants in the code:
 
 | Limit | Where |
@@ -361,6 +363,9 @@ How to read it:
 - **The receiving account's key is on the same computer as the gateway**, in `data/receiver.json`. The gateway never opens it, but someone who takes over the computer could. In real use, it must be kept elsewhere.
 - **The gateway sends one payment at a time, for all users together:** roughly one every five to ten seconds. Stellar numbers the transactions of the gateway's account in order, so they cannot overtake each other ([ARCHITECTURE.md, section 9](../requirements/ARCHITECTURE.md#9-design-decisions)). A wallet's next request waits for its own payment ([limits of the API](#use-it-from-your-code)), so with many users at once each waits longer, and a request that has waited 15 seconds is refused.
 - **It is for one computer, not for the open internet.** There are no rate limits, and only one gateway runs in a folder.
+- **The sign-in message names no site.** It holds the address, the network, a random number and an expiry, so a wallet cannot tell which site asks: it is for local use.
+- **`/auth/challenge` and `/demo/fund` have no rate limit.** The limit of `/demo/fund` is per address: a new address is funded again, and an address that holds just under 5 DUSD gets 5 more, so it can hold just under 10 DUSD.
+- **The page still shows "Get 5 test dollars" to a wallet that holds 5 DUSD.** A press then shows the refusal's sentence.
 - **The gateway is one process.** It keeps a lock and the places for waiting requests of each wallet in memory and never removes them, so both tables grow with every new wallet until the next start.
 - **Without an AI key only `demo-model` answers,** and its text is simulated. A real model needs [your own key](#switch-to-real-models-and-circles-usdc).
 - **`stream` set to true, `temperature` and tools are refused** with 400, like every field outside the [limits of the API](#use-it-from-your-code).

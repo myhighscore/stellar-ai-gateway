@@ -319,6 +319,12 @@ The review ran on 29 December 2026, 04:14 to 04:30 UTC, at `dc7e8d3`. What it ra
 
 - **Refuse the `X-Payment-Asset` header until Layer 3.** Layer 1 ignores it, so a user who sends `XLM` is still charged in the default asset. Built with Layer 3: an asset that is not offered gets 400.
 - **Pay for several answers in one payment.** Built on 29 December 2026, switched off by default: see [above](#one-payment-for-several-answers).
-- **A limit on `/demo/fund` and on sign-in attempts.** Needed before the gateway is reachable from outside this computer.
+- **A limit on `/demo/fund`.** Built on 29 December 2026 (`ff6bc88`), per address: an address that holds 5 DUSD or more gets no more test money. A limit on sign-in attempts is not built: see the rate limits below.
 - **Show when the permission expires on the page.** It needs a direct read of the contract's stored data.
 - **A command that lists wallets stuck because of the seven-day rule above.**
+- **Several sending accounts, so that payments need not go one at a time.** Today one account sends every payment, in order ([ARCHITECTURE.md, section 9](../../requirements/ARCHITECTURE.md#9-design-decisions)). Named by the second outside review of `main` on 29 December 2026, like the five below.
+- **Reserve the simulated fee in the cover check, not the highest fee.** Today the check reserves 0.1 XLM, so about 0.012 DUSD of a limit stays unused.
+- **A sign-in message that names the site.** Today it names the address and the network, which is enough for local use only.
+- **Rate limits on the open addresses,** `/auth/challenge` and `/demo/fund`, and on sign-in attempts. Needed before the gateway is reachable from outside this computer.
+- **The same charge offered as an x402 or MPP endpoint.** Today only our own API takes it ([other ways to pay](../DETAILS.md#other-ways-to-pay)).
+- **Streaming, with the billing after the last piece.** Today `stream` set to true is refused with 400.

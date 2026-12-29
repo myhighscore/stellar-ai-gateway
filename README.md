@@ -21,7 +21,7 @@ One address for several AI models, each answer paid from your own Stellar accoun
 
 ## How to run
 
-**You need** Python 3.11 or later, Node.js 22.12 or later, Git and internet access. Debian and Ubuntu also need `python3-venv`. No wallet, AI key or account.
+**You need** Python 3.11 or later, Node.js 22.12 or later, Git and internet. Debian and Ubuntu need `python3-venv`. No wallet, AI key or account.
 
 ```
 git clone https://github.com/yazanmuhsen/stellar-ai-gateway.git
@@ -31,12 +31,12 @@ python3 demo.py
 
 | Command | What it shows |
 |---|---|
-| `python3 demo.py` | An allowance, paid in dollars and in XLM |
+| `python3 demo.py` | An allowance, paid in dollars and XLM |
 | `python3 demo.py --smart-account` | A smart account with a daily budget |
 | `python3 demo.py --shared-payment` | Five answers in one payment |
 | `python3 demo.py --test` | The 456 automated tests |
 
-On Windows, write `py` in place of `python3`. The first run takes one to three minutes. In the first command a simulated customer signs in, sets a limit, asks two questions, pays for a third in XLM, cancels and is refused. The page stays at <http://localhost:8000> until Ctrl+C. Stop one demo before you start another.
+On Windows, write `py`, not `python3`. The first run takes one to three minutes. In the first command a simulated customer signs in, sets a limit, asks two questions, pays for a third in XLM, cancels and is refused. The page stays at <http://localhost:8000> until Ctrl+C. Stop one demo before starting another.
 
 ![The page with two paid answers](docs/page.png)
 
@@ -52,7 +52,7 @@ On Windows, write `py` in place of `python3`. The first run takes one to three m
 
 [All settings](docs/DETAILS.md#settings).
 
-**Limits.** A wallet gets one answer at a time, and up to three requests wait. The gateway sends one payment at a time for all users, about every five to ten seconds.
+**Limits.** A wallet gets one answer at a time; three more wait. The gateway sends one payment at a time for everyone, about every five to ten seconds, so with several wallets a request can wait 15 seconds, then get 429 `previous_charge_pending`.
 
 ## What each layer does
 
@@ -92,13 +92,13 @@ On Windows, write `py` in place of `python3`. The first run takes one to three m
 | Layer 2, new account | 1,191,543 ([first](https://stellar.expert/explorer/testnet/tx/d0ab786a160f226b724b6b4400431ed6cafe46f71f55359ceabd0d132f854af7)) | 896,945 ([a135c7f8…](https://stellar.expert/explorer/testnet/tx/a135c7f84c32cdb22d760e37f5219ff4913f36c26e0fbb838ee259ab228f925c)) | 0.0144548 | 0.0119127 |
 | Layer 2, account used before | 369,091 ([first](https://stellar.expert/explorer/testnet/tx/16b97d7f79e86f3fa23bc552302c4737f82fdb5290a33b04f158193a23bbd8f1)) | 73,591 ([f19c6544…](https://stellar.expert/explorer/testnet/tx/f19c6544d37726bffbd89a32b8da39cac437faebed1660affab839506d049912)) | 0.0044686 | 0.0001127 |
 
-A new smart account's first payment costs about 0.09 XLM whatever it carries. So one payment for five saves 25% of the network fee there, and four fifths otherwise. In the last cell an earlier fee credit covered the fee. The default is one payment per answer (`ANSWERS_PER_PAYMENT=1`). [Arithmetic](docs/DETAILS.md#what-a-request-costs).
+A new smart account's first payment costs about 0.09 XLM whatever it carries. So one payment for five saves 25% of the network fee there, and four fifths otherwise. In the last cell an earlier credit covered the fee. The default is one payment per answer (`ANSWERS_PER_PAYMENT=1`). [Arithmetic](docs/DETAILS.md#what-a-request-costs).
 
 - **We charge the highest possible fee, up to 0.1 XLM, and credit the difference to your next charge.** If you leave, you lose that credit: 0.0012 test dollars after a first Layer 2 payment. So "no deposit" is not wholly exact.
 - **The gateway adds no margin today:** [`config/prices.json`](config/prices.json) is the operator's own price table, so a service would set its margin there.
 - **You trust us** for the token counts and an honest page. In Layer 1, whoever steals the gateway's key could send what is left of each allowance anywhere.
 - **The contracts are [unaudited](https://github.com/stellar/smart-account-kit/blob/main/SECURITY.md)** in these versions.
-- **Reselling model access** needs approval by [Anthropic](https://www.anthropic.com/legal/commercial-terms?facet2=pdf), and [OpenAI](https://openai.com/policies/business-terms) forbids reselling access to an account. We have no such agreement.
+- **Reselling model access** needs approval by [Anthropic](https://www.anthropic.com/legal/commercial-terms?facet2=pdf), and [OpenAI](https://openai.com/policies/business-terms) forbids reselling access to an account. We have no agreement.
 - **One answer per wallet can stay unpaid,** and wallets are free to make. With N answers per payment it is up to N in each asset. [More](docs/DETAILS.md#one-payment-for-several-answers).
 
 **Mocked or manual**
@@ -116,6 +116,6 @@ A new smart account's first payment costs about 0.09 XLM whatever it carries. So
 ## Map
 
 - **For developers:** [docs/DETAILS.md](docs/DETAILS.md) with [every limit](docs/DETAILS.md#what-is-unfinished-mocked-or-manual), [AGENTS.md](AGENTS.md), [requirements/ARCHITECTURE.md](requirements/ARCHITECTURE.md).
-- **The record of the project:** [status and open faults](docs/project/STATUS.md#open-faults), [decisions](docs/project/DECISIONS.md), [tests](requirements/TEST_CASES.md).
+- **The project's record:** [status and open faults](docs/project/STATUS.md#open-faults), [decisions](docs/project/DECISIONS.md), [tests](requirements/TEST_CASES.md).
 
 [MIT licence](LICENSE)
