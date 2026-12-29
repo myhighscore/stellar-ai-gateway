@@ -198,6 +198,17 @@ The request goes ahead only if the balance and the cap are both at least that mu
 | Reply | The app disconnects after the record is saved | The user is still charged, because we paid for the answer |
 | Charge | Fails | See 3.3 |
 
+**With `ANSWERS_PER_PAYMENT` above 1** (FR-22; the default is 1, and then nothing here applies). The record is saved as "answered" and the answer is sent, as above, but no payment follows yet, and the wallet's lock is free again. One payment takes all "answered" records of the wallet in one asset:
+
+- when that many wait: the request that brings the last one starts the payment and keeps the lock until it ends;
+- when the oldest has waited `PAY_AFTER_SECONDS` (60): a timer looks every 5 seconds and pays under the wallet's lock;
+- when the gateway starts;
+- before a request that the cap or the balance does not cover together with what waits.
+
+The check before the model runs becomes `worst case + the AI costs of the answers that wait`, with the highest network fee counted once. What waits in EURC or XLM is counted with 5% added. If that is not covered and something waits, the gateway pays what waits first and checks the request alone.
+
+The payment is simulated once, for the sum of the AI costs. Each record keeps its own AI cost; the fee and the fee credit are written on the newest record, so the totals of the records add up to the payment.
+
 ### 3.3 A charge that fails after the answer was served
 
 The danger is charging twice. A payment may have gone through even if we never heard back. So we write down the transaction's unique hash **before** sending it, and every transaction expires after 60 seconds.
@@ -242,6 +253,8 @@ sequenceDiagram
 | Retrying | The user never returns | We lose that one answer. The wallet stays blocked |
 
 A retry is simulated first, so a payment that would be refused costs us no fee.
+
+**Several answers in one payment.** The states are the same, and the records of one payment change state together. The hash is saved on all of them in one statement before the payment is sent. Success marks all of them paid and adjusts the fee credit in one database transaction; a failure or a refused simulation marks all of them unpaid. After a crash before sending, the restart pays everything that waits with one payment per asset. After a crash after sending, it looks the one shared hash up. While a payment is sent or has failed, the wallet gets no answer in any asset until it is settled; an unpaid group is tried again as a whole by the wallet's next request or by a restart, not by the timer. For more than one answer the refusal reads "5 earlier answers wait to be paid: …", with the sum of the AI costs and the highest network fee. If the user never returns, we lose up to `ANSWERS_PER_PAYMENT` answers in each asset.
 
 ### 3.4 Cancelling
 
@@ -416,7 +429,7 @@ Request and response shapes are in DEV section 4 and stay as they are, except wh
 | `POST /auth/token` | no | Swap the signature for a token | none |
 | `POST /v1/chat/completions` | yes | Ask a model | Layer 3 adds the header `X-Payment-Asset`; without it the dollar pays. An asset that is not offered gets 400 |
 | `GET /v1/models` | no | List usable models | none |
-| `GET /v1/usage` | yes | Balance, cap, records | Layer 3 adds `?asset=XLM`; the default is unchanged. Balance, cap and unpaid amount are in that asset, and the records list every asset |
+| `GET /v1/usage` | yes | Balance, cap, records | Layer 3 adds `?asset=XLM`; the default is unchanged. Balance, cap and unpaid amount are in that asset, and the records list every asset. Since FR-22 the reply also has `waiting`: the sum of the AI costs of the answers that wait for a shared payment in that asset, or null. `unpaid` is the sum of the unpaid records in that asset |
 | `GET /config` | no | Public settings for the page | adds `receiver_address` |
 | `GET /healthz` | no | Is it running? | none |
 | `POST /demo/fund` | no | Test dollars, demo mode only | none |
@@ -537,7 +550,7 @@ Dollar values use Reflector's testnet price, 0.1158 per XLM. **The fee is often 
 | User | Stellar | To enforce the cap and honour a cancellation |
 | User | Us | To send prompts to the right model, report token counts honestly, and serve an honest page. **The chain cannot check any of these** |
 | User | OpenZeppelin, in Layer 2 | That the account and policy programs are correct. The kit is unaudited |
-| Us | The user | For the cost of one answer at a time |
+| Us | The user | For the cost of one answer at a time. With `ANSWERS_PER_PAYMENT` above 1: for that many answers in each asset |
 | Us | AI providers | For correct token counts |
 | Us | Reflector and RedStone, in Layer 3 | For correct prices |
 
@@ -573,7 +586,7 @@ Two limits to know:
 
 ## 8. Failure handling
 
-"One answer" means at most about $0.002 at list price, with our 16 KB and 1,024-token limits.
+"One answer" means at most about $0.002 at list price, with our 16 KB and 1,024-token limits. With `ANSWERS_PER_PAYMENT` above 1, read "one answer" in the last two columns as up to that many answers in each asset.
 
 | Failure | How we notice | What the user sees | User can lose | We can lose |
 |---|---|---|---|---|
@@ -613,7 +626,7 @@ You have already made these, and they are not reopened here: Python gateway, sig
 
 | Decision | Options considered | Chosen, and why |
 |---|---|---|
-| **Decision:** payments per answer | One each / combine several | **One each.** Every answer matches one transaction. Combining lowers fees but allows several unpaid answers |
+| **Decision:** payments per answer | One each / combine several | **One each.** Every answer matches one transaction. Combining lowers fees but allows several unpaid answers. **Overruled on 29 December 2026:** combining is built (FR-22, section 3.2), and one each is still the default |
 | **Decision:** Layer 2 signing | Python / a small Node helper | **Python,** which keeps one server process. Fallback in section 12 |
 | **Decision:** demo money | Circle's USDC / our own DUSD | **DUSD** for the one command, so nobody visits a faucet first |
 | **Decision:** Layer 3 | Firm / optional | **Optional,** only after Layer 2 works |
@@ -637,6 +650,8 @@ You have already made these, and they are not reopened here: Python gateway, sig
 | `demo.py` | New | Changed: Layer 2 checks | Changed: one line of its usage text |
 
 Layer 3 also changed four files that are not in this table: `gateway/settings.py` with `.env.example` (`PRICE_MAX_AGE_SECONDS`), `customer/simulated.py` (a permission and one paid answer in XLM, and the cancel closes both permissions), `tools/testnet.py` (a EURC trustline on the receiving account) and `tools/prove.py` (the proof of the cap names its asset, the dollar).
+
+**The shared payment (FR-22, 29 December)** is not a layer and has no column in the table. It changed `chat` (with `ANSWERS_PER_PAYMENT` above 1: the cover check with what waits, the payment when enough wait, the timer, and the recovery of groups), `billing` (the functions with "group" in their name, beside those for one answer, which are unchanged; `require_cover` takes the units that wait, 0 for one answer), `store` (four functions; no new table and no new column), `main` (passes the two settings on, starts and stops the timer with the server, and `/v1/usage` has `waiting` and sums `unpaid`) and `gateway/settings.py` with `.env.example` (`ANSWERS_PER_PAYMENT`, `PAY_AFTER_SECONDS`). It added `tests/test_shared_payment.py`. `providers`, `rates`, the payment interface and both payment classes are untouched. With `ANSWERS_PER_PAYMENT=1`, the default, `chat` takes the earlier path and the timer is not started.
 
 **Cutting a layer.** Layer 2 only adds files and two unused tables, so setting `PAYMENT_METHOD=allowance` gives back Layer 1. Layer 3 edits a few shared files, so it is built on its own branch and merged only when it passes. With a smart account, or when no feed answers at the start, the gateway takes the fixed-rate path and offers only the dollar.
 

@@ -47,7 +47,7 @@ Each acceptance check can be done by running the project.
 | FR-4 | Must | The user grants a USDC spending permission with a maximum amount and an expiry, from their own wallet. | After granting 0.10, the page shows 0.10 remaining, and the grant's transaction opens in a Stellar explorer. |
 | FR-5 | Must | After each answer, the gateway takes that answer's cost, calculated from the tokens the provider reports at its list price, with no markup. | For any answer, tokens multiplied by the published prices equals the recorded AI cost (rounded up to USDC's smallest unit, 0.0000001), and the amount in the linked transaction equals the recorded total. |
 | FR-6 | Must | A request is refused before any model is called if the user's balance or remaining cap could not cover its highest possible cost. | With a cap of nearly zero, the request is refused with a clear message, and no model call or payment is recorded. |
-| FR-7 | Must | If a charge fails after an answer was given, that wallet is blocked until the amount is paid. At most one answer per wallet can be unpaid. | Cancel the permission while an answer is being generated: the next request is refused and names the unpaid amount. Granting again settles it, and service resumes. |
+| FR-7 | Must | If a charge fails after an answer was given, that wallet is blocked until the amount is paid. At most one answer per wallet can be unpaid. With FR-22 switched on, at most `ANSWERS_PER_PAYMENT` answers in each asset. | Cancel the permission while an answer is being generated: the next request is refused and names the unpaid amount. Granting again settles it, and service resumes. |
 | FR-8 | Must | The user can cancel at any time without our cooperation. | Stop the gateway and cancel using the documented command. Restart: the remaining cap is zero and a new request is refused. |
 | FR-9 | Must | One page shows wallet balance, cap remaining, and usage by answer. | After a chat, the page shows the new balance, the cap remaining, and a row with model, tokens, cost, fee and transaction link. |
 | FR-10 | Must | The network fee is added to each charge and shown on its own line. | Each usage row lists AI cost, network fee (after any FR-11 credit) and total separately, and the two parts add up to the total. |
@@ -85,6 +85,16 @@ In Layer 3 each asset has its own permission and its own cap. A single combined 
 
 **Known limits of Layer 3.** After a start without prices, EURC and XLM stay off until the next start, and the gateway then does not show a wallet its open XLM permission (`python3 demo.py --cancel` and the page of a gateway with prices still close it). EURC has a single price source. A row in dollars shows no price on the page, although FR-19 asks for it (the API returns it). The header `X-Payment-Asset` sent twice is read as its first value. FR-19c is not done: no public price site can be opened from our machine.
 
+### One payment for several answers
+
+The lead decided this on 29 December 2026 ([DECISIONS.md](../DECISIONS.md#one-payment-for-several-answers)). Until then it was an argued non-goal (section 6).
+
+| ID | Priority | Requirement | Acceptance check |
+|---|---|---|---|
+| FR-22 | Should | With the setting `ANSWERS_PER_PAYMENT` above 1 (at most 20), one payment covers that many answers of a wallet in one asset, so that the network fee is paid once for all of them. Fewer answers are paid together when the oldest has waited `PAY_AFTER_SECONDS` (60; from 5 to 3600). The default is 1: one payment per answer, as before. | With 5: five answers give one transaction, and its amount is the sum of the five AI costs and one network fee. One answer alone is paid after the waiting time. With 1: nothing differs from before. |
+
+**As built on 29 December.** It works with the allowance and with the smart account, and in every asset. The answers of a wallet wait, and are paid together when `ANSWERS_PER_PAYMENT` of them wait in one asset, when the oldest has waited `PAY_AFTER_SECONDS`, when the gateway starts, or before a request that the cap or the balance does not cover together with them. Each usage row keeps its own AI cost. The rows of one payment share its transaction hash, and the network fee and the fee credit stand on the newest row. `GET /v1/usage` names what waits in the chosen asset. A wallet can then owe up to `ANSWERS_PER_PAYMENT` answers in each asset, where FR-7 said one. NFR-5 holds: the hash is saved on all rows of a payment before it is sent. Who ran which test is in TEST_CASES.md, sections 9 and 12.
+
 ## 5. Non-functional requirements
 
 | ID | Area | Requirement | How to confirm |
@@ -112,7 +122,7 @@ In Layer 3 each asset has its own permission and its own cap. A single combined 
 
 ### Out of scope, argued for
 
-- **Collecting several small charges in one payment.** The network fee is larger than the cost of a typical short answer (section 8, risk 1), so a real product would need this. **Decision:** we keep one payment per answer for now (section 11, item 1).
+- **Collecting several small charges in one payment.** The network fee is larger than the cost of a typical short answer (section 8, risk 1), so a real product would need this. The decision was to keep one payment per answer (section 11, item 1). **Lifted by the lead on 29 December 2026:** it is built as FR-22, and one payment per answer stays the default ([DECISIONS.md](../DECISIONS.md#one-payment-for-several-answers)).
 
 ## 7. Assumptions and open questions
 
@@ -132,14 +142,14 @@ In Layer 3 each asset has its own permission and its own cap. A single combined 
 
 | # | Risk | What it means | Fallback |
 |---|---|---|---|
-| 1 | **Network fees exceed the AI cost.** | An answer with 500 tokens in and 300 out costs about $0.0002 on either chosen model. Measured testnet fees were about $0.0003 for a plain transfer, $0.0006 to $0.0010 for a smart-account payment, and $0.004 to $0.006 when stored data also needed renewing. [Plain transfer](https://github.com/x402-foundation/x402/issues/3515), [smart account](https://github.com/JoseCToscano/stellar-x402-policies), at [XLM ≈ $0.118](https://coinmarketcap.com/currencies/stellar/). | Show the fee openly, and name combined payments as the next step. |
+| 1 | **Network fees exceed the AI cost.** | An answer with 500 tokens in and 300 out costs about $0.0002 on either chosen model. Measured testnet fees were about $0.0003 for a plain transfer, $0.0006 to $0.0010 for a smart-account payment, and $0.004 to $0.006 when stored data also needed renewing. [Plain transfer](https://github.com/x402-foundation/x402/issues/3515), [smart account](https://github.com/JoseCToscano/stellar-x402-policies), at [XLM ≈ $0.118](https://coinmarketcap.com/currencies/stellar/). | Show the fee openly, and name combined payments as the next step. Since 29 December they are built (FR-22), and switched off by default. |
 | 2 | **Provider terms.** [Anthropic](https://www.anthropic.com/legal/commercial-terms?facet2=pdf) bars reselling without approval; [OpenAI](https://openai.com/policies/business-terms) bars reselling access to an account. | A real business may need permission or different suppliers. | Testnet demo with no revenue, risk stated in the README, demo model by default, and no public site running on your keys. |
 | 3 | **Similar projects exist.** For example, an [x402 AI gateway on Stellar](https://github.com/mallonepay/pay-per-token-llm-gateway) also takes USDC payments. The digest says paywalls of this kind have been built many times this year. | Layer 1 alone is weak on innovation. | Make Layer 2 the priority after Layer 1. Our difference is no deposit, payment after the answer, and a budget enforced by the user's own account. |
 | 4 | **Layer 2 is new to both of you.** | It could use up the time needed for polish. | Ship Layer 1, which stays working behind the same interface. |
 | 5 | **The recipient limit is unaudited and unreleased.** Its [author says so](https://github.com/OpenZeppelin/stellar-contracts/pull/1008). | A fault in it could let a payment go elsewhere. | Not needed: it works with the deployed smart account. The README says that it is unaudited. |
 | 6 | **Test funds are hard to get.** Circle's [faucet](https://faucet.circle.com/) is a manual website. | A fresh clone could stall. | Use our own labelled test dollar in the one-command demo. |
 | 7 | **Testnet or a wallet is down on the day.** | The live demo fails. | Keep transaction links from earlier runs in the README, dated and labelled. |
-| 8 | **A user cancels before we collect.** | We lose the cost of one answer. | Accepted by you. FR-6 and FR-7 limit it to one answer per wallet. |
+| 8 | **A user cancels before we collect.** | We lose the cost of one answer. | Accepted by you. FR-6 and FR-7 limit it to one answer per wallet, or with FR-22 switched on to `ANSWERS_PER_PAYMENT` answers per wallet and asset. |
 
 ### Cut lines
 
@@ -182,7 +192,7 @@ Wording for the README, to be trimmed to match what ships:
 
 The documents already follow these choices. If you say nothing, they stand.
 
-1. **Decision: one Stellar payment per answer.** Reason: it is what you asked for, it is the simplest to build, and each answer can be matched to its own transaction. Cost: the network fee is larger than the AI cost of a short answer (risk 1). Alternative: combine small charges into one payment, which lowers fees but lets several answers go unpaid at once and adds billing code.
+1. **Decision: one Stellar payment per answer.** Reason: it is what you asked for, it is the simplest to build, and each answer can be matched to its own transaction. Cost: the network fee is larger than the AI cost of a short answer (risk 1). Alternative: combine small charges into one payment, which lowers fees but lets several answers go unpaid at once and adds billing code. **Overruled on 29 December 2026:** the alternative is built as FR-22. One payment per answer is still the default ([DECISIONS.md](../DECISIONS.md#one-payment-for-several-answers)).
 2. **Decision: Layer 3 is optional and starts only after Layer 2 meets its cut line.** Reason: Layer 2 is what sets us apart, and its schedule is already tight. Alternatives: drop Layer 3 now and list it as future work, or keep it as a firm goal, which needs an earlier Layer 2 cut line and raises the risk of shipping only Layer 1.
 3. **Decision: the one-command demo uses DUSD, our own test dollar.** Reason: a fresh clone then needs no website visit. We should also record real transactions with Circle's testnet USDC. Alternative: Circle's testnet USDC only, with a manual faucet step for everyone who runs the project.
 4. **Decision: the models are GPT-6 Luna, Claude Haiku 5.5 and the demo model.** Reason: two companies, low cost, three in total. Alternative: a larger model from either company, at a higher price per answer.
