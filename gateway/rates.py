@@ -81,37 +81,33 @@ class OracleRates:
         max_age_seconds: int,
         fixed_xlm_usd: Decimal,
     ):
-        """May raise PriceUnavailable, because it asks Reflector how to read its prices."""
-        self._server = server  # at the start there is time to ask a busy server again
+        """May raise PriceUnavailable, because it asks Reflector how to read its prices.
+
+        It asks `server` now, when there is time to ask a busy server again. Each price is read
+        from `quick_server`, because then a user is waiting.
+        """
+        self._quick_server = quick_server
         self._passphrase = network_passphrase
         self._max_age_seconds = max_age_seconds
         self._fixed = FixedRates(fixed_xlm_usd)
-        if self._read(REFLECTOR, "base") != ["Other", "USD"]:
+        if self._read(server, REFLECTOR, "base") != ["Other", "USD"]:
             raise PriceUnavailable("Reflector's prices are not in US dollars")
-        self._reflector_decimals = self._read(REFLECTOR, "decimals")
-        self._server = quick_server  # from now on a user is waiting
+        self._reflector_decimals = self._read(server, REFLECTOR, "decimals")
 
     def get(self, asset: str) -> Rate:
         if asset in DOLLARS:
-            return self._dollar_rate(asset)
+            # As in Layers 1 and 2: a dollar payment waits for no feed, and no feed sets its fee.
+            return self._fixed.get(asset)
         xlm = self._reflector_price("XLM")
+        self._compare_with_redstone(xlm.usd)  # also when it only converts the fee, as for EURC
         if asset == "XLM":
-            self._compare_with_redstone(xlm.usd)
             return Rate(xlm.usd, xlm.usd, xlm.published_at)
         price = self._reflector_price(asset)
         return Rate(price.usd, xlm.usd, min(price.published_at, xlm.published_at))
 
-    def _dollar_rate(self, asset: str) -> Rate:
-        """Only the small network fee needs a price here, so a missing one never stops a user."""
-        try:
-            xlm = self._reflector_price("XLM")
-        except PriceUnavailable:
-            return self._fixed.get(asset)
-        return Rate(Decimal(1), xlm.usd, xlm.published_at)
-
     def _reflector_price(self, symbol: str) -> FeedPrice:
         asset = scval.to_enum("Other", scval.to_symbol(symbol))
-        found = self._read(REFLECTOR, "lastprice", asset)
+        found = self._read(self._quick_server, REFLECTOR, "lastprice", asset)
         if found is None:
             raise PriceUnavailable(f"Reflector has no price for {symbol}")
         usd = Decimal(found["price"]) / 10**self._reflector_decimals
@@ -119,14 +115,15 @@ class OracleRates:
 
     def _compare_with_redstone(self, xlm_usd: Decimal) -> None:
         """One wrong feed must not set the price of XLM. RedStone's own price is never charged."""
-        found = self._read(REDSTONE, "read_price_data_for_feed", scval.to_string("XLM"))
+        feed = scval.to_string("XLM")
+        found = self._read(self._quick_server, REDSTONE, "read_price_data_for_feed", feed)
         usd = Decimal(found["price"]) / 10**REDSTONE_DECIMALS
         signed_at = found["package_timestamp"] // 1000  # it counts in milliseconds
         second = _usable(FeedPrice(usd, signed_at), REDSTONE_MAX_AGE_SECONDS)
         if abs(xlm_usd - second.usd) > MAX_DIFFERENCE * min(xlm_usd, second.usd):
             raise PriceUnavailable(f"XLM is {xlm_usd} at Reflector and {second.usd} at RedStone")
 
-    def _read(self, contract: str, function: str, *args: xdr.SCVal):
+    def _read(self, server: SorobanServer, contract: str, function: str, *args: xdr.SCVal):
         """Call a read-only function by simulating it. Nothing is sent and it is free."""
         transaction = (
             TransactionBuilder(Account(NULL_ACCOUNT, 0), self._passphrase)
@@ -135,7 +132,7 @@ class OracleRates:
             .build()
         )
         try:
-            simulation = self._server.simulate_transaction(transaction)
+            simulation = server.simulate_transaction(transaction)
         except SdkError as error:
             raise PriceUnavailable("Stellar did not answer") from error
         if simulation.error:

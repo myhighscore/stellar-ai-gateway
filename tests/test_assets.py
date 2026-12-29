@@ -57,7 +57,6 @@ def error_of(reply):
     [
         ("XLM", "0.1158", "0.0017272", "0.0023039"),  # A-L3-1
         ("EURC", "1.16", "0.0001725", "0.0002300"),  # A-L3-2
-        ("DUSD", "1", "0.0002000", "0.0002668"),
     ],
 )
 def test_an_answer_is_paid_in_the_asset_that_was_named(
@@ -70,6 +69,17 @@ def test_an_answer_is_paid_in_the_asset_that_was_named(
     assert Decimal(row["asset_usd"]) == Decimal(asset_usd)
     assert Decimal(row["xlm_usd"]) == Decimal("0.1158")
     assert row["rate_time"] == PUBLISHED
+
+
+def test_a_dollar_is_paid_at_the_fixed_xlm_price_also_with_live_prices(  # FR-18c
+    gateway, feeds, wallet, token
+):
+    feeds.reflector["XLM"] = ("0.5790", NOW - 200)  # H-13: must not reach a dollar payment
+    assert gateway.ask(token).status_code == 200
+    gateway.wait_for_state(wallet, "paid")
+    [row] = gateway.usage(token)["records"]
+    assert (row["asset"], row["ai_cost"], row["network_fee"]) == ("DUSD", "0.0002000", "0.0002719")
+    assert (row["asset_usd"], row["xlm_usd"], row["rate_time"]) == ("1", "0.118", None)
 
 
 def test_without_the_header_an_answer_is_paid_in_dollars(gateway, wallet, token):
@@ -94,7 +104,7 @@ def test_an_unknown_asset_is_refused(gateway, token, asset):  # FR-19f
         # 580 tokens in and 512 out cost $0.000314, and 0.1 XLM for the network. Then 5% more.
         ("XLM", 1_078_472),  # 27,116 + 1,000,000 = 1,027,116
         ("EURC", 107_662),  # 2,707 + 99,828 = 102,535
-        ("DUSD", 118_940),  # 3,140 + 115,800, and nothing more
+        ("DUSD", 121_140),  # 3,140 + 118,000 at the fixed price, and nothing more
     ],
 )
 def test_the_highest_cost_has_5_percent_more_except_in_dollars(  # A-L3-7
@@ -303,7 +313,7 @@ def test_the_maximum_age_comes_from_the_settings(gateway, start, wallet):  # FR-
 
 
 def test_a_slow_answer_about_a_price_does_not_keep_the_user_waiting(monkeypatch):
-    """With the other settings for Stellar a dollar request could wait 15 seconds and more."""
+    """With the other settings for Stellar a request in XLM could wait 15 seconds and more."""
     clients = []
     monkeypatch.setattr("gateway.main.SorobanServer", lambda url, client: clients.append(client))
     build_rates(CONTRACTS, RpcWithFeeds(), Decimal("0.118"))
