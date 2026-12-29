@@ -119,3 +119,4 @@ A new smart account's first payment costs about 0.09 XLM whatever it carries. So
 - **The project's record:** [status and open faults](docs/project/STATUS.md#open-faults), [decisions](docs/project/DECISIONS.md), [tests](requirements/TEST_CASES.md).
 
 [MIT licence](LICENSE)
+
