@@ -1,12 +1,12 @@
 # Status
 
-Written 28 December 2026. Everything is on Stellar testnet.
+Written 28 December 2026, and brought up to date on 29 December after the sixth round of tests. Everything is on Stellar testnet.
 
 | Branch | What it has, on 28 December |
 |---|---|
 | `main` | Layers 1 and 2, with the corrections to the gateway, the simulated customers, the proofs and the page, and the short README. Merged on 28 December, 23:10 UTC |
 | `small-fixes` | Corrections for four faults of the fifth round of tests, up to `bb02dc3`. Merged into `layer3`, not on `main`. Tested again by the engineer, not by a tester |
-| `layer3` | Layer 3: payment in EURC or XLM, with the allowance only. Built, with the engineers' own tests. No independent test yet. Not on `main` |
+| `layer3` | Layer 3: payment in EURC or XLM, with the allowance only. Built, and tested independently at `4952b6e` in the sixth round: 54 rows passed, 1 failed (H-13) and 1 was blocked (FR-19c). H-13 is being repaired, and three decisions of the lead of 29 December are being built. Not on `main` |
 | `layer1-verified`, `layer2-verified` | The states to go back to. They do not change |
 
 **Both layers work end to end with the demo model and DUSD, our own test dollar.** Layer 1 is the allowance. It has also worked with Claude Haiku 5.5 paid in Circle's testnet USDC. Layer 2 is the smart account with a daily budget. It has run only on Linux, and only with a software key or Chrome's simulated passkey device.
@@ -17,7 +17,13 @@ Written 28 December 2026. Everything is on Stellar testnet.
 
 ## Layer 3, on the branch `layer3`
 
-**Built, and run by its engineers only. An independent test is pending.** With `PAYMENT_METHOD=allowance`, an answer can be paid in DUSD or USDC, in EURC or in XLM: the header `X-Payment-Asset`, or **Pay in** on the page. The prices come from Reflector's feed on testnet, and XLM's is checked against RedStone's. With a smart account only the dollar can be used. [docs/DETAILS.md](docs/DETAILS.md#how-each-layer-works) says how it works.
+**Built, and tested independently at `4952b6e`. One fault is being repaired.** Tester H, an AI agent that wrote none of the code, tested it from 28 December, 23:47, to 29 December, 00:12 UTC: 56 rows, of which 54 passed, 1 failed (H-13) and 1 was blocked (FR-19c, no public price site can be opened from our computer). In XLM, DUSD and EURC every charge that the tester worked out by hand equals the row and the transfer on Stellar to the last unit, and every answer was paid once, also after a kill and with a debt. The tester's 65 transactions were looked up on Stellar's RPC server on 29 December: 63 succeeded, and 2 failed as intended in the demonstration of Layer 2 (errors 3221 and 3245).
+
+**H-13, the one failure:** a wrong XLM price at Reflector set the network fee of a dollar payment, with no comparison with RedStone. With the tester's relay making that price five times too high, 11,966 units of DUSD were taken where about 1,175 were due ([c8e010f8…](https://stellar.expert/explorer/testnet/tx/c8e010f8885ce9acf232bcefa8926a7e2bbf8d89ed3d5601ef7ef21d7dc0da33)). Being repaired by three decisions of the lead of 29 December, 00:15 UTC ([DECISIONS.md](DECISIONS.md#layer-3-three-decisions-after-the-independent-test)): dollars use the fixed XLM price again and ask no feed, every XLM price that is used is compared with RedStone, and the 5% becomes a ceiling at the charge. They are being built. Nobody has tested them, and the lead confirms them at the merge.
+
+**The commits after `4952b6e`** (ten, up to `858e592`: documents, and four sentences on the page and in the demonstration) were tested by the tester only with `python3 demo.py --test` (365 passed), the browser suites `assets` and `allowance`, and an old data folder (H-23). The suites `eurc` and `stale-price` were not run there.
+
+With `PAYMENT_METHOD=allowance`, an answer can be paid in DUSD or USDC, in EURC or in XLM: the header `X-Payment-Asset`, or **Pay in** on the page. The prices come from Reflector's feed on testnet, and XLM's is checked against RedStone's. With a smart account only the dollar can be used. [docs/DETAILS.md](docs/DETAILS.md#how-each-layer-works) says how it works.
 
 | What the engineers ran on 28 December | Transaction, read from Stellar's RPC server |
 |---|---|
@@ -29,26 +35,35 @@ Written 28 December 2026. Everything is on Stellar testnet.
 
 All nine transactions of Layer 3 in our documents succeeded on Stellar. The amounts are what Stellar recorded, and the prices are from the gateway's records.
 
-**Not tested in Layer 3:** allowing and cancelling EURC from the page, an old price for EURC on the page, a comparison of the prices with a public price site (FR-19c: our computer cannot open one), a wallet with little more XLM than it must keep on the page (FR-19e), the Varial wallet, `DEMO_MODE=false`, and whether Circle's faucet gives EURC on Stellar.
+**Not tested in Layer 3, by anyone:** the three decisions of 29 December and the repair of H-13; USDC (`DEMO_MODE=false`: every dollar was DUSD); a real AI model; EURC beyond two answers by the tester (a debt in EURC, an EURC price that is old or has moved at the charge, cancelling only EURC, allowing EURC from the page, Circle's faucet); a comparison of the prices with a public price site (FR-19c: not done, no public price site can be opened from our machine); a wallet with little more XLM than it must keep on the page (FR-19e passed through the API); the page while only the dollar is offered; a debt in XLM collected live by a gateway that started without prices (automated only); the Varial wallet; Windows and macOS.
 
-**Known limits of Layer 3:** no feed at the start means dollars only until the next start. A wallet that owes XLM is blocked if the same `data` folder is then run with a smart account. `--prove-cap` is about the dollar only. The highest cost in EURC and XLM has 5% added. EURC's price is the feed's, 1.067 dollars on 28 December, whatever a euro costs elsewhere, and testnet's feeds may differ from real prices. A rule per asset for smart accounts (DEV 6.4) is not built. The prices are Reflector's and RedStone's, not ours.
+**Known limits of Layer 3:** after a start without prices, EURC and XLM stay off until the next start, also when the feed answers again a second later. The gateway then does not show a wallet its open XLM permission: `python3 demo.py --cancel` and the page of a gateway with prices still close it. EURC has a single price source, Reflector, so nothing checks its price against a second one. A row in dollars shows no price on the page (the API returns it). The header `X-Payment-Asset` sent twice is read as its first value. FR-19c is not done. A wallet that owes XLM is blocked if the same `data` folder is then run with a smart account. `--prove-cap` is about the dollar only. The highest cost in EURC and XLM has 5% added. EURC's price is the feed's, 1.067 dollars on 28 December, whatever a euro costs elsewhere, and testnet's feeds may differ from real prices. A rule per asset for smart accounts (DEV 6.4) is not built. The prices are Reflector's and RedStone's, not ours.
 
 ## Independent check
 
-The testers were seven AI agents, not people. None of them had written the code. They tested in five rounds on 28 December, each in clones of its own, all on one cloud Linux computer. The engineers and the release manager, who wrote this file, are AI agents too ([PLAN.md](PLAN.md)). The only runs by people that we have on record are the founders' own, of Layer 1 ([VERIFICATION.md](VERIFICATION.md)). [TEST_CASES.md](requirements/TEST_CASES.md#11-run-log) has every result, with its commit.
+The testers were eight AI agents, not people. None of them had written the code. They tested in six rounds, five on 28 December and the sixth, of Layer 3, from 23:47 that day to 00:12 UTC on 29 December, each in clones of its own, all on one cloud Linux computer. The engineers and the release manager, who wrote this file, are AI agents too ([PLAN.md](PLAN.md)). The only runs by people that we have on record are the founders' own, of Layer 1 ([VERIFICATION.md](VERIFICATION.md)). [TEST_CASES.md](requirements/TEST_CASES.md#11-run-log) has every result, with its commit.
 
 | | Pass | Fail | Blocked | Cut |
 |---|---|---|---|---|
 | The 176 tests of the plan | 147 | 1 | 10 | 18 |
 | 191 more checks | 171 | 20 | 0 | 0 |
 
-This is the count on `main`. Sixteen of the 18 cut rows are Layer 3's. On `layer3`, TEST_CASES.md gives them the engineers' results in place of "Cut", and has three new rows. None of the 19 is counted as passed.
+This is the count on `main`, after five rounds. Sixteen of the 18 cut rows are Layer 3's.
 
-A test that was run again counts once, with its newest result. From the second round on, no answer was paid twice, and no payment was lost. The fifth round was run at `69a8ece`: 53 rows, 44 passed and 9 failed, and none of the nine lost or took money.
+On `layer3`, after the sixth round, TEST_CASES.md has two more planned rows and counts like this:
+
+| | Pass | Fail | Blocked | Cut |
+|---|---|---|---|---|
+| The 178 tests of the plan | 164 | 1 | 11 | 2 |
+| 215 more checks | 194 | 21 | 0 | 0 |
+
+One more check, TWO-GATEWAYS, has only its engineer's result and is in no column. The new failure is H-13, and the new blocked row is FR-19c.
+
+A test that was run again counts once, with its newest result. From the second round on, no answer was paid twice, and no payment was lost. The fifth round was run at `69a8ece`: 53 rows, 44 passed and 9 failed, and none of the nine lost or took money. The sixth round was run at `4952b6e`: 56 rows, 54 passed, 1 failed and 1 was blocked. Its failure, H-13, took too much money from the tester's own wallet, while the tester's relay gave the gateway a wrong price.
 
 ### Open faults
 
-These 21 rows are the open faults of that count. A fault that was corrected stays here until a tester has repeated it. [The list with every test](requirements/TEST_CASES.md#11-run-log) is in the run log. None of these lost or took money.
+These 21 rows are the open faults of the count on `main`. On `layer3` there are 22: the last line of the table, H-13, is the new one. A fault that was corrected stays here until a tester has repeated it. [The list with every test](requirements/TEST_CASES.md#11-run-log) is in the run log. None of the 21 lost or took money. H-13 took money, as described above.
 
 | Fault | State |
 |---|---|
@@ -62,6 +77,9 @@ These 21 rows are the open faults of that count. A fault that was corrected stay
 | The automated tests miss mistakes that a tester built into the code: 2 of 30 old ones (BREAK-OWN), and in the fifth round 9 of 12 that had been missed before (BREAK-OWN-2). The worst, by which an answer could be paid twice, is noticed since `7d6621e`. One new mistake is missed: `--prove-cap` without its wait for payments that were sent | Open. The new one: corrected in `bb02dc3` (commit `1755f32`), which is in `layer3` and not on `main`. Tested again by the engineer, not by a tester |
 | After the site's data was cleared, the page says that only the browser that made the access can remove it, in that very browser (BREAK-E10) | Open. Half corrected: the page now adds that the access ends by itself |
 | A sentence on the page can be out of date after a change in another tab or another browser, or after the gateway got a new key (BREAK-E2, BREAK-E7, BREAK-E11, BREAK-E12, BREAK-10). Each new budget starts its own 24 hours (BREAK-E9) | Known limits. [DECISIONS.md](DECISIONS.md#layer-2-the-page) has more of them |
+| Layer 3, on `layer3` only: a wrong XLM price at Reflector sets the network fee of a dollar payment, with no comparison with RedStone (H-13). Medium: it needs Reflector's price to be wrong, the money is small and comes back in part as a fee credit, and the cap limits it | Being repaired. Not corrected in any commit named here, and not tested |
+
+The tester of the sixth round also wrote ten notes about Layer 3 that no test covers. The worst: the 5% that is added to the highest cost was not a ceiling, so one wrong EURC price at the moment of a charge could take up to the wallet's whole cap (being repaired); after a start without prices, EURC and XLM stay off until the next start (known limit); and a slow feed cost each dollar request 2 seconds (being repaired). `python3 demo.py --keep-grant` prints its throwaway customer's gateway token on the terminal, also on `main` (open).
 
 The tester of the fifth round also named six smaller things that no test covers. [TEST_CASES.md](requirements/TEST_CASES.md#11-run-log) lists them under the open faults. The first two: when the gateway's own account has no XLM, the customer is told to repeat the request, which cannot help, and waits 67 to 70 seconds each time. And when the gateway could not link a budget, the page says "Nothing was charged for this request" to a user who asked nothing.
 
