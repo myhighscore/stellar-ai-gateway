@@ -225,7 +225,7 @@ Made on 28 December 2026. Layer 3 was built on the branch `layer3`, and is on `m
 
 ### Layer 3: three decisions after the independent test
 
-The lead made these on 29 December 2026, 00:15 UTC, after the sixth round of tests (tester H, at `4952b6e`). They are built: the first two in `a3eea5b`, the third in `971e26f`, and four texts in `7890e10`. The engineer tested them (382 automated tests, one answer each in DUSD and XLM on testnet, four browser suites); [STATUS.md](STATUS.md#layer-3-on-the-branch-layer3) says what was run and what was not. An independent tester repeated them at `489404d` on 29 December, 00:27 to 00:40 UTC (seventh round): 20 of 20 rows passed, H-13 among them, without a payment in EURC. The merge into `main` followed on 29 December, 01:02 UTC.
+The lead made these on 29 December 2026, 00:15 UTC, after the sixth round of tests (tester H, at `4952b6e`). They are built: the first two in `a3eea5b`, the third in `971e26f`, and four texts in `7890e10`. The engineer tested them (382 automated tests, one answer each in DUSD and XLM on testnet, four browser suites); [STATUS.md](STATUS.md#layer-3) says what was run and what was not. An independent tester repeated them at `489404d` on 29 December, 00:27 to 00:40 UTC (seventh round): 20 of 20 rows passed, H-13 among them, without a payment in EURC. The merge into `main` followed on 29 December, 01:02 UTC.
 
 | Decision | Reason |
 |---|---|
