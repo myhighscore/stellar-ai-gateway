@@ -46,9 +46,9 @@ On Windows, write `py` in place of `python3`. The first run takes one to three m
 
 | Variable | Meaning |
 |---|---|
-| `PAYMENT_METHOD` | `allowance` or `smart_account` |
-| `OPENAI_API_KEY` | Optional, adds `gpt-6-luna` |
-| `ANTHROPIC_API_KEY` | Optional, adds `claude-haiku-5-5` |
+| `PAYMENT_METHOD=allowance` | Or `smart_account` |
+| `OPENAI_API_KEY=your-openai-key` | Optional, adds `gpt-6-luna` |
+| `ANTHROPIC_API_KEY=your-anthropic-key` | Optional, adds `claude-haiku-5-5` |
 
 [All settings](docs/DETAILS.md#settings).
 
