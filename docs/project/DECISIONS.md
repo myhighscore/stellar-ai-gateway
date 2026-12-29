@@ -274,7 +274,7 @@ Tester J ran 42 rows at `9601b72` on 29 December 2026, 02:03 to 02:25 UTC: 38 pa
 |---|---|---|
 | J4.19: answers taken and never paid. With N answers per payment a wallet can take up to N answers in each asset it has a permission for without paying: N − 1 that wait, and the N-th if the payment then fails. The default takes one. Measured: 8 answers with N at 5 in two assets, none paid | Accepted and stated | It is the price of sharing a payment, and it is why the default is 1 and why the setting is the operator's risk. We recommend a small N. The tester's one try to take the N-th answer as well failed |
 | J4.17: the timer does not try a failed payment again | Accepted and stated. As with one answer per payment, a failed payment is collected before the wallet's next request and at the next start, not by the timer | A wallet that cancelled would be tried every five seconds for ever |
-| J3.5: paying what waits before a request that is not covered | Removed. Three things start a payment: N answers wait, the timer, and a start. A request that is not covered together with what waits is refused, and the refusal names what waits | That payment could never let the request through: after it the cap and the balance are lower by what waits and a fee. It took money right before a refusal |
+| J3.5: paying what waits before a request that is not covered | Kept as built, and accepted. Four things start a payment: N answers wait; the oldest has waited `PAY_AFTER_SECONDS`; the gateway starts; and a request that the cap or the balance does not cover together with what waits. For the last, the gateway pays what waits, which is owed in any case, and checks again. The row stays a Fail: weight low, no money wrong | In XLM and EURC that payment can let the request through ([below](#j35-why-the-payment-before-a-request-stays)). One rule for all assets is simpler to read than two, and the money it takes is owed |
 | J7: the default demonstration stopped at step 3 when `.env` had `ANSWERS_PER_PAYMENT` above 1 | Repaired in `167f005`: `python3 demo.py` and `python3 demo.py --smart-account` start their gateway with one answer per payment whatever `.env` says. `--shared-payment` keeps its five, and `--serve` keeps `.env` | In the words of `demo.py`: "The demonstrations without --shared-payment start the gateway with one answer per payment, whatever .env says, because they show each answer paid at once. With --serve alone, ANSWERS_PER_PAYMENT in .env decides." |
 
 Stated as limits, where a user or an operator meets them (README, [DETAILS](../DETAILS.md#one-payment-for-several-answers)):
@@ -284,10 +284,19 @@ Stated as limits, where a user or an operator meets them (README, [DETAILS](../D
 - `waiting` and `unpaid` in `/v1/usage` are AI costs without the network fee. With the default, an answer shows under `waiting` for the moment before its payment is sent.
 - The fee credit belongs to the wallet and the asset, also across smart accounts: a new smart account of the same wallet uses the credit that the old one earned.
 
-No tester has run the two repairs (J3.5 and J7), so their rows stay Fails. The engineer's commit for J3.5 was not on the branch on 29 December at 02:50 UTC: until it is, the code still pays what waits before such a request, and the documents describe the decision.
+No tester has run the repair of J7, so its row stays a Fail, as do the three accepted ones.
+
+### J3.5: why the payment before a request stays
+
+**In dollars** the second check can never pass: the payment lowers the cap and the balance by what waits plus a fee, and the first check asked only for what waits. So the request is refused right after a payment, and the refusal's sentence, true in its numbers, does not mention that payment. This is what tester J found, and it stays a Fail.
+
+**In XLM and EURC** the first check counts each waiting answer with 5% added, and the payment takes the costs without that 5%, plus one fee. So paying first lets the request through when 5% of what waits is more than the fee. The engineer ran this on testnet on 29 December at 02:40 UTC. 19 long answers waited in XLM: their AI costs were 1,310,506 units, and 1,376,037 with the 5%. The cap was 2,429,989, which is 20,862 short of the first check. The gateway paid the 19 with [29a4c6fe…](https://stellar.expert/explorer/testnet/tx/29a4c6fe376363bc01fb619a38448d14cf1394e688c574965df4fd87d1e82fc2) (1,319,538 units, fee 9,032 stroops) and answered the request: the allowance afterwards was 1,110,451 against a highest cost of 1,074,814. This is the engineer's result, and no tester has repeated it. The release manager looked the hash up on Stellar's RPC server on 29 December at 02:53 UTC: SUCCESS, 02:40:26, a `transfer_from` of 1,319,538 units, 9,032 stroops taken. The 19 answers, the cap and the answer to the request cannot be seen on the ledger.
+
+**Why it was not removed for dollars only:** one rule for all assets is simpler to read than two, and the money it takes is owed.
 
 ## Mistakes
 
+- **29 December 2026, the shared payment.** A mistake of the lead: the documents announced that the payment before a request that is not covered was removed (`491bc37`, `178e718`) before the engineer had confirmed it. The code was never changed, because the engineer found, and ran on testnet, a case in which that payment lets the request through ([above](#j35-why-the-payment-before-a-request-stays)). The documents were corrected within the hour.
 - **28 December 2026, Layer 3.** An engineer's first test purchase of EURC took about 1.2 of the 1.7 EURC in a public testnet pool, and the keys of the wallet that received it were not kept. That EURC is lost to our tests, and other people on testnet found the pool smaller. Since then: buy an exact small amount (0.05 to 0.10 EURC, with a path payment that fixes what is received), only for the test wallet, and keep its keys.
 
 ## Proposed, not built

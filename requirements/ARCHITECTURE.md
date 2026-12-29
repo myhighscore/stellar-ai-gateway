@@ -202,11 +202,12 @@ The request goes ahead only if the balance and the cap are both at least that mu
 
 - when that many wait: the request that brings the last one starts the payment and keeps the lock until it ends;
 - when the oldest has waited `PAY_AFTER_SECONDS` (60): a timer looks every 5 seconds and pays under the wallet's lock;
-- when the gateway starts.
+- when the gateway starts;
+- before a request that the cap or the balance does not cover together with what waits.
 
 The timer pays one wallet after another, about 5 seconds each. It does not try a failed payment again: that one is collected before the wallet's next request and at the next start, as with one answer per payment, because a wallet that cancelled would otherwise be tried every five seconds for ever.
 
-The check before the model runs becomes `worst case + the AI costs of the answers that wait`, with the highest network fee counted once. What waits in EURC or XLM is counted with 5% added. If that is not covered, the request is refused, and the refusal names what waits. Nothing is paid at that moment: until 29 December the gateway paid what waits first, which could never let the request through and took money right before a refusal ([DECISIONS](../docs/project/DECISIONS.md#after-the-independent-test-of-the-shared-payment)).
+The check before the model runs becomes `worst case + the AI costs of the answers that wait`, with the highest network fee counted once. What waits in EURC or XLM is counted with 5% added. If that is not covered and something waits, the gateway pays what waits first, which is owed in any case, and checks the request alone. In dollars that second check never passes, because the payment lowers the cap and the balance by what waits plus a fee: the request is refused right after a payment, and the refusal does not mention it. In EURC and XLM it passes when 5% of what waits is more than the fee, because the payment takes the costs without the 5% ([DECISIONS](../docs/project/DECISIONS.md#after-the-independent-test-of-the-shared-payment)).
 
 The payment is simulated once, for the sum of the AI costs. Each record keeps its own AI cost; the fee and the fee credit are written on the newest record, so the totals of the records add up to the payment.
 

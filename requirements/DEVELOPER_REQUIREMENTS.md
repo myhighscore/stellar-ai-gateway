@@ -291,7 +291,7 @@ waiting     = sum of ai_cost of the wallet's `answered` rows in the asset
 allow only if min(balance, cap_remaining) >= worst_case + waiting
 ```
 - `worst_case` holds the highest network fee once, because one payment takes all of it. For EURC and XLM, each `ai_cost` in `waiting` is multiplied by 1.05 and rounded up, because the payment rounds each answer up too.
-- If the check fails, refuse the request, and name what waits in the refusal. Do not pay what waits at that moment: the payment lowers the cap and the balance by `waiting` and a fee, so it can never let the request through.
+- If the check fails and something waits, pay what waits first, then check the request with `waiting` 0. In dollars the second check never passes, because the payment lowers the cap and the balance by `waiting` and a fee. In EURC and XLM it passes when the 5% in `waiting` is more than the fee, because the payment takes the costs without the 5%. One rule for all assets is kept, because it is simpler to read than two and the money it takes is owed.
 - On every row of the group: its own `ai_cost`, `fee_estimate_stroops` 0, `fee_credit` 0, `fee_units` 0 and `total = ai_cost`. On the newest row also the estimate, the credit, `fee_units = fee_gross - fee_credit` and, after the payment, `fee_actual_stroops`. So the totals of the rows add up to the payment. The fee is converted at the newest row's price, and the new credit is worked out from the newest row.
 
 ### 5.4 States and avoiding double charges
@@ -309,7 +309,7 @@ One lock covers all sends from the gateway account, because Stellar requires its
 With `ANSWERS_PER_PAYMENT` above 1 (FR-22) the states are the same, and the rows of one payment change together:
 
 1. Save each record as `answered`, as in step 1. The wallet's `answered` rows in one asset wait, and the wallet's lock is free.
-2. Pay them with one payment when `ANSWERS_PER_PAYMENT` of them wait (the request that brings the last one starts the payment and keeps the lock until it ends), when the oldest has waited `PAY_AFTER_SECONDS` (a timer looks every 5 seconds and takes the wallet's lock, one wallet after another), or on startup.
+2. Pay them with one payment when `ANSWERS_PER_PAYMENT` of them wait (the request that brings the last one starts the payment and keeps the lock until it ends), when the oldest has waited `PAY_AFTER_SECONDS` (a timer looks every 5 seconds and takes the wallet's lock, one wallet after another), on startup, or before a request that is not covered together with them (5.3).
 3. In `on_signed`, save `tx_hash`, `tx_valid_until` and state `submitted` on all rows in one statement. Only then send it.
 4. `SUCCESS` marks all rows `paid` and adjusts the fee credit in one database transaction. `FAILED`, or a refused simulation, marks all rows `unpaid`. Step 4 above holds for the one shared hash.
 5. Before each new request from a wallet, settle its payments that were sent or that failed, in every asset, or refuse the request. Rows that wait in the same asset join that payment; rows that only wait in another asset are left alone. The timer does not try an `unpaid` group again, because a wallet that cancelled would be tried every five seconds for ever. The refusal names the debt in the asked asset only.

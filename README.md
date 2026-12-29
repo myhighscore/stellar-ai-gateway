@@ -112,7 +112,7 @@ A new smart account's first payment costs about 0.09 XLM (896,945 stroops) whate
 - No real passkey or Varial wallet was tried: the page's checks used Chrome's virtual authenticator.
 - The OpenAI adapter has never run against the real service. Claude Haiku 5.5 answered three questions, in Layer 1.
 - Layer 3 works with the allowance only, and EURC has one price source.
-- One payment for several answers: an independent test at `9601b72` passed 38 of 42 rows. Two of its four faults are the limits above, and two were repaired after it: no tester has run the repairs, the page with answers that wait, or a shared payment in EURC.
+- One payment for several answers: an independent test at `9601b72` passed 38 of 42 rows. Two of its four faults are the limits above. One was repaired after it (the default demonstration, `167f005`). The fourth is accepted: before a request that your limit or balance does not cover together with what waits, the gateway pays what waits, and in dollars it refuses the request right after that payment without mentioning it ([why it stays](docs/project/DECISIONS.md#after-the-independent-test-of-the-shared-payment)). No tester has run the repair, the page with answers that wait, or a shared payment in EURC.
 - Layer 3: an independent test found one fault. A second passed its repair, without a payment in EURC. No public price site was compared with the feed (FR-19c).
 - **Windows and macOS:** only the automated tests run there, on GitHub [for every push](.github/workflows/tests.yml), with Python 3.11 and 3.13. At `78c9589`, 398 passed; on Windows 390, where 8 are skipped. No demo, page or testnet on macOS; on Windows only Layer 1, on 27 December.
 
