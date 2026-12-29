@@ -79,6 +79,10 @@ class Prover:
             for address in store.addresses_with_open_records()
             for record in store.open_records(address)
         ]
+        waiting = sum(record.state == "answered" for record in open_records)
+        if waiting:
+            # Nothing was sent for them, so there is nothing to wait for and the cap is unchanged.
+            print(f"Answers that wait to be paid together and stay owed: {waiting}. Not sent yet.")
         sent = [record for record in open_records if record.state == "submitted"]
         while any(self.is_on_its_way(record) for record in sent):
             print("Waiting for the payment of an earlier answer, which is still on its way.")

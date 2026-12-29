@@ -128,6 +128,11 @@ def test_a_first_start_uses_the_settings_in_the_example(project):
             ["--smart-account"],
             "['--payment-method', 'smart_account'] ['-m', 'customer.smart_account']",
         ),
+        (
+            ["--shared-payment"],
+            "['--answers-per-payment', '5'] ['-m', 'customer.simulated', '--shared-payment']",
+        ),
+        (["--shared-payment", "--serve"], "['--answers-per-payment', '5'] None"),
     ],
 )
 def test_each_layer_starts_its_own_gateway_and_customer(project, options, started):

@@ -3,6 +3,7 @@
     python3 demo.py                    full demonstration, then keep serving the page
     python3 demo.py --serve            only set up and serve
     python3 demo.py --keep-grant       demonstration without the cancel at the end
+    python3 demo.py --shared-payment   demonstration of one payment for five answers
     python3 demo.py --cancel           cancel the simulated customer's permissions
     python3 demo.py --prove-cap        show that Stellar refuses a payment above the cap
     python3 demo.py --prove-recipient  show that Stellar refuses a payment to another address
@@ -11,6 +12,9 @@
 
 Add --smart-account to any of them for Layer 2, where the money is in a smart account with a
 daily budget. Without it, PAYMENT_METHOD in .env decides. --prove-recipient exists only there.
+
+--shared-payment starts the gateway with five answers per payment, whatever .env says, also with
+--serve and --keep-grant. The other commands do the same with it as without it.
 
 Uses only Python's standard library, because it runs before anything is installed.
 """
@@ -42,6 +46,7 @@ MINIMUM_PYTHON = (3, 11)
 MINIMUM_NODE = (22, 12)
 START_SECONDS = 60
 STOP_SECONDS = 10
+SHARED_ANSWERS = "5"  # the questions that the customers ask for one payment
 
 
 def main() -> None:
@@ -52,6 +57,7 @@ def main() -> None:
     for name in ("cap", "recipient", "cancelled"):
         choice.add_argument(f"--prove-{name}", action="store_true")
     parser.add_argument("--smart-account", action="store_true", help="use Layer 2")
+    parser.add_argument("--shared-payment", action="store_true", help="five answers per payment")
     options = parser.parse_args()
 
     if sys.version_info < MINIMUM_PYTHON:
@@ -102,6 +108,10 @@ def main() -> None:
         sys.exit("Could not set up the testnet accounts. The reason is above.")
     gateway_options = ["--payment-method", "smart_account"] if smart_account else []
     demo = None if options.serve else ["-m", customer]
+    if options.shared_payment:
+        gateway_options += ["--answers-per-payment", SHARED_ANSWERS]
+        if demo:
+            demo.append("--shared-payment")
     if demo and options.keep_grant:
         demo.append("--keep-grant")
     if demo and not settings.demo_mode:

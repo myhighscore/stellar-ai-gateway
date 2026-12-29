@@ -15,6 +15,7 @@ from gateway.rates import OracleRates
 from tests.fake_rpc import GATEWAY_KEY, LATEST_LEDGER, NOW, PASSPHRASE, TOKEN, FakeFeeds
 from tests.test_assets import ONE_XLM, PUBLISHED, XLM_CONTRACT, make_stale
 from tests.test_cancel import TX_HASH, meta_xdr
+from tests.test_shared_payment import SharedGateway
 
 ADDRESS = "http://localhost:8000"
 DOLLAR = {"code": "DUSD", "contract": TOKEN}
@@ -159,3 +160,62 @@ def test_cancel_closes_both_permissions_without_the_gateway(demo, monkeypatch, c
 def test_a_price_is_cut_to_six_decimals_and_never_rounded_up():
     assert customer.simulated.short_price("0.11589999999999") == "0.115899"
     assert customer.simulated.short_price("0.1158") == "0.1158"
+
+
+# python3 demo.py --shared-payment
+
+
+@pytest.fixture
+def shared_demo(monkeypatch, tmp_path):
+    """The same, with the gateway that this demonstration starts: five answers per payment."""
+    monkeypatch.setattr("gateway.chat.WAIT_FOR_LAST_CHARGE_SECONDS", 0.2)
+    gateway = SharedGateway(tmp_path / "gateway.db")
+    gateway.answers_per_payment = 5
+    demo = Demo(gateway, monkeypatch, tmp_path)
+    demo.config["answers_per_payment"] = 5
+    return demo
+
+
+def test_five_answers_are_paid_by_one_payment_and_a_sixth_stays_owed(shared_demo, capsys):
+    customer.simulated.run_shared_demo(ADDRESS, keep_grant=False)
+    said = capsys.readouterr().out
+    gateway = shared_demo.gateway
+    records = gateway.store.recent_records(shared_demo.customer_address())
+    assert [record.state for record in records] == ["unpaid"] + ["paid"] * 5
+    assert list(gateway.payment.payments.values()) == [
+        sum(each.total_units for each in records[1:])
+    ]
+    assert shared_demo.approvals == [(TOKEN, 1_000_000), (TOKEN, 0), (XLM_CONTRACT, 0)]
+
+    assert "3. Asked 5 questions. The gateway pays for 5 answers at once" in said
+    assert said.count("DUSD, waits to be paid\n") == 4
+    assert said.count("DUSD, the last one: the payment is made now\n") == 1
+    assert "4. One payment took the money for 5 answers" in said
+    assert "AI cost of 5 answers 0.0010000 + one network fee 0.0002719 = 0.0012719 DUSD" in said
+    assert "   Network fee for each answer: 0.00005438 DUSD" in said
+    assert "   Measured: Stellar charged 21000 stroops for this payment" in said
+    assert "5 x 21000 = 105000 stroops: 21000 for each answer, against 4200 with this" in said
+    assert "5. Asked a sixth question. Its answer waits for the next payment" in said
+    assert (
+        "7. Asked again and was refused: An earlier answer is still unpaid: 0.0002000 DUSD" in said
+    )
+    assert "   The sixth answer stays owed: 0.0002000 DUSD and a network fee." in said
+
+
+def test_keep_grant_leaves_the_sixth_answer_to_the_timer(shared_demo, capsys):
+    customer.simulated.run_shared_demo(ADDRESS, keep_grant=True)
+    said = capsys.readouterr().out
+    assert shared_demo.approvals == [(TOKEN, 1_000_000)]
+    assert (
+        "6. Kept the permission open, as asked. The gateway pays the sixth answer when it" in said
+    )
+    assert "has waited 60 seconds" in said and "7." not in said
+    records = shared_demo.gateway.store.recent_records(shared_demo.customer_address())
+    assert [record.state for record in records] == ["answered"] + ["paid"] * 5
+
+
+def test_the_shared_demonstration_refuses_a_gateway_that_pays_each_answer(demo):
+    demo.config["answers_per_payment"] = 1
+    with pytest.raises(SystemExit, match="needs a gateway that pays for 5 answers at once"):
+        customer.simulated.run_shared_demo(ADDRESS, keep_grant=False)
+    assert demo.paid_assets() == []

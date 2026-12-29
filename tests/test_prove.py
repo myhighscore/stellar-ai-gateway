@@ -50,3 +50,17 @@ def test_the_proof_of_the_cap_waits_before_anything_else(monkeypatch, prover):
     with pytest.raises(SystemExit):
         object.__new__(prover).prove_cap()  # without the accounts that demo.py makes
     assert steps == ["waited", "looked at Stellar"]
+
+
+def test_a_proof_does_not_wait_for_answers_that_wait_and_says_how_many(
+    gateway, wallet, token, monkeypatch, tmp_path, capsys
+):
+    """Nothing was sent for them. With several answers per payment they stay "answered"."""
+    gateway.ask(token)
+    gateway.wait_for_state(wallet, "paid")
+    gateway.store.update_record(gateway.records(wallet)[0].id, state="answered")
+    prover = object.__new__(tools.prove.Prover)  # without the accounts that demo.py makes
+    monkeypatch.setattr(tools.prove, "DATA", tmp_path)
+    monkeypatch.setattr("tools.prove.time.sleep", lambda seconds: pytest.fail("it waited"))
+    prover.wait_for_sent_payments()
+    assert "Answers that wait to be paid together and stay owed: 1." in capsys.readouterr().out

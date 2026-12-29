@@ -25,6 +25,7 @@ from customer.simulated import (
     say_if_still_open,
     show_paid_answers,
     show_refusal,
+    show_shared_payment,
     sign_in,
 )
 from gateway.patient_client import PatientClient
@@ -149,7 +150,7 @@ def load_wallet() -> Keypair:
     return Keypair.from_secret(json.loads(KEY_FILE.read_text())["secret"])
 
 
-def run_demo(gateway: str, keep_grant: bool) -> None:
+def run_demo(gateway: str, keep_grant: bool, shared_payment: bool = False) -> None:
     config = requests.get(f"{gateway}/config", timeout=60).json()
     wallet = load_wallet()
     asset = config["assets"][0]["code"]
@@ -177,7 +178,10 @@ def run_demo(gateway: str, keep_grant: bool) -> None:
     post(f"{gateway}/v1/permission/link", {"account": account.address, "rule_id": rule_id}, token)
     print("5. Linked the smart account to the wallet. The gateway checked every field of the rule")
 
-    show_paid_answers(gateway, token, asset, first_step=6)
+    if shared_payment:  # steps 6 and 7 too: five answers, and one payment from the smart account
+        show_shared_payment(gateway, token, config, first_step=6)
+    else:
+        show_paid_answers(gateway, token, asset, first_step=6)
 
     if keep_grant:
         print("8. Kept the rule open, as asked. The customer's gateway token is:")
@@ -224,12 +228,14 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--cancel", action="store_true")
     parser.add_argument("--keep-grant", action="store_true")
+    parser.add_argument("--shared-payment", action="store_true")
     options = parser.parse_args()
 
     if options.cancel:
         cancel()
     else:
-        run_demo(f"http://localhost:{load_settings().port}", options.keep_grant)
+        address = f"http://localhost:{load_settings().port}"
+        run_demo(address, options.keep_grant, options.shared_payment)
 
 
 if __name__ == "__main__":

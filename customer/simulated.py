@@ -33,6 +33,14 @@ GRANT_UNITS = 1_000_000  # 0.10
 XLM_GRANT_UNITS = 5_000_000
 SEVEN_DAYS_IN_LEDGERS = 120_960  # one ledger takes about five seconds
 QUESTIONS = ["How do I pay for this answer?", "Who can stop the payments?"]
+# As many as the gateway of `demo.py --shared-payment` takes with one payment.
+SHARED_QUESTIONS = [
+    "What is a ledger?",
+    "What is a trustline?",
+    "What is a stroop?",
+    "What is an allowance?",
+    "Who pays the network fee?",
+]
 XLM_QUESTION = "Can I pay for this answer in XLM?"
 
 
@@ -121,7 +129,8 @@ def wait_until_paid(gateway: str, token: str, request_id: str) -> dict:
     )
 
 
-def run_demo(gateway: str, keep_grant: bool) -> None:
+def sign_in_and_allow(gateway: str) -> tuple[dict, Customer, str]:
+    """Steps 1 and 2 of both demonstrations. Returns the gateway's config, the customer, its token."""
     config = requests.get(f"{gateway}/config", timeout=60).json()
     # Kept so that --cancel works while the gateway is switched off.
     SAVED_CONFIG.write_text(json.dumps(config, indent=2))
@@ -134,6 +143,12 @@ def run_demo(gateway: str, keep_grant: bool) -> None:
 
     link = customer.approve(GRANT_UNITS, SEVEN_DAYS_IN_LEDGERS)
     print(f"2. Allowed the gateway to take up to 0.10 {asset} for seven days\n   {link}")
+    return config, customer, token
+
+
+def run_demo(gateway: str, keep_grant: bool) -> None:
+    config, customer, token = sign_in_and_allow(gateway)
+    asset = config["assets"][0]["code"]
 
     show_paid_answers(gateway, token, asset, first_step=3)
     allowed_xlm = show_answer_paid_in_xlm(gateway, token, customer, config)
@@ -157,6 +172,103 @@ def run_demo(gateway: str, keep_grant: bool) -> None:
     show_refusal(gateway, token, step=8)
     print("\nTo see a daily budget in the user's own smart account, stop the gateway with Ctrl+C.")
     print("Then run: python3 demo.py --smart-account")
+
+
+def run_shared_demo(gateway: str, keep_grant: bool) -> None:
+    """One payment for five answers, and what happens to an answer that waits at a cancel."""
+    config, customer, token = sign_in_and_allow(gateway)
+    asset = config["assets"][0]["code"]
+
+    payment = show_shared_payment(gateway, token, config, first_step=3)
+    show_fee_of_single_payments(payment)
+
+    reply = ask(openai_client(gateway, token), "One more?")
+    waiting = record_of(gateway, token, reply.id)
+    print("5. Asked a sixth question. Its answer waits for the next payment")
+    print(f"   AI cost {waiting['ai_cost']} {asset}, not paid yet")
+
+    if keep_grant:
+        seconds = load_settings().pay_after_seconds
+        print("6. Kept the permission open, as asked. The gateway pays the sixth answer when it")
+        print(f"   has waited {seconds} seconds. The customer's gateway token is:")
+        print(f"   {token}")
+        return
+
+    links = customer.cancel()
+    print(
+        f"6. Cancelled the permission for {asset} directly on Stellar, "
+        "and any for XLM that an earlier run left open"
+    )
+    for link in links:
+        print(f"   {link}")
+    show_refusal(gateway, token, step=7, code="unpaid_balance")
+    print(f"   The sixth answer stays owed: {waiting['ai_cost']} {asset} and a network fee.")
+    print("   The gateway takes it before the next answer, once a permission is given again.")
+
+
+def show_shared_payment(gateway: str, token: str, config: dict, first_step: int) -> dict:
+    """Two steps: five answers that wait, and the one payment for them. Returns its record.
+
+    That is the record of the newest answer, which carries the fee of the payment.
+    """
+    asset = config["assets"][0]["code"]
+    count = len(SHARED_QUESTIONS)
+    if config.get("answers_per_payment") != count:
+        raise SystemExit(
+            f"This demonstration needs a gateway that pays for {count} answers at once. "
+            "Run: python3 demo.py --shared-payment"
+        )
+    client = openai_client(gateway, token)
+    print(f"{first_step}. Asked {count} questions. The gateway pays for {count} answers at once")
+    for number, question in enumerate(SHARED_QUESTIONS, start=1):
+        reply = ask(client, question)
+        record = record_of(gateway, token, reply.id)
+        last = number == count
+        print(f"   {question} AI cost {record['ai_cost']} {asset}, ", end="")
+        print("the last one: the payment is made now" if last else "waits to be paid")
+
+    paid = wait_until_paid(gateway, token, reply.id)
+    together = [each for each in usage_of(gateway, token) if each["tx_hash"] == paid["tx_hash"]]
+    ai_cost = sum(Decimal(each["ai_cost"]) for each in together)
+    total = sum(Decimal(each["total"]) for each in together)
+    print(f"{first_step + 1}. One payment took the money for {len(together)} answers")
+    print(f"   {paid['explorer_url']}")
+    print(
+        f"   AI cost of {len(together)} answers {ai_cost} + one network fee "
+        f"{paid['network_fee']} = {total} {asset}"
+    )
+    if Decimal(paid["fee_credit"]):
+        print(
+            "   Credit from an earlier payment, which cost less than estimated, "
+            f"lowered this fee by {paid['fee_credit']}"
+        )
+    each_fee = Decimal(paid["network_fee"]) / len(together)
+    print(f"   Network fee for each answer: {each_fee:f} {asset}")
+    return paid
+
+
+def record_of(gateway: str, token: str, request_id: str) -> dict:
+    """The record of an answer that has just arrived. Its AI cost is known, its fee is not."""
+    return next(each for each in usage_of(gateway, token) if each["id"] == request_id)
+
+
+def show_fee_of_single_payments(paid: dict) -> None:
+    """Compare with a payment for each answer, and say what of that Stellar told us."""
+    count = len(SHARED_QUESTIONS)
+    charged = paid["fee_actual_stroops"]
+    print(f"   Measured: Stellar charged {charged} stroops for this payment (1 XLM = 10,000,000).")
+    print(
+        "   Worked out, not measured: a payment for one answer is the same call with a smaller\n"
+        f"   amount, so we take its fee to be the same. {count} such payments would then cost\n"
+        f"   {count} x {charged} = {count * charged} stroops: {charged} for each answer, "
+        f"against {Decimal(charged) / count:f} with this one payment."
+    )
+
+
+def usage_of(gateway: str, token: str) -> list[dict]:
+    """This wallet's latest records, newest first."""
+    headers = {"Authorization": f"Bearer {token}"}
+    return requests.get(f"{gateway}/v1/usage", headers=headers, timeout=60).json()["records"]
 
 
 def show_paid_answers(gateway: str, token: str, asset: str, first_step: int) -> None:
@@ -219,11 +331,13 @@ def short_price(price: str) -> str:
     return whole + point + decimals[:6]
 
 
-def show_refusal(gateway: str, token: str, step: int) -> None:
+def show_refusal(
+    gateway: str, token: str, step: int, code: str = "insufficient_permission"
+) -> None:
     try:
         ask(openai_client(gateway, token), "One more?")
     except openai.APIStatusError as error:
-        if error.code != "insufficient_permission":
+        if error.code != code:
             raise
         print(f"{step}. Asked again and was refused: {error.body['message']}")
     else:
@@ -248,6 +362,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--cancel", action="store_true")
     parser.add_argument("--keep-grant", action="store_true")
+    parser.add_argument("--shared-payment", action="store_true")
     options = parser.parse_args()
 
     if options.cancel:
@@ -260,7 +375,8 @@ def main() -> None:
         print("Cancelled directly on Stellar, without the gateway, in dollars and in XLM:")
         print("\n".join(links))
     else:
-        run_demo(f"http://localhost:{load_settings().port}", options.keep_grant)
+        demo = run_shared_demo if options.shared_payment else run_demo
+        demo(f"http://localhost:{load_settings().port}", options.keep_grant)
 
 
 if __name__ == "__main__":
