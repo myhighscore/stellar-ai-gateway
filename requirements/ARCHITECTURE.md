@@ -1,6 +1,6 @@
 # Architecture: pay-as-you-go AI gateway on Stellar
 
-Version 1, 26 December 2026, written before the build. Layers 1 and 2 are built. On 28 December 2026, this document was brought into line with them; Layer 3 is built on the branch `layer3`, for the allowance only, and sections 3.5, 4.2, 4.3 and 10 say what its code does. A tester who wrote none of the code tested it at `4952b6e` on 28 and 29 December (TEST_CASES.md, sixth round). Three decisions of the lead of 29 December are being built and are not tested (3.5). It follows `REQUIREMENTS.md` (the FR and NFR numbers) and `DEVELOPER_REQUIREMENTS.md` (called **DEV** below).
+Version 1, 26 December 2026, written before the build. Layers 1 and 2 are built. On 28 December 2026, this document was brought into line with them; Layer 3 is built on the branch `layer3`, for the allowance only, and sections 3.5, 4.2, 4.3 and 10 say what its code does. A tester who wrote none of the code tested it at `4952b6e` on 28 and 29 December (TEST_CASES.md, sixth round). Three decisions of the lead of 29 December are built in `a3eea5b`, `971e26f` and `7890e10` and tested by the engineer, not yet by a tester (3.5). It follows `REQUIREMENTS.md` (the FR and NFR numbers) and `DEVELOPER_REQUIREMENTS.md` (called **DEV** below).
 
 **Words used.** *Unit*: the smallest amount of an asset, 0.0000001. *Stroop*: the same thing for XLM, the coin that pays Stellar's fees. *Ledger*: one Stellar block, about 5 seconds. *Simulate*: ask a Stellar server what a transaction would do and cost, without sending it. *Passkey*: a key locked in a phone or laptop, used by fingerprint, face or PIN. *Cap*: the most the user lets us take.
 
@@ -299,23 +299,25 @@ sequenceDiagram
     M-->>G: Answer
     G-->>A: Answer
     G->>R: Price again, at charge time
-    alt Fresh, and within 5% of the earlier price
+    alt Fresh, and no more than 5% away from the saved price
       G->>P: charge(user, amount at new price, XLM)
     else Stale, missing, or more than 5% away
-      G->>P: charge(user, amount at the earlier price, XLM)
+      G->>P: charge(user, amount at the saved price, XLM)
     end
   end
 ```
+
+The rule of the second price, built in `971e26f`: At the charge the new price is used only if neither the asset's price nor the XLM price is more than 5% away from the one saved when the request was accepted; otherwise the saved price is used, as when the feed fails. 5% is counted as a part of the lower of the two prices. A debt collected later uses its saved price if the market moved more.
 
 | Step | What can go wrong | What happens |
 |---|---|---|
 | Start | No feed answers when the gateway starts | It starts with `FixedRates`, offers only the dollar until the next start, and the 400 for another asset says why |
 | Any price | The server answers slowly | Prices are asked through a client of their own, with a limit of 2 seconds and no second try. After that the price counts as missing. Only the two reads at the start use the patient client |
-| First price | Stale (older than `PRICE_MAX_AGE_SECONDS`, 900), missing, more than 60 seconds in the future, not above zero, or the two XLM prices are more than 2% of the lower one apart (RedStone's at most 25 hours old). Decided on 29 December, 00:15 UTC, and being built: every XLM price that is used is compared with RedStone, also when it only converts the network fee of a EURC payment. As tested at `4952b6e`, only when XLM was the asset that paid | Refused with 503 `price_unavailable` before the model runs. The dollar still works. Decided on 29 December, 00:15 UTC, and being built: a dollar asks no feed, and its fee always uses the fixed XLM price of `config/prices.json`, as before Layer 3. As tested at `4952b6e`, it used the feed's XLM price when that was fresh, without the comparison (H-13 in TEST_CASES.md) |
+| First price | Stale (older than `PRICE_MAX_AGE_SECONDS`, 900), missing, more than 60 seconds in the future, not above zero, or the two XLM prices are more than 2% of the lower one apart (RedStone's at most 25 hours old). Since `a3eea5b` every XLM price that is used is compared with RedStone, also when it only converts the network fee of a EURC payment. As tested at `4952b6e`, only when XLM was the asset that paid | Refused with 503 `price_unavailable` before the model runs. The dollar still works. Since `a3eea5b` a dollar asks no feed, and its fee always uses the fixed XLM price of `config/prices.json`, as before Layer 3. As tested at `4952b6e`, it used the feed's XLM price when that was fresh, without the comparison (H-13 in TEST_CASES.md) |
 | First price | Accepted | It is fixed for this request (`Cover`), and saved in the billing row together with the answer: `asset_usd`, `xlm_usd`, `rate_time` |
 | Second price | Stale or missing after the answer was served | The saved price is used and its time stays recorded, also after a restart. This is the option you chose |
-| Second price | Fresh | Decided on 29 December, 00:15 UTC, and being built: the new price is used only if it is within 5% of the price fixed at acceptance, up or down, for the asset's price and for XLM's. Then the AI cost in EURC or XLM is worked out again from the row's tokens at the new price, and the row gets the new price. Otherwise the saved price is used, as when the feed fails. A row in dollars keeps its AI cost and its fixed XLM price |
-| Charge | The price moved more than 5% between acceptance and charge | Decided on 29 December, 00:15 UTC, and being built: the charge uses the saved price. The 5% is a ceiling, so the charge stays within the highest cost that was checked before the model ran. Before this decision the new price was used whatever it was, and the charge could exceed the cap (3.3): with EURC's single feed, one wrong price could take up to the wallet's whole cap |
+| Second price | Fresh | At the charge the new price is used only if neither the asset's price nor the XLM price is more than 5% away from the one saved when the request was accepted; otherwise the saved price is used, as when the feed fails. 5% is counted as a part of the lower of the two prices. A debt collected later uses its saved price if the market moved more. Built in `971e26f`. When the new price is used, the AI cost in EURC or XLM is worked out again from the row's tokens at the new price, and the row gets the new price. A row in dollars keeps its AI cost and its fixed XLM price |
+| Charge | The price moved more than 5% between acceptance and charge | The charge uses the saved price, since `971e26f`. Before, the new price was used whatever it was, and the charge could exceed the cap (3.3): with EURC's single feed, one wrong price could take up to the wallet's whole cap. Known limit: for EURC the network fee part can be up to 10.25% above the accepted one, when XLM rises and EURC falls by 5% each ([DETAILS.md](../docs/DETAILS.md)) |
 
 ## 4. Interfaces
 
