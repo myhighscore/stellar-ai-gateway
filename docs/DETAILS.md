@@ -130,9 +130,9 @@ In PowerShell on Windows: `$env:GATEWAY_TOKEN="your-gateway-token"; .venv\Script
 
 The dollar asks no feed. Its network fee is always converted with the fixed XLM price in `config/prices.json`, as before Layer 3. This is built in `a3eea5b`. At the tested commit `4952b6e` the dollar's fee used the feed's XLM price when that was fresh: the tester showed that a wrong price at that one feed then set the fee unchecked, and that a slow feed cost each dollar request 2 seconds. For EURC and XLM, the gateway asks for prices through a separate client with a limit of 2 seconds.
 
-![The page with one row paid in XLM and one in DUSD](page-assets.png)
+![The page with one row paid in XLM and one in DUSD](page.png)
 
-*Stellar testnet, 28 December 2026, demo model, port 8030. The row in XLM shows the price used and its time.*
+*Stellar testnet, 29 December 2026, 01:08 UTC, as `python3 demo.py --serve` shows the page on port 8000, taken by `tests/browser` (suite `assets`) in Google Chrome. Simulated: the model's answer, which is fixed text, and DUSD, our test dollar; the wallet is a throwaway one that the page made. Real testnet transactions: the payments of [0.0025857 XLM](https://stellar.expert/explorer/testnet/tx/ed28ef978c890848d51d7efe5decc6017a8f6be289df1b77571382e57eb2b609) and [0.0003075 DUSD](https://stellar.expert/explorer/testnet/tx/7e1080745d2c91120c0ef16c9d949e8926701ed781d5b89c27ea9fe9e039bf59), both read from Stellar's RPC server at 01:11 UTC. The row in XLM shows the price used and its time.*
 
 | | Allowance | Smart account |
 |---|---|---|

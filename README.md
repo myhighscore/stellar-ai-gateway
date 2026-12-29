@@ -8,9 +8,9 @@ One address for several AI models, each answer paid from your own Stellar accoun
 - For XLM or EURC, the price comes from price feeds on Stellar at the charge.
 - There is no deposit to open or top up, only a small [fee credit](#what-is-unfinished-mocked-or-untested).
 
-![The page after one paid answer](docs/page.png)
+![The page with one answer paid in XLM and one in test dollars](docs/page.png)
 
-*Stellar testnet, 28 December 2026, demo model, simulated passkey, port 8010. [The payment](https://stellar.expert/explorer/testnet/tx/081be1d570e2af17a43c0f3ac454ef3994d131ca096c107d50b1f12820caa6c0).*
+*Stellar testnet, 29 December 2026, 01:08 UTC, Layers 1 and 3. Simulated: the model's answer and DUSD, our test dollar, in a throwaway wallet made by the page. Real: the payments in [XLM](https://stellar.expert/explorer/testnet/tx/ed28ef978c890848d51d7efe5decc6017a8f6be289df1b77571382e57eb2b609) and [DUSD](https://stellar.expert/explorer/testnet/tx/7e1080745d2c91120c0ef16c9d949e8926701ed781d5b89c27ea9fe9e039bf59).*
 
 ## How to run
 
