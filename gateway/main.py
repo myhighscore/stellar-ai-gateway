@@ -271,7 +271,7 @@ def add_error_handlers(app: FastAPI, dollar: str) -> None:
     @app.exception_handler(HTTPException)
     def http_error(request: Request, error: HTTPException) -> JSONResponse:
         if error.status_code == 405:
-            message = "This address does not take this method. Check the method, such as POST."
+            message = "This address does not take this method."
             return reply(GatewayError(405, "method_not_allowed", message))
         message = "There is nothing at this address. Check the path and the method."
         return reply(GatewayError(error.status_code, "not_found", message))

@@ -176,15 +176,13 @@ def shared_demo(monkeypatch, tmp_path):
     return demo
 
 
-def test_five_answers_are_paid_by_one_payment_and_a_sixth_stays_owed(shared_demo, capsys):
+def test_five_answers_are_paid_by_one_payment_and_nothing_is_owed_at_the_end(shared_demo, capsys):
     customer.simulated.run_shared_demo(ADDRESS, keep_grant=False)
     said = capsys.readouterr().out
     gateway = shared_demo.gateway
     records = gateway.store.recent_records(shared_demo.customer_address())
-    assert [record.state for record in records] == ["unpaid"] + ["paid"] * 5
-    assert list(gateway.payment.payments.values()) == [
-        sum(each.total_units for each in records[1:])
-    ]
+    assert [record.state for record in records] == ["paid"] * 5
+    assert list(gateway.payment.payments.values()) == [sum(each.total_units for each in records)]
     assert shared_demo.approvals == [(TOKEN, 1_000_000), (TOKEN, 0), (XLM_CONTRACT, 0)]
 
     assert "3. Asked 5 questions. The gateway pays for 5 answers at once" in said
@@ -195,23 +193,19 @@ def test_five_answers_are_paid_by_one_payment_and_a_sixth_stays_owed(shared_demo
     assert "   Network fee for each answer: 0.00005438 DUSD" in said
     assert "   Measured: Stellar charged 21000 stroops for this payment" in said
     assert "5 x 21000 = 105000 stroops: 21000 for each answer, against 4200 with this" in said
-    assert "5. Asked a sixth question. Its answer waits for the next payment" in said
-    assert (
-        "7. Asked again and was refused: An earlier answer is still unpaid: 0.0002000 DUSD" in said
-    )
-    assert "   The sixth answer stays owed: 0.0002000 DUSD and a network fee." in said
+    assert "5. Cancelled the permission for DUSD directly on Stellar" in said
+    assert "6. Asked again and was refused: Your remaining cap is 0.0000000" in said
+    assert "\n7. " not in said and "stays owed" not in said and "unpaid" not in said
 
 
-def test_keep_grant_leaves_the_sixth_answer_to_the_timer(shared_demo, capsys):
+def test_keep_grant_ends_the_shared_demonstration_with_the_token(shared_demo, capsys):
     customer.simulated.run_shared_demo(ADDRESS, keep_grant=True)
     said = capsys.readouterr().out
     assert shared_demo.approvals == [(TOKEN, 1_000_000)]
-    assert (
-        "6. Kept the permission open, as asked. The gateway pays the sixth answer when it" in said
-    )
-    assert "has waited 60 seconds" in said and "7." not in said
+    assert "5. Kept the permission open, as asked. The customer's gateway token is:" in said
+    assert "\n6. " not in said
     records = shared_demo.gateway.store.recent_records(shared_demo.customer_address())
-    assert [record.state for record in records] == ["answered"] + ["paid"] * 5
+    assert [record.state for record in records] == ["paid"] * 5
 
 
 def test_the_shared_demonstration_refuses_a_gateway_that_pays_each_answer(demo):

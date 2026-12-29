@@ -175,35 +175,27 @@ def run_demo(gateway: str, keep_grant: bool) -> None:
 
 
 def run_shared_demo(gateway: str, keep_grant: bool) -> None:
-    """One payment for five answers, and what happens to an answer that waits at a cancel."""
+    """One payment for five answers, then the cancel and the refusal of the first demonstration."""
     config, customer, token = sign_in_and_allow(gateway)
     asset = config["assets"][0]["code"]
 
     payment = show_shared_payment(gateway, token, config, first_step=3)
     show_fee_of_single_payments(payment)
 
-    reply = ask(openai_client(gateway, token), "One more?")
-    waiting = record_of(gateway, token, reply.id)
-    print("5. Asked a sixth question. Its answer waits for the next payment")
-    print(f"   AI cost {waiting['ai_cost']} {asset}, not paid yet")
-
     if keep_grant:
-        seconds = load_settings().pay_after_seconds
-        print("6. Kept the permission open, as asked. The gateway pays the sixth answer when it")
-        print(f"   has waited {seconds} seconds. The customer's gateway token is:")
+        print("5. Kept the permission open, as asked. The customer's gateway token is:")
         print(f"   {token}")
         return
 
     links = customer.cancel()
     print(
-        f"6. Cancelled the permission for {asset} directly on Stellar, "
+        f"5. Cancelled the permission for {asset} directly on Stellar, "
         "and any for XLM that an earlier run left open"
     )
     for link in links:
         print(f"   {link}")
-    show_refusal(gateway, token, step=7, code="unpaid_balance")
-    print(f"   The sixth answer stays owed: {waiting['ai_cost']} {asset} and a network fee.")
-    print("   The gateway takes it before the next answer, once a permission is given again.")
+    # Every answer of this run is paid, so the refusal names the closed permission and no debt.
+    show_refusal(gateway, token, step=6)
 
 
 def show_shared_payment(gateway: str, token: str, config: dict, first_step: int) -> dict:
@@ -333,13 +325,11 @@ def short_price(price: str) -> str:
     return whole + point + decimals[:6]
 
 
-def show_refusal(
-    gateway: str, token: str, step: int, code: str = "insufficient_permission"
-) -> None:
+def show_refusal(gateway: str, token: str, step: int) -> None:
     try:
         ask(openai_client(gateway, token), "One more?")
     except openai.APIStatusError as error:
-        if error.code != code:
+        if error.code != "insufficient_permission":
             raise
         print(f"{step}. Asked again and was refused: {error.body['message']}")
     else:
