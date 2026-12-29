@@ -6,6 +6,12 @@ on: [push, pull_request]
 permissions:
   contents: read
 
+# A newer push to the same branch replaces the run of the older one, so jobs do not pile up in
+# GitHub's queue and get cancelled there (a cancelled job marks the whole run as not successful).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   tests:
     strategy:
@@ -13,6 +19,9 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
         python: ["3.11", "3.13"]
+        exclude: # Macs are the scarce runners: one Mac job, with the newer Python
+          - os: macos-latest
+            python: "3.11"
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
