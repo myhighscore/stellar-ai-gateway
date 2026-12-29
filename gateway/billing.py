@@ -334,7 +334,10 @@ class Billing:
         if result.status == "paid":
             charged_fee = min(record.fee_estimate_stroops, self._payment.max_fee_stroops())
             new_credit = fee_credit_units(charged_fee, result.fee_stroops, _saved_rate(record))
-            self._store.mark_paid(record, result.fee_stroops, new_credit)
+            # A payment for several answers has its fee on the newest one. The others have no
+            # estimate, and come here only if ANSWERS_PER_PAYMENT went back to 1 while it was sent.
+            real_fee = result.fee_stroops if record.fee_estimate_stroops else 0
+            self._store.mark_paid(record, real_fee, new_credit)
         record = self._store.record(record.id)
         log.info("request=%s state=%s tx=%s", record.id, record.state, record.tx_hash)
         return record
@@ -349,9 +352,15 @@ class Billing:
     # Several answers in one payment
 
     def waiting_units(self, user: str, asset: str) -> int:
-        """The AI cost of this wallet's answers that wait for a payment in this asset."""
+        """The most that this wallet's answers which wait in this asset can cost without the fee.
+
+        Outside dollars the payment prices each answer again and rounds each one up, so 5% is added
+        to each one here and each is rounded up, not their sum.
+        """
         waiting = [each for each in self._open_group(user, asset) if each.state == "answered"]
-        return sum(each.ai_cost_units for each in waiting)
+        if asset in DOLLARS:
+            return sum(each.ai_cost_units for each in waiting)
+        return sum(_round(each.ai_cost_units * PRICE_MOVEMENT, ROUND_CEILING) for each in waiting)
 
     def waiting_answers(self, user: str, asset: str) -> int:
         return sum(each.state == "answered" for each in self._open_group(user, asset))
@@ -373,8 +382,6 @@ class Billing:
         The network fee is counted once, because one payment takes all of it.
         """
         waiting = self.waiting_units(user, asset)
-        if asset not in DOLLARS:  # the payment prices each answer again, as for a single one
-            waiting = _round(waiting * PRICE_MOVEMENT, ROUND_CEILING)
         try:
             return self.require_cover(user, asset, model, messages, max_output_tokens, waiting)
         except GatewayError:

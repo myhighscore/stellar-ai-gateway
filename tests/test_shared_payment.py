@@ -481,6 +481,8 @@ def test_a_payment_that_was_sent_is_finished_by_a_gateway_with_one_answer_per_pa
     assert [each.state for each in gateway.records(wallet)] == ["paid"] * 3
     assert len(gateway.payment.payments) == 1
     assert gateway.store.fee_credit(wallet.public_key, ASSET) == FEE_CREDIT
+    # The real fee of the one payment is written once, on the newest answer.
+    assert [each.fee_actual_stroops for each in gateway.oldest_first(wallet)] == [0, 0, 21_000]
 
 
 # Layer 3
@@ -537,6 +539,14 @@ def test_what_waits_in_xlm_is_covered_with_5_percent_more(gateway, feeds, wallet
     gateway.payment.cap = highest_cost + 18_136
     assert gateway.ask(token, "x" * 500, asset="XLM").status_code == 200
     assert len(gateway.payment.payments) == 1
+
+
+def test_what_waits_in_eurc_is_counted_answer_by_answer(gateway, feeds, wallet, token):
+    """The payment rounds each answer up, so the cover must: 1,725 and 5% are 1,811.25 units."""
+    gateway.start_with(5)
+    gateway.ask_times(token, 2, asset="EURC")
+    assert [each.ai_cost_units for each in gateway.records(wallet)] == [1_725, 1_725]
+    assert gateway.billing.waiting_units(wallet.public_key, "EURC") == 2 * 1_812  # not 3,623
 
 
 # Layer 2
