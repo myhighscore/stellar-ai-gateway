@@ -10,6 +10,8 @@
 //   node page.mjs stale-price     needs the same with PRICE_MAX_AGE_SECONDS=1 in .env
 //   node page.mjs eurc            needs the same, and WALLET: a file {"address", "secret"} of a
 //                                 testnet wallet that holds EURC and allows the gateway some
+//   node page.mjs shared          needs: python3 demo.py --serve with ANSWERS_PER_PAYMENT=3 and
+//                                 PAY_AFTER_SECONDS=5 in .env
 //
 // Optional variables: CHROME (path of the browser), CHROME_FLAGS (extra flags, separated by
 // spaces), PAGE (the gateway's address, if its PORT is not 8000), SCREENSHOT (a file for a
@@ -643,6 +645,83 @@ async function eurc() {
   });
 }
 
+/** Wait until the page says that this many answers wait. Zero: until it says nothing. */
+async function saysWaiting(page, answers) {
+  const said = answers === 1 ? '1 answer waits' : `${answers} answers wait`;
+  const text = new RegExp(`^${said} to be paid together: 0\\.\\d{7} ${DOLLAR} plus one network fee$`);
+  const line = answers ? page.locator('#waiting', { hasText: text }) : page.locator('#waiting');
+  await line.waitFor({ state: answers ? 'visible' : 'hidden', timeout: 30_000 });
+}
+
+/** The texts of the newest usage rows, cell by cell. */
+function newestRows(page, count) {
+  const rows = page.locator(`#records tr:nth-child(-n+${count})`);
+  return rows.evaluateAll((found) => found.map((row) => [...row.cells].map((cell) => cell.textContent)));
+}
+
+async function shared() {
+  const page = await openPage();
+  const ready = await test('Start', 'The gateway pays for three answers at once', async () => {
+    check(config.answers_per_payment === 3, `it pays for ${config.answers_per_payment}`);
+    await signIn(page);
+    await shows(page, 'balance', '5.00');
+    return [await allow(page, '0.10')];
+  });
+  if (!ready) return;
+
+  await test('SP-1', 'One answer waits, the page says so, and the timer pays it', async () => {
+    const before = await unitsOf(page, '#balance');
+    check((await ask(page)) === 'answered', 'expected an answer');
+    await newestPayment(page, 1, 'waits');
+    await saysWaiting(page, 1);
+    const paid = await newestPayment(page, 1, 'paid');
+    await saysWaiting(page, 0);
+    await fellByTotal(page, before);
+    return [paid];
+  });
+
+  await test('SP-2', 'Two answers wait, and the third brings one payment for all three', async () => {
+    const before = await unitsOf(page, '#balance');
+    for (const waiting of [1, 2]) {
+      check((await ask(page)) === 'answered', 'expected an answer');
+      await newestPayment(page, 1 + waiting, 'waits');
+      await saysWaiting(page, waiting);
+    }
+    check((await ask(page)) === 'answered', 'expected an answer');
+    const paid = await newestPayment(page, 4, 'paid');
+    await saysWaiting(page, 0);
+
+    const rows = await newestRows(page, 3);
+    const links = await page.locator('#records tr:nth-child(-n+3) td:last-child a')
+      .evaluateAll((found) => found.map((anchor) => anchor.href));
+    check(links.length === 3 && links.every((href) => href === `${EXPLORER}/tx/${paid}`),
+      `the three rows link to ${links}`);
+    const fees = rows.map((row) => row[4]);
+    check(/^0\.\d{7}$/.test(fees[0]) && fees[1] === 'paid with the fee above' && fees[1] === fees[2],
+      `the fees say ${fees}`);
+    const total = rows.reduce((sum, row) => sum + parseUnits(row[5].split(' ')[0]), 0n);
+    const [call, , , , amount] = await callIn(paid);
+    check(call === 'transfer_from' && amount === total, `Stellar moved ${amount}, the rows say ${total}`);
+    for (let tries = 0; (await unitsOf(page, '#balance')) !== before - total; tries += 1) {
+      check(tries < 20, `the balance was ${before} units and should have fallen by ${total}`);
+      await page.waitForTimeout(1000);
+    }
+    return [paid];
+  });
+
+  await test('SP-3', 'Another asset or a cancel removes the earlier answer from the page', async () => {
+    check((await ask(page)) === 'answered', 'expected an answer');
+    await payIn(page, 'XLM');
+    check(!(await page.isVisible('#answer')), 'the answer stays beside another asset');
+    await payIn(page, DOLLAR);
+    check((await ask(page)) === 'answered', 'expected an answer');
+    await page.click('#cancel');
+    const cancelled = await notice(page, 'Cancelled.');
+    check(!(await page.isVisible('#answer')), 'the answer stays after the cancel');
+    return [cancelled];
+  });
+}
+
 const suites = {
   'smart-account': async () => {
     await smartAccount(); await twoTabs(); await twoBrowsers(); await nextWallet();
@@ -653,9 +732,10 @@ const suites = {
   assets,
   'stale-price': stalePrice,
   eurc,
+  shared,
 };
 const chosen = process.argv[2] ?? 'smart-account';
-const LAYER_1 = ['allowance', 'assets', 'stale-price', 'eurc'];
+const LAYER_1 = ['allowance', 'assets', 'stale-price', 'eurc', 'shared'];
 const method = LAYER_1.includes(chosen) ? 'allowance' : 'smart_account';
 const ready = await test('Start', `Tests "${chosen}" with PAYMENT_METHOD=${method}`, () => {
   check(suites[chosen], `there is no such test; use one of: ${Object.keys(suites).join(', ')}`);

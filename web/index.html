@@ -56,6 +56,7 @@
               <dd><output id="cap">…</output> <span class="asset"></span></dd>
             </div>
           </dl>
+          <p id="waiting" role="status" hidden></p>
           <p id="asset-note" hidden></p>
           <p id="refresh-problem" class="problem" role="status" hidden></p>
           <p class="wallet-line">
@@ -80,7 +81,7 @@
           </div>
           <div id="has-account" hidden>
             <p>The smart account of this browser: <code id="account-address"></code></p>
-            <p>Add money to it. The gateway can take only what you allow in the next step.</p>
+            <p>Add money to it. <span id="before-budget">The gateway can take only what you allow in the next step.</span></p>
             <button id="add-test-money" hidden>Add 5 test dollars</button>
             <form id="add-money" autocomplete="off" hidden>
               <label>Amount <input id="add-amount" inputmode="decimal" value="1.00" required /></label>

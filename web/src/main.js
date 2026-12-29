@@ -274,8 +274,24 @@ function showUsage(usage) {
   $('cap').textContent = shortAmount(usage.cap_remaining);
   $('linked-elsewhere').hidden = !isElsewhere(usage);
   if (isElsewhere(usage)) showAddress('linked-account', usage.payer);
+  // "In the next step" is true only as long as this smart account has no budget.
+  $('before-budget').hidden = Boolean(usage.expires_ledger) && !isElsewhere(usage);
+  showWaiting(usage);
   $('records').replaceChildren(...usage.records.map(usageRow));
   $('no-records').hidden = usage.records.length > 0;
+}
+
+/** Does this answer wait for a payment that takes several? With one each, it is being paid. */
+function waits(record) {
+  return config.answers_per_payment > 1 && record.state === 'answered';
+}
+
+/** How many answers wait in the chosen asset, and the sum of their AI costs. */
+function showWaiting({ asset: code, waiting, records }) {
+  const count = records.filter((record) => waits(record) && record.asset === code).length;
+  $('waiting').hidden = count === 0;
+  const answers = count === 1 ? '1 answer waits' : `${count} answers wait`;
+  $('waiting').textContent = `${answers} to be paid together: ${waiting} ${code} plus one network fee`;
 }
 
 /** Drop needless zeros but keep two decimals: "0.1000000" becomes "0.10". */
@@ -283,14 +299,17 @@ function shortAmount(amount) {
   return amount.replace(/(\.\d\d\d*?)0+$/, '$1');
 }
 
-function usageRow(record) {
+/** Rows are newest first. Of one payment for several answers, the newest row has the fee. */
+function usageRow(record, index, records) {
+  const newest = records.findIndex(({ tx_hash: hash }) => hash === record.tx_hash);
+  const feeIsAbove = Boolean(record.tx_hash) && newest < index;
   const row = document.createElement('tr');
   const cells = [
     new Date(record.created_at).toLocaleTimeString(),
     record.simulated ? `${record.model} (simulated)` : record.model,
     `${record.input_tokens} / ${record.output_tokens}`,
     record.ai_cost,
-    record.network_fee,
+    feeIsAbove ? 'paid with the fee above' : record.network_fee,
     totalCell(record),
     paymentCell(record),
   ];
@@ -324,7 +343,8 @@ function shortPrice(price) {
 
 function paymentCell(record) {
   if (record.state === 'failed') return 'no answer, not charged';
-  const state = record.state === 'answered' || record.state === 'submitted' ? 'paying…' : record.state;
+  const paying = record.state === 'answered' || record.state === 'submitted';
+  const state = waits(record) ? 'waits' : paying ? 'paying…' : record.state;
   return record.explorer_url ? link(record.explorer_url, state) : state;
 }
 
@@ -351,6 +371,8 @@ async function chooseAsset() {
   for (const label of document.querySelectorAll('.asset')) label.textContent = asset.code;
   // The numbers of the asset before must not stand beside the new name.
   for (const id of ['balance', 'cap']) $(id).textContent = '…';
+  $('waiting').hidden = true;
+  clearAnswer(); // it was paid in the asset before
   $('grant-amount').value = cap;
   $('asset-note').textContent = note;
   $('asset-note').hidden = !note;
@@ -485,6 +507,7 @@ onAction('cancel', 'click', () => removeAccess(stellar, session.wallet));
 
 async function removeAccess(network, wallet) {
   const cancelled = asset?.code; // read only once: another asset can be chosen while we wait
+  clearAnswer();
   notify('Waiting for your wallet and for Stellar.');
   try {
     const { result, ...details } = await permission.cancel({ stellar: network, wallet, say: notify });
@@ -496,11 +519,18 @@ async function removeAccess(network, wallet) {
   }
 }
 
-onAction('ask', 'submit', async () => {
-  const waiting = 'Waiting for the answer.';
-  // The answer to the question before must not stand under a refusal of this one.
+/**
+ * The answer to the question before must not stand under a refusal of the next one, beside
+ * another asset, or under the notice that the permission has ended.
+ */
+function clearAnswer() {
   $('answer').hidden = true;
   $('answer').textContent = '';
+}
+
+onAction('ask', 'submit', async () => {
+  const waiting = 'Waiting for the answer.';
+  clearAnswer();
   notify(waiting);
   const reply = await call('/v1/chat/completions', {
     token: session.token,
