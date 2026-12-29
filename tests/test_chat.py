@@ -14,7 +14,7 @@ from gateway.providers.base import ProviderError
 from tests.conftest import ASSET
 
 WORST_CASE_500_BYTES = 121_140
-OWED = "0.0002000 DUSD plus a network fee of up to 0.0118000."  # for one answer
+OWED = "0.0002000 DUSD plus a network fee of up to 0.0118000 DUSD."  # for one answer
 
 
 def error_of(reply):

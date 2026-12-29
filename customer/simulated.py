@@ -191,8 +191,8 @@ def show_answer_paid_in_xlm(gateway: str, token: str, customer: Customer, config
     """
     if "XLM" not in [asset["code"] for asset in config["assets"]]:
         print(
-            "5. Left out the payment in XLM (steps 5 and 6): when the gateway started, "
-            "Stellar's price feeds gave it no recent price for XLM."
+            "5. Left out the payment in XLM (steps 5 and 6): "
+            "the gateway offers no payment in XLM now."
         )
         return False
     link = customer.approve(XLM_GRANT_UNITS, SEVEN_DAYS_IN_LEDGERS, in_xlm=True)

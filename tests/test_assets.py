@@ -204,7 +204,8 @@ def test_a_debt_in_xlm_does_not_need_a_price_to_ask_in_dollars(gateway, feeds, w
     reply = gateway.ask(token)
     assert error_of(reply) == (402, "unpaid_balance")
     assert (
-        "0.0017272 XLM plus a network fee of up to 0.1000000." in reply.json()["error"]["message"]
+        "0.0017272 XLM plus a network fee of up to 0.1000000 XLM."
+        in reply.json()["error"]["message"]
     )
 
     gateway.payment.fails_on_chain = False
@@ -390,3 +391,14 @@ def test_a_debt_in_xlm_is_collected_by_a_gateway_that_takes_only_dollars(gateway
     gateway.wait_for_state(wallet, "paid")
     assert [record.asset for record in gateway.records(wallet)] == ["DUSD", "XLM"]
     assert stellar.pulls[0][-1] == owed.total_units
+
+
+def test_a_refusal_for_an_account_without_eurc_names_the_trustline(gateway, feeds, token):
+    gateway.payment.balance = 0
+    for asset in ("EURC", "XLM", "DUSD"):
+        reply = gateway.ask(token, asset=asset)
+        assert error_of(reply) == (402, "insufficient_balance")
+        message = reply.json()["error"]["message"]
+        assert ("which first needs a trustline for EURC if it has none" in message) == (
+            asset == "EURC"
+        )

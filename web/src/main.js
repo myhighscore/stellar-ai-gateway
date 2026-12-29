@@ -515,7 +515,7 @@ onAction('ask', 'submit', async () => {
 
 onAction('copy-token', 'click', async () => {
   await navigator.clipboard.writeText(session.token);
-  notify('Copied. Treat it like a password: it can spend up to your cap.');
+  notify('Copied. Treat it like a password: it can spend up to each cap that you allowed.');
 });
 
 function showTextsFor(method) {

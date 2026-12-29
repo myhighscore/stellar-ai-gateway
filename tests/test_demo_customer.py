@@ -119,7 +119,10 @@ def test_without_a_price_at_the_start_the_xlm_step_is_left_out(demo, capsys):
     demo.config["assets"] = [DOLLAR]  # what /config lists when the feeds gave no price
     customer.simulated.run_demo(ADDRESS, keep_grant=False)
     said = capsys.readouterr().out
-    assert "5. Left out the payment in XLM (steps 5 and 6)" in said
+    left_out = (
+        "5. Left out the payment in XLM (steps 5 and 6): the gateway offers no payment in XLM"
+    )
+    assert left_out + " now.\n" in said  # it cannot know why
     assert "7. Cancelled the permission for DUSD directly on Stellar, and any for XLM" in said
     assert "both permissions" not in said
     # An earlier run may have left a permission in XLM open, so both are closed all the same.

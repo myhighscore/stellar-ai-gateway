@@ -160,7 +160,7 @@ class Billing:
                 402,
                 "insufficient_balance",
                 f"Your account {payer} holds {format_units(permission.balance)} and {could_cost}. "
-                f"Add {asset} to this account. A shorter answer lowers only the rest.",
+                f"{_how_to_add(asset)} A shorter answer lowers only the rest.",
             )
         return Cover(permission.payer, asset, rate)
 
@@ -241,7 +241,7 @@ class Billing:
         highest_fee = fee_units(self._payment.max_fee_stroops(), self._rate_for(record))
         owed = (
             f"{format_units(record.ai_cost_units)} {record.asset} "
-            f"plus a network fee of up to {format_units(highest_fee)}"
+            f"plus a network fee of up to {format_units(highest_fee)} {record.asset}"
         )
         if record.error == "expired":  # it never entered a ledger, which is not the user's fault
             message = (
@@ -333,6 +333,13 @@ class Billing:
         self._store.update_record(record.id, state="unpaid", error=error, tx_hash=tx_hash)
         log.info("request=%s state=unpaid reason=%s", record.id, error)
         return self._store.record(record.id)
+
+
+def _how_to_add(asset: str) -> str:
+    """Stellar takes a cap for EURC from an account that cannot hold EURC, so name that step."""
+    if asset in DOLLARS or asset == "XLM":
+        return f"Add {asset} to this account."
+    return f"Add {asset} to this account, which first needs a trustline for {asset} if it has none."
 
 
 def _rate_columns(rate: Rate) -> dict:
