@@ -201,6 +201,54 @@ class Store:
                 (record.address, record.asset, new_credit - record.fee_credit_units),
             )
 
+    # Several answers in one payment. The newest record of the group carries the fee and the credit.
+
+    def mark_group_submitted(self, ids: list[str], tx_hash: str, valid_until: int) -> None:
+        """Save one payment's hash on all of its records together, before it is sent."""
+        self._write(
+            f"UPDATE billing SET state = 'submitted', tx_hash = ?, tx_valid_until = ? "
+            f"WHERE id IN ({_marks(ids)})",
+            (tx_hash, valid_until, *ids),
+        )
+
+    def mark_group_unpaid(self, ids: list[str], error: str | None, tx_hash: str | None) -> None:
+        """A payment that failed leaves all of its records unpaid together."""
+        self._write(
+            f"UPDATE billing SET state = 'unpaid', error = ?, tx_hash = ? "
+            f"WHERE id IN ({_marks(ids)})",
+            (error, tx_hash, *ids),
+        )
+
+    def mark_group_paid(self, group: list[BillingRecord], fee_actual: int, new_credit: int) -> None:
+        """Finish all records of one payment and adjust the wallet's fee credit together."""
+        ids = [record.id for record in group]
+        newest = group[-1]
+        with self._lock, self._db:
+            changed = self._db.execute(
+                f"UPDATE billing SET state = 'paid', fee_actual_stroops = 0, error = NULL "
+                f"WHERE id IN ({_marks(ids)}) AND state = 'submitted'",
+                ids,
+            )
+            if changed.rowcount == 0:
+                return
+            self._db.execute(
+                "UPDATE billing SET fee_actual_stroops = ? WHERE id = ?", (fee_actual, newest.id)
+            )
+            self._db.execute(
+                "INSERT INTO fee_credits VALUES (?, ?, ?) "
+                "ON CONFLICT (address, asset) DO UPDATE SET units = units + excluded.units",
+                (newest.address, newest.asset, new_credit - newest.fee_credit_units),
+            )
+
+    def waiting_since(self, latest: int) -> list[tuple[str, str]]:
+        """Each wallet and asset with an answer that has waited for its payment since this time."""
+        rows = self._read(
+            "SELECT DISTINCT address, asset FROM billing "
+            "WHERE state = 'answered' AND created_at <= ?",
+            (latest,),
+        )
+        return [(row["address"], row["asset"]) for row in rows]
+
     def record(self, id: str) -> BillingRecord:
         return self._records("WHERE id = ?", (id,))[0]
 
@@ -228,3 +276,8 @@ class Store:
         columns = ", ".join(BILLING_COLUMNS)
         rows = self._read(f"SELECT {columns} FROM billing {where}", values)
         return [BillingRecord(**dict(row)) for row in rows]
+
+
+def _marks(values: list) -> str:
+    """One question mark for each value, for "IN (...)"."""
+    return ", ".join("?" for _ in values)

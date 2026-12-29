@@ -30,6 +30,8 @@ DEFAULTS = {
     # OpenZeppelin's program, deployed unchanged by us. DECISIONS.md says how to build it again.
     "RECIPIENT_POLICY": "CDG4KCV4A7WEV4RKGJMYCCBCGX7WMQN3H5VOT5UV4IMYJBPYYQE2SKIS",
     "PRICE_MAX_AGE_SECONDS": "900",
+    "ANSWERS_PER_PAYMENT": "1",
+    "PAY_AFTER_SECONDS": "60",
 }
 
 # Never closed, so that a lock lasts as long as this process.
@@ -54,6 +56,8 @@ class Settings:
     spending_limit_policy: str
     recipient_policy: str
     price_max_age_seconds: int
+    answers_per_payment: int
+    pay_after_seconds: int
     # repr=False keeps secrets out of any printed or logged settings object.
     gateway_secret: str = field(repr=False)
     demo_issuer_secret: str = field(repr=False)
@@ -127,6 +131,8 @@ def load_settings(path: Path = ENV_FILE) -> Settings:
         spending_limit_policy=env["SPENDING_LIMIT_POLICY"],
         recipient_policy=env["RECIPIENT_POLICY"],
         price_max_age_seconds=whole_number(env, "PRICE_MAX_AGE_SECONDS", 1, 3600),
+        answers_per_payment=whole_number(env, "ANSWERS_PER_PAYMENT", 1, 20),
+        pay_after_seconds=whole_number(env, "PAY_AFTER_SECONDS", 5, 3600),
         gateway_secret=env.get("GATEWAY_SECRET", ""),
         demo_issuer_secret=env.get("DEMO_ISSUER_SECRET", ""),
         openai_api_key=env.get("OPENAI_API_KEY", ""),

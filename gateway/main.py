@@ -1,12 +1,14 @@
 """Read settings, pick the payment method, and start the server."""
 
 import argparse
+import contextlib
 import dataclasses
 import json
 import logging
 import os
 import threading
 import time
+from collections.abc import Callable
 from decimal import Decimal
 from pathlib import Path
 
@@ -135,8 +137,11 @@ def create_app(
     public_config: dict,
     demo_fund: DemoFund | None = None,
     linking: Linking | None = None,
+    lifespan: Callable | None = None,
 ) -> FastAPI:
-    app = FastAPI(title="Pay-as-you-go AI gateway", docs_url=None, redoc_url=None)
+    app = FastAPI(
+        title="Pay-as-you-go AI gateway", docs_url=None, redoc_url=None, lifespan=lifespan
+    )
 
     def signed_in_wallet(authorization: str | None = Header(default=None)) -> str:
         return auth.address_for(authorization)
@@ -191,6 +196,12 @@ def create_app(
         permission = payment.status(user, asset)
         records = store.recent_records(user)
         unpaid = [each for each in records if each.state == "unpaid" and each.asset == asset]
+        # Answers that wait for a payment which takes several. Not from the latest 50 records only.
+        waiting = [
+            each.ai_cost_units
+            for each in store.open_records(user)
+            if each.state == "answered" and each.asset == asset
+        ]
         return {
             "address": user,
             "payer": permission.payer,
@@ -198,7 +209,9 @@ def create_app(
             "balance": format_units(permission.balance),
             "cap_remaining": format_units(permission.cap_remaining),
             "expires_ledger": permission.expires_ledger,
-            "unpaid": format_units(unpaid[0].total_units) if unpaid else None,
+            # More than one record is unpaid only after a payment for several answers has failed.
+            "unpaid": format_units(sum(each.total_units for each in unpaid)) if unpaid else None,
+            "waiting": format_units(sum(waiting)) if waiting else None,
             "records": [public_record(record) for record in records],
         }
 
@@ -388,7 +401,13 @@ def build_app(settings: Settings, server: SorobanServer, folder: Path) -> FastAP
     if settings.demo_mode:
         demo_fund = DemoFund(settings, contracts[dollar.code], INCLUSION_FEE_STROOPS)
     billing = Billing(prices, rates, payment, store)
-    chat = ChatService(billing, store, build_providers(settings))
+    chat = ChatService(
+        billing,
+        store,
+        build_providers(settings),
+        settings.answers_per_payment,
+        settings.pay_after_seconds,
+    )
     threading.Thread(target=chat.recover, daemon=True).start()
 
     return create_app(
@@ -401,7 +420,22 @@ def build_app(settings: Settings, server: SorobanServer, folder: Path) -> FastAP
         public_config=public_config(settings, offered),
         demo_fund=demo_fund,
         linking=linking,
+        lifespan=timer(chat) if settings.answers_per_payment > 1 else None,
     )
+
+
+def timer(chat: ChatService) -> Callable:
+    """What FastAPI runs around the server: start the timer with it, and stop it with it."""
+
+    @contextlib.asynccontextmanager
+    async def from_start_to_stop(app: FastAPI):
+        stop = threading.Event()
+        threading.Thread(target=chat.pay_on_time, args=(stop,), daemon=True).start()
+        yield
+        # A payment that is under way is finished by recover() at the next start.
+        stop.set()
+
+    return from_start_to_stop
 
 
 def require_testnet(settings: Settings, server: SorobanServer) -> None:

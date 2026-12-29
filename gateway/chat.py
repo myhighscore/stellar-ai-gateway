@@ -1,4 +1,7 @@
-"""Run one chat request in order: check, call the model, save, answer, charge."""
+"""Run one chat request in order: check, call the model, save, answer, charge.
+
+With ANSWERS_PER_PAYMENT above 1 the charge waits, and one payment takes several answers.
+"""
 
 import logging
 import threading
@@ -21,6 +24,7 @@ WAIT_FOR_LAST_CHARGE_SECONDS = 15
 # wallets share 40 of those.
 MAX_WAITING = 3
 RECOVERY_SECONDS = 120  # longer than any payment we sent can stay valid
+TIMER_SECONDS = 5  # how often we look for answers that have waited long enough
 
 ALLOWED_FIELDS = {"model", "messages", "max_completion_tokens", "max_tokens", "stream"}
 ROLES = ("system", "user", "assistant")
@@ -34,10 +38,19 @@ class ChatRequest:
 
 
 class ChatService:
-    def __init__(self, billing: Billing, store: Store, providers: dict[str, Provider]):
+    def __init__(
+        self,
+        billing: Billing,
+        store: Store,
+        providers: dict[str, Provider],
+        answers_per_payment: int = 1,
+        pay_after_seconds: int = 60,
+    ):
         self._billing = billing
         self._store = store
         self._providers = providers
+        self._answers_per_payment = answers_per_payment
+        self._pay_after_seconds = pay_after_seconds
         self._wallet_locks: dict[str, threading.Lock] = {}
         self._waiting_places: dict[str, threading.Semaphore] = {}
 
@@ -59,22 +72,30 @@ class ChatService:
         """Answer one request. It is paid in this asset, which main.py has checked."""
         request = self._parse(body)
         # One request per wallet at a time, held until its payment is finished. This is why
-        # a wallet can never owe for more than one answer.
+        # a wallet can never owe for more than one answer, or for more than ANSWERS_PER_PAYMENT.
         lock = self._wait_for_turn(user)
         charge_has_lock = False
         try:
-            self._billing.collect_debts(user, WAIT_FOR_LAST_CHARGE_SECONDS)
-            cover = self._billing.require_cover(
-                user, asset, request.model, request.messages, request.max_output_tokens
-            )
+            if self._answers_per_payment == 1:
+                self._billing.collect_debts(user, WAIT_FOR_LAST_CHARGE_SECONDS)
+                cover = self._billing.require_cover(
+                    user, asset, request.model, request.messages, request.max_output_tokens
+                )
+            else:
+                cover = self._cover_with_waiting(user, asset, request)
             completion = self._call_model(user, cover, request)
             record = self._billing.record_answer(
                 user, cover, request.model, request.messages, completion
             )
             # The payment runs in its own thread, so the user does not wait for Stellar and
             # it happens even if their app disconnects. If we crash, recover() finishes it.
-            threading.Thread(target=self._charge, args=(record.id, lock), daemon=True).start()
-            charge_has_lock = True
+            if self._answers_per_payment == 1:
+                threading.Thread(target=self._charge, args=(record.id, lock), daemon=True).start()
+                charge_has_lock = True
+            elif self._billing.waiting_answers(user, asset) >= self._answers_per_payment:
+                waiting = (user, asset, lock)
+                threading.Thread(target=self._pay_waiting, args=waiting, daemon=True).start()
+                charge_has_lock = True
         finally:
             if not charge_has_lock:
                 lock.release()
@@ -108,6 +129,8 @@ class ChatService:
 
     def recover(self) -> None:
         """After a restart, finish the payments that the last run left open."""
+        if self._answers_per_payment > 1:
+            return self._recover_groups()
         for user in self._store.addresses_with_open_records():
             with self._wallet_lock(user):
                 try:
@@ -116,6 +139,50 @@ class ChatService:
                     pass  # still owed; the wallet's next request tries again
                 except Exception:
                     log.exception("could not recover the payments of one wallet")
+
+    def pay_on_time(self, stop: threading.Event) -> None:
+        """Until the gateway stops, pay the answers whose oldest has waited PAY_AFTER_SECONDS."""
+        while not stop.wait(TIMER_SECONDS):
+            self.pay_what_waited()
+
+    def pay_what_waited(self) -> None:
+        latest = int(time.time()) - self._pay_after_seconds
+        for user, asset in self._store.waiting_since(latest):
+            with self._wallet_lock(user):
+                self._pay_group(user, asset, wait_seconds=0)
+
+    def _recover_groups(self) -> None:
+        """As recover(), and it also pays the answers that only waited when the last run ended."""
+        for user in self._store.addresses_with_open_records():
+            with self._wallet_lock(user):
+                for asset in self._billing.open_assets(user):
+                    self._pay_group(user, asset, RECOVERY_SECONDS)
+
+    def _cover_with_waiting(self, user: str, asset: str, request: ChatRequest) -> Cover:
+        self._billing.collect_group_debts(user, WAIT_FOR_LAST_CHARGE_SECONDS)
+        return self._billing.require_cover_with_waiting(
+            user,
+            asset,
+            request.model,
+            request.messages,
+            request.max_output_tokens,
+            WAIT_FOR_LAST_CHARGE_SECONDS,
+        )
+
+    def _pay_waiting(self, user: str, asset: str, lock: threading.Lock) -> None:
+        try:
+            self._pay_group(user, asset, wait_seconds=0)
+        finally:
+            lock.release()
+
+    def _pay_group(self, user: str, asset: str, wait_seconds: int) -> None:
+        """One payment for this wallet's open answers in one asset. The caller holds its lock."""
+        try:
+            self._billing.pay_group(user, asset, wait_seconds)
+        except (GatewayError, PaymentUnavailable):
+            pass  # still owed; the wallet's next request tries again
+        except Exception:
+            log.exception("the answers of one wallet could not be paid now")
 
     def _call_model(self, user: str, cover: Cover, request: ChatRequest):
         provider = self._providers[self._billing.prices.models[request.model].provider]

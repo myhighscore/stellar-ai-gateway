@@ -2,6 +2,9 @@
 
 A record moves answered -> submitted -> paid, or to unpaid, from where it is tried again.
 "failed" means the model gave no answer, so nothing is owed.
+
+With ANSWERS_PER_PAYMENT above 1, the answers of a wallet in one asset wait as "answered" and
+then take these steps together, in one payment. The functions with "group" in their name do that.
 """
 
 import json
@@ -124,9 +127,18 @@ class Billing:
         self._store = store
 
     def require_cover(
-        self, user: str, asset: str, model: str, messages: list[dict], max_output_tokens: int
+        self,
+        user: str,
+        asset: str,
+        model: str,
+        messages: list[dict],
+        max_output_tokens: int,
+        waiting: int = 0,
     ) -> Cover:
-        """Refuse unless balance and cap cover the highest possible cost."""
+        """Refuse unless balance and cap cover the highest possible cost.
+
+        And with it the units of the answers that wait for a payment, which will take them too.
+        """
         rate = self._rates.get(asset)
         most_tokens = Usage(max_input_tokens(messages), 0, max_output_tokens)
         highest_fee = fee_units(self._payment.max_fee_stroops(), rate)
@@ -147,14 +159,14 @@ class Billing:
                 f"Your remaining cap is {format_units(0)} and {could_cost}. "
                 "Allow a budget, and ask again.",
             )
-        if permission.cap_remaining < worst_case:
+        if permission.cap_remaining < worst_case + waiting:
             raise GatewayError(
                 402,
                 "insufficient_permission",
                 f"Your remaining cap is {format_units(permission.cap_remaining)} and "
                 f"{could_cost}. Grant a higher cap. A shorter answer lowers only the rest.",
             )
-        if permission.balance < worst_case:
+        if permission.balance < worst_case + waiting:
             payer = f"{permission.payer[:4]}...{permission.payer[-4:]}"
             raise GatewayError(
                 402,
@@ -333,6 +345,177 @@ class Billing:
         self._store.update_record(record.id, state="unpaid", error=error, tx_hash=tx_hash)
         log.info("request=%s state=unpaid reason=%s", record.id, error)
         return self._store.record(record.id)
+
+    # Several answers in one payment
+
+    def waiting_units(self, user: str, asset: str) -> int:
+        """The AI cost of this wallet's answers that wait for a payment in this asset."""
+        waiting = [each for each in self._open_group(user, asset) if each.state == "answered"]
+        return sum(each.ai_cost_units for each in waiting)
+
+    def waiting_answers(self, user: str, asset: str) -> int:
+        return sum(each.state == "answered" for each in self._open_group(user, asset))
+
+    def open_assets(self, user: str) -> list[str]:
+        return sorted({each.asset for each in self._store.open_records(user)})
+
+    def require_cover_with_waiting(
+        self,
+        user: str,
+        asset: str,
+        model: str,
+        messages: list[dict],
+        max_output_tokens: int,
+        wait_seconds: int,
+    ) -> Cover:
+        """Cap and balance must cover what waits and this request. If not, what waits is paid first.
+
+        The network fee is counted once, because one payment takes all of it.
+        """
+        waiting = self.waiting_units(user, asset)
+        if asset not in DOLLARS:  # the payment prices each answer again, as for a single one
+            waiting = _round(waiting * PRICE_MOVEMENT, ROUND_CEILING)
+        try:
+            return self.require_cover(user, asset, model, messages, max_output_tokens, waiting)
+        except GatewayError:
+            if waiting == 0:
+                raise
+        self.pay_group(user, asset, wait_seconds)
+        return self.require_cover(user, asset, model, messages, max_output_tokens)
+
+    def collect_group_debts(self, user: str, wait_seconds: int) -> None:
+        """Settle the payments of this wallet that were sent or that failed, or refuse the request.
+
+        Answers that only wait are left alone, unless they are in the asset of such a payment.
+        """
+        owing = [each.asset for each in self._store.open_records(user) if each.state != "answered"]
+        for asset in sorted(set(owing)):
+            self.pay_group(user, asset, wait_seconds)
+
+    def pay_group(self, user: str, asset: str, wait_seconds: int) -> None:
+        """Pay this wallet's open answers in one asset with one payment, or say why that failed."""
+        deadline = time.monotonic() + wait_seconds
+        group = self.settle_group(user, asset)
+        while group and group[-1].state == "submitted" and time.monotonic() < deadline:
+            time.sleep(1)
+            group = self.settle_group(user, asset)
+
+        if not group:
+            return
+        if group[-1].state == "submitted":
+            raise payment_pending()
+        if group[-1].error == "stellar_unavailable":
+            raise PaymentUnavailable
+        raise self._group_still_unpaid(group)
+
+    def settle_group(self, user: str, asset: str) -> list[BillingRecord]:
+        """Take this wallet's open answers in one asset as far as they can go now, together.
+
+        Returns those that are still open. Safe to call again after a crash. The caller must hold
+        the wallet's lock.
+        """
+        group = self._open_group(user, asset)
+        sent = [each for each in group if each.state == "submitted"]
+        if sent:
+            # They share one hash: while a payment is sent, the wallet gets no answer and no other
+            # payment. It may have gone through. Never pay again until we know.
+            result = self._payment.resolve(sent[-1].tx_hash, sent[-1].tx_valid_until)
+            self._save_group_result(sent, result)
+            group = self._open_group(user, asset)
+        if group and all(each.state in ("answered", "unpaid") for each in group):
+            self._charge_group(group)
+            group = self._open_group(user, asset)
+        return group
+
+    def _open_group(self, user: str, asset: str) -> list[BillingRecord]:
+        """Oldest first."""
+        return [each for each in self._store.open_records(user) if each.asset == asset]
+
+    def _charge_group(self, group: list[BillingRecord]) -> None:
+        """As _charge(), for several answers: the sum of their AI costs and one network fee."""
+        newest = group[-1]
+        rates = [self._rate_for(each) for each in group]
+        costs = [self._ai_cost_now(each, rate) for each, rate in zip(group, rates, strict=True)]
+        ids = [each.id for each in group]
+        try:
+            estimate = self._payment.estimate_fee(newest.address, sum(costs), newest.asset)
+        except PaymentRefused as refusal:
+            return self._save_group_unpaid(ids, refusal.code)
+        except PaymentUnavailable:
+            return self._save_group_unpaid(ids, "stellar_unavailable")
+
+        charged_fee = min(estimate, self._payment.max_fee_stroops())
+        gross_fee = fee_units(charged_fee, rates[-1])
+        credit = min(self._store.fee_credit(newest.address, newest.asset), gross_fee)
+        # Each answer keeps its own AI cost. The fee and the credit are written on the newest one
+        # only, so that the totals of the group add up to the payment.
+        for each, rate, cost in zip(group, rates, costs, strict=True):
+            self._store.update_record(
+                each.id,
+                **_rate_columns(rate),
+                ai_cost_units=cost,
+                fee_estimate_stroops=0,
+                fee_credit_units=0,
+                fee_units=0,
+                total_units=cost,
+            )
+        self._store.update_record(
+            newest.id,
+            fee_estimate_stroops=estimate,
+            fee_credit_units=credit,
+            fee_units=gross_fee - credit,
+            total_units=costs[-1] + gross_fee - credit,
+        )
+
+        def save_before_sending(tx_hash: str, valid_until: int) -> None:
+            self._store.mark_group_submitted(ids, tx_hash, valid_until)
+
+        total = sum(costs) + gross_fee - credit
+        result = self._payment.charge(
+            newest.address, total, newest.asset, on_signed=save_before_sending
+        )
+        self._save_group_result([self._store.record(id) for id in ids], result)
+
+    def _save_group_result(self, group: list[BillingRecord], result: ChargeResult) -> None:
+        newest = group[-1]
+        if result.status == "failed":
+            return self._save_group_unpaid(
+                [each.id for each in group], result.error, result.tx_hash
+            )
+        if result.status == "paid":
+            charged_fee = min(newest.fee_estimate_stroops, self._payment.max_fee_stroops())
+            new_credit = fee_credit_units(charged_fee, result.fee_stroops, _saved_rate(newest))
+            self._store.mark_group_paid(group, result.fee_stroops, new_credit)
+        newest = self._store.record(newest.id)
+        log.info("answers=%d state=%s tx=%s", len(group), newest.state, newest.tx_hash)
+
+    def _save_group_unpaid(
+        self, ids: list[str], error: str | None, tx_hash: str | None = None
+    ) -> None:
+        self._store.mark_group_unpaid(ids, error, tx_hash)
+        log.info("answers=%d state=unpaid reason=%s", len(ids), error)
+
+    def _group_still_unpaid(self, group: list[BillingRecord]) -> GatewayError:
+        """As _still_unpaid(), with the number of answers and the sum of their AI costs."""
+        newest = group[-1]
+        if len(group) == 1:
+            return self._still_unpaid(newest)
+        highest_fee = fee_units(self._payment.max_fee_stroops(), self._rate_for(newest))
+        owed = (
+            f"{format_units(sum(each.ai_cost_units for each in group))} {newest.asset} "
+            f"plus a network fee of up to {format_units(highest_fee)} {newest.asset}"
+        )
+        if newest.error == "expired":  # it never entered a ledger, which is not the user's fault
+            message = (
+                f"The payment for {len(group)} earlier answers did not get through on Stellar: "
+                f"{owed}. Repeat your request."
+            )
+        else:
+            message = (
+                f"{len(group)} earlier answers wait to be paid: {owed}. Make sure your account "
+                "holds enough, grant permission again, and repeat your request."
+            )
+        return GatewayError(402, "unpaid_balance", f"{message} They will be collected first.")
 
 
 def _how_to_add(asset: str) -> str:
