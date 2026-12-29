@@ -1,0 +1,29 @@
+# The offline tests on the three systems that the README names. No secrets, no testnet.
+name: tests
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    strategy:
+      fail-fast: false # one system's failure must not hide the result of the others
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.11", "3.13"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Automated tests
+        run: python demo.py --test
+      - name: Format and lint
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.13'
+        run: |
+          python -m pip install --quiet ruff==0.16.9
+          ruff format --check .
+          ruff check .
