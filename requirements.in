@@ -1,0 +1,8 @@
+# The direct dependencies, pinned as DEVELOPER_REQUIREMENTS section 1 lists them.
+# requirements.txt is compiled from this file: its header gives the command.
+fastapi==0.168.5
+uvicorn==0.58.0
+stellar-sdk==17.1.0
+openai==3.76.1
+anthropic==2.25.0
+pytest==9.2.0
