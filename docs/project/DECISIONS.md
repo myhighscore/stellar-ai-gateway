@@ -247,14 +247,14 @@ Decided by the lead on 29 December 2026.
 
 ## One payment for several answers
 
-The lead decided this on 29 December 2026, after the founders asked for whatever makes the product more convincing within the schedule. It lifts the argued non-goal "collecting several small charges in one payment" ([REQUIREMENTS](../../requirements/REQUIREMENTS.md#out-of-scope-argued-for), section 6, and section 11, item 1). It was built on 29 December, 01:32 to 01:58 UTC, in `a1b7376`, `ec3b919` and `10a420c` on the branch `shared-payment`. Who ran what is in [TEST_CASES](../../requirements/TEST_CASES.md#shared-payment-one-payment-for-several-answers).
+The lead decided this on 29 December 2026, after the founders asked for whatever makes the product more convincing within the schedule. It lifts the argued non-goal "collecting several small charges in one payment" ([REQUIREMENTS](../../requirements/REQUIREMENTS.md#out-of-scope-argued-for), section 6, and section 11, item 1). It was built on 29 December, 01:32 to 01:58 UTC, in `a1b7376`, `ec3b919` and `10a420c` on the branch `shared-payment`. The demo command, the page's part and two repairs followed in `19575cd`, `113b0d5`, `fe58df9` and `4733c69`. Who ran what is in [TEST_CASES](../../requirements/TEST_CASES.md#shared-payment-one-payment-for-several-answers).
 
 Why: the network fee is larger than the AI cost of an answer. In the engineer's measurement on testnet, five answers cost 0.0001127 DUSD of AI together and, each paid on its own with the allowance, 0.0007260 DUSD of network fees. An outside review named this the main weakness twice.
 
 | Decision | Reason |
 |---|---|
 | `ANSWERS_PER_PAYMENT` (1 to 20) is 1 unless the operator changes it | With 1 the gateway runs the same statements in the same order as before, so what the seven rounds of tests verified stays as it was. `gateway/chat.py` asks "is it 1" in three places and takes the old path; the timer is not started |
-| The functions for several answers stand beside those for one: `settle_group`, `pay_group`, `_charge_group`, `_save_group_result`, `collect_group_debts` and `require_cover_with_waiting` in `gateway/billing.py`, and `mark_group_submitted`, `mark_group_paid`, `mark_group_unpaid` and `waiting_since` in `gateway/store.py`. `settle`, `_charge`, `_save_result` and `collect_debts` are unchanged. `require_cover` got one argument, `waiting`, which is 0 for one answer | The path for one answer is the verified one. Two short paths are easier to read and to explain than one path with a condition in every step |
+| The functions for several answers stand beside those for one: `settle_group`, `pay_group`, `_charge_group`, `_save_group_result`, `collect_group_debts` and `require_cover_with_waiting` in `gateway/billing.py`, and `mark_group_submitted`, `mark_group_paid`, `mark_group_unpaid` and `waiting_since` in `gateway/store.py`. `settle`, `_charge` and `collect_debts` are unchanged. `require_cover` got one argument, `waiting`, which is 0 for one answer. `_save_result` got one condition in `19575cd`: a row without a fee estimate gets no real fee. That happens only when the setting goes back to 1 while a payment for several answers is sent, and the real fee is then written once, on the newest row | The path for one answer is the verified one. Two short paths are easier to read and to explain than one path with a condition in every step |
 | The payment's hash is saved on all rows of the group, in one statement, before the payment is sent | As for one answer (NFR-5). After a crash the gateway asks Stellar about that hash, and pays again only when the old payment can no longer happen. Because the rows change together, none can be paid twice or left out |
 | A timer pays what waits. Every 5 seconds it looks for a wallet and an asset whose oldest waiting answer is older than `PAY_AFTER_SECONDS` (60, from 5 to 3600), and pays these answers under the wallet's lock. It starts and stops with the server, and only when `ANSWERS_PER_PAYMENT` is above 1 | A user who asks fewer questions than that and leaves must still pay |
 | What a user can take without paying grows from one answer to `ANSWERS_PER_PAYMENT` answers in each asset | Accepted by the lead. The operator chooses the number, and it is at most 20. A request is accepted only if the cap and the balance cover it and what waits, but the user can still cancel before the payment |
@@ -264,8 +264,7 @@ Known limits, read in the code and named in the engineer's report:
 
 - The timer does not try again a payment that failed. The wallet's next request does, or a restart.
 - A restart pays everything that waits at once, whatever the number.
-- At the payment each row asks for its price on its own. What waits in EURC or XLM is counted with 5% added, rounded up once for the sum.
-- If the setting goes back to 1 while a payment for several answers is sent, the path for one answer finishes it, and writes the real network fee on every row. This is the engineer's statement; we did not check it.
+- At the payment each row asks for its price on its own. What waits in EURC or XLM is counted with 5% added and each answer rounded up, as the payment rounds them (since `19575cd`; before, the sum was rounded once and could be a few units too low).
 
 ## Mistakes
 

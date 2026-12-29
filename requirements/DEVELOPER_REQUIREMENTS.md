@@ -290,7 +290,7 @@ total       = sum(ai_cost_i) + fee_gross - fee_credit
 waiting     = sum of ai_cost of the wallet's `answered` rows in the asset
 allow only if min(balance, cap_remaining) >= worst_case + waiting
 ```
-- `worst_case` holds the highest network fee once, because one payment takes all of it. For EURC and XLM, `waiting` is multiplied by 1.05 and rounded up once for the sum.
+- `worst_case` holds the highest network fee once, because one payment takes all of it. For EURC and XLM, each `ai_cost` in `waiting` is multiplied by 1.05 and rounded up, because the payment rounds each answer up too.
 - If the check fails and something waits, pay what waits first, then check the request with `waiting` 0.
 - On every row of the group: its own `ai_cost`, `fee_estimate_stroops` 0, `fee_credit` 0, `fee_units` 0 and `total = ai_cost`. On the newest row also the estimate, the credit, `fee_units = fee_gross - fee_credit` and, after the payment, `fee_actual_stroops`. So the totals of the rows add up to the payment. The fee is converted at the newest row's price, and the new credit is worked out from the newest row.
 
