@@ -34,7 +34,7 @@ You need Python 3.11 or later, Node.js 22.12 or later and an internet connection
 - `gateway/payments/` has one class for each layer. Both follow the interface in `base.py` and send a payment again while testnet is busy. The payment that the tests use in memory is `tests/fake_payment.py`. `gateway/sending.py` does the same for every transaction that does not pay for an answer.
 - `web/src/` is the page. `web/src/permission/` has one file for each layer.
 - `requirements.in` names the six direct Python packages and their versions. `requirements.txt` is compiled from it, and its first lines give the command.
-- `examples/` has two programs that call the gateway with OpenAI's library: `chat.py` asks one question, and `agent.py` asks until the gateway refuses.
+- `examples/` has two programs that call the gateway with OpenAI's library: `chat.py` asks one question, and `agent.py` asks until the gateway refuses or 20 questions are done.
 - `customer/` has the simulated customers. `tools/` creates the testnet accounts and checks that Stellar enforces the limits.
 - `docs/DETAILS.md` has what README.md leaves out: more commands, proofs, costs and every known limit.
 - `requirements/` says what to build and how to test it. `docs/project/DECISIONS.md` has the choices we made and why. Add yours.
