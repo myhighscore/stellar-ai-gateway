@@ -75,6 +75,7 @@ Made on 28 December 2026. [PLAN.md](PLAN.md) has the steps and the times.
 | `python3 demo.py` still shows Layer 1. `--smart-account` shows Layer 2 | Layer 1 works with any wallet and is the fallback (ARCH 10). An `.env` made before Layer 2 keeps working |
 | Transactions were looked up through Stellar's RPC server (`getTransaction`) | This session cannot reach stellar.expert or Horizon. The RPC server keeps transactions for about seven days |
 | Layer 2 was run only with the demo model | The Anthropic key is on the founders' computer and was not copied to this session. The code that calls a model is the same in both layers |
+| The scores of our own reviews before submission are reported to the founders and are not published in the repository. What each review found, and what was corrected, stays in [PLAN.md](PLAN.md). Decided on 29 December 2026; the scores of the first review were in PLAN.md until then, and stay in Git's history | A reader could take published scores of a self-assessment as an attempt to influence the evaluation |
 
 No Stellar skill or MCP server was connected here either. On-chain calls were checked against OpenZeppelin's source at v0.8.0, the source of smart-account-kit 0.11.1 and of the installed SDKs, Stellar's documentation, and transactions on testnet.
 

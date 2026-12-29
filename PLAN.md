@@ -1,6 +1,6 @@
 # Plan: from Layer 1 to submission
 
-Written 28 December 2026, 12:35 UTC. The columns "Done" were filled in at 21:16, and corrected at 22:42 and 23:20. All times are UTC, and on 28 December unless they say otherwise. Layers 1 and 2 are on `main`. The branch `layer1-verified` marks the last commit with only Layer 1, so we can always return to it (this session can push branches but not tags). The corrections made after Layer 2 was merged, and the short README, came into `main` at 23:10.
+Written 28 December 2026, 12:35 UTC. The columns "Done" were filled in at 21:16, and corrected at 22:42 and 23:20. All times are UTC, and on 28 December unless they say otherwise. All three layers are on `main` since 29 December, 01:02 (`ec98fc2`). The branch `layer1-verified` marks the last commit with only Layer 1, so we can always return to it (this session can push branches but not tags). The corrections made after Layer 2 was merged, and the short README, came into `main` at 23:10.
 The task numbers are from `requirements/DEVELOPER_REQUIREMENTS.md` section 12 (DEV), the test numbers from `requirements/TEST_CASES.md`.
 
 ## Roles
@@ -11,7 +11,7 @@ The task numbers are from `requirements/DEVELOPER_REQUIREMENTS.md` section 12 (D
 | Engineering manager, with one worker per task | Builds one group at a time and runs the tests |
 | Quality manager | Checks from the repository and the documents only, and looks up every transaction |
 | Release manager | README, AGENTS, STATUS, SUBMISSION and the run instructions |
-| Independent reviewer ("judge" in group B) | Tries a fresh clone at each gate and scores it against the published criteria, knowing only the repository and the hackathon digest |
+| Independent reviewer ("judge" in group B) | Tries a fresh clone at each gate and assesses it against the published criteria, knowing only the repository and the hackathon digest. Its findings are recorded here. Its scores go to the founders and are not published ([DECISIONS.md](DECISIONS.md#how-the-work-after-layer-1-was-organised)) |
 
 ## Group A: Layer 2, the smart account with a daily budget
 
@@ -29,14 +29,7 @@ State: built, and merged to `main` on 28 December.
 
 ### Gate A7: the reviewer's result
 
-The independent reviewer was a fresh AI agent that had only the public address of the repository and the digest of the hackathon's pages. It scored the branch `layer2` at `1a0e927` 65 of 100.
-
-| Criterion | Score |
-|---|---|
-| Working product | 25 of 30 |
-| Innovation | 14 of 25 |
-| Market fit | 11 of 25 |
-| Code quality | 15 of 20 |
+The independent reviewer was a fresh AI agent that had only the public address of the repository and the digest of the hackathon's pages. It assessed the branch `layer2` at `1a0e927` against the four published criteria: working product, innovation, market fit and code quality.
 
 | Its main findings | State on `main` since 23:10 |
 |---|---|
@@ -53,14 +46,41 @@ The corrections and the short README were merged after the fifth round of tests 
 
 ## Group B: Layer 3, EURC and XLM
 
-State: built, tested independently (sixth round), repairs built and tested again independently (seventh round); gate pending. It is on the branch `layer3`, for the allowance only, with the engineers' own tests (382 automated tests, and payments in XLM, EURC and DUSD on testnet). The independent test, step B4, was done at `4952b6e` from 28 December, 23:47, to 29 December, 00:12 UTC: 54 of 56 rows passed, H-13 failed and FR-19c was blocked. The repair of H-13 and three decisions of the lead of 29 December, 00:15 UTC, are built in `a3eea5b`, `971e26f` and `7890e10`, tested by the engineer, and tested again independently at `489404d` on 29 December, 00:27 to 00:40 UTC: 20 of 20 rows passed, H-13 among them, without a payment in EURC. Not on `main`. It started at 22:04, after the price-feed check D1 at 22:03 found both feeds fresh: Reflector's prices of XLM and EURC were 208 seconds old, and RedStone's price of XLM was 0.14% away. Merge by **29 Dec 08:00**, or leave it out.
+State: built, and merged to `main` on 29 December, 01:02, for the allowance only. `main` is `ec98fc2`, which was the head of `layer3`.
+
+Before the merge: the engineers' own tests (382 automated tests, and payments in XLM, EURC and DUSD on testnet). The first independent test, step B4 and the sixth round, at `4952b6e` from 28 December, 23:47, to 29 December, 00:12: 54 of 56 rows passed, H-13 failed and FR-19c was blocked. The repair of H-13 and three decisions of the lead of 29 December, 00:15, built in `a3eea5b`, `971e26f` and `7890e10`. The second independent test, the seventh round, at `489404d` on 29 December, 00:27 to 00:40: 20 of 20 rows passed, H-13 among them, without a payment in EURC. Then the reviewer's run, whose findings are [below](#gate-b4-the-reviewers-result), and the lead's own run from a fresh clone of `main`: the eight steps of `python3 demo.py`, with a payment in XLM at the price that the feed published at 01:00.
+
+The work started on 28 December at 22:04, after the price-feed check D1 at 22:03 found both feeds fresh: Reflector's prices of XLM and EURC were 208 seconds old, and RedStone's price of XLM was 0.14% away. The plan was: merge by **29 Dec 08:00**, or leave it out.
 
 | Step | Task | Owner | Proof | Budget |
 |---|---|---|---|---|
 | B1 | D1: read price feeds and their ages. Stop here if stale. Done at 22:03 | Engineering | Printed prices and ages | 20 min |
 | B2 | D2: `OracleRates` with freshness, then the second XLM source (FR-21). Done on 28 Dec | Engineering | A-L3-1 to A-L3-8: engineers' results | 2 h |
 | B3 | D3: asset header, a permission per asset, page selector. Done on 28 Dec, for the allowance. A rule per asset for smart accounts is not built | Engineering | FR-19, FR-20: engineers' results | 2 h |
-| B4 | D4: section 6 tests, smoke test in USDC, gate, merge. The tests were done in the sixth round, with DUSD; the repairs are built; gate and merge are open | Quality, judge, lead | Run log, judge's scores | 1.5 h |
+| B4 | D4: section 6 tests, smoke test in USDC, gate, merge. The tests were done in the sixth round, with DUSD in place of USDC, and the repairs were tested in the seventh. Gate and merge: 29 Dec, 01:02 | Quality, judge, lead | Run log, the reviewer's findings | 1.5 h |
+
+### Gate B4: the reviewer's result
+
+The second review was by a fresh AI agent that had only the repository's address and the digest of the hackathon's pages. On 29 December it ran everything in the README from a fresh clone of the branch. All of it ran at the first try, and it confirmed every on-chain reference through Stellar's RPC server.
+
+| What it found in the documents | State |
+|---|---|
+| The README did not give the API's limits: no streaming, tools, images or extra options, 1,024 output tokens, 16 KB, one request of a wallet at a time and three waiting | Corrected on the branch `final-docs` |
+| A stranger cannot try EURC, because testnet has almost none to buy, and the README did not say so | Corrected on `final-docs`. The limit itself stays |
+| The second price source, RedStone's, may be up to 25 hours old, which was not said beside "within 2%" | Corrected on `final-docs`. The limit itself stays |
+| A free answer can also cost us a network fee, when the pull fails on Stellar | Corrected on `final-docs`: the README and DETAILS say so. The limit itself stays |
+| The fixed XLM price of 0.118 dollars was copied on 26 December. On 29 December the feed said about 0.111, so the fee part of a dollar payment is converted about 6% too high | Not changed in `config/prices.json`. The README and DETAILS say so since `final-docs` |
+| The fee against the AI cost was worded vaguely | Corrected on `final-docs`: numbers in the README, the arithmetic in [docs/DETAILS.md](docs/DETAILS.md#what-a-request-costs) |
+| The README's picture was of an older page: numbered headings, port 8010, Layer 2 | Corrected on `final-docs`: a new picture of 29 December, port 8000, with rows in XLM and DUSD |
+| PLAN.md published the scores of our own first review | Corrected on `final-docs`: removed here. The findings stay |
+
+| What it found in the code | State |
+|---|---|
+| On the page, an old answer stayed visible under a refusal | Being repaired on the branch `final-fixes` |
+| A port that was already taken was noticed only after the set-up | Being repaired on `final-fixes` |
+| The repository has no lint configuration and no test workflow | Being repaired on `final-fixes` |
+
+Nothing of `final-docs` or `final-fixes` is on `main` yet.
 
 ## Group C: submission readiness
 
@@ -68,10 +88,10 @@ State: started. Always runs. Complete by **29 Dec 12:00**.
 
 | Step | Task | Owner | Proof | Done |
 |---|---|---|---|---|
-| C1 | README, AGENTS.md, STATUS.md, SUBMISSION.md, `L2_PASSKEY_TEST.md` | Release | TEST_CASES section 8 | 15:42, and again after each round, last at 23:20, after the fifth round. SUBMISSION.md: a first draft at 23:25, with the places that Layer 3 changes marked. README does not link to it yet |
+| C1 | README, AGENTS.md, STATUS.md, SUBMISSION.md, `L2_PASSKEY_TEST.md` | Release | TEST_CASES section 8 | 15:42, and again after each round, last at 23:20, after the fifth round. SUBMISSION.md: a first draft at 23:25, and its final form on 29 December on the branch `final-docs`. README does not link to it: it is for the founders |
 | C2 | Bring REQUIREMENTS, DEV and ARCHITECTURE into line with what shipped | Release | Read against the code | Layers 1 and 2: 22:42. Layer 3: 28 Dec, 23:56, on `layer3`, together with README, DETAILS, TEST_CASES, DECISIONS, STATUS and SUBMISSION |
 | C3 | Secret scan, fresh-clone run, every hash looked up | Quality | Commands and output | Fresh clone and hashes: 21:16. Secret scan: 19:26. All due again after the last commit |
-| C4 | Final run by the reviewer, fixes, second run | Reviewer, engineering | Both sets of scores | Open |
+| C4 | Final run by the reviewer, fixes, second run | Reviewer, engineering | Both sets of findings | The reviewer's run: 29 Dec, [above](#gate-b4-the-reviewers-result). Fixes: under way on `final-docs` and `final-fixes`. Second run: open |
 | C5 | `FINAL_REPORT.md` | Lead | Reports only what was run | Open |
 
 No new features after 29 Dec 09:00. Everything stops at 29 Dec 13:00.
